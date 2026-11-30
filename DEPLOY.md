@@ -65,6 +65,21 @@ journalctl -u myblog -n 50 --no-pager
 
 ## 4. Nginx 与 HTTPS
 
+CentOS 7 自带源没有满足 `ssl_reject_handshake` 的 Nginx，先加官方源：
+
+```bash
+sudo yum install -y yum-utils
+sudo yum-config-manager --add-repo https://nginx.org/packages/centos/7/x86_64/
+sudo yum install -y nginx
+sudo systemctl enable nginx
+```
+
+安装后先不要启动（80 仍被 Python 1.0 占用）。迁移脚本跑完后再启动：
+
+```bash
+sudo systemctl start nginx
+```
+
 首次签发前用 HTTP 配置，签发后切 HTTPS：
 
 ```bash
