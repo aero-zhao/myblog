@@ -194,6 +194,19 @@ var defaultSettings = map[string]string{
 	"contact_wechat":     "",
 	"contact_other":      "",
 	"friend_links":       "",
+	"dl_providers": `百度网盘
+阿里云盘
+夸克网盘
+123云盘
+115网盘
+迅雷云盘
+天翼云盘
+UC网盘
+移动云盘
+微云
+蓝奏云
+直链下载
+其他`,
 	"icp_no":             "",
 	"icp_url":            "https://beian.miit.gov.cn/",
 	"police_no":          "",
@@ -217,6 +230,39 @@ var defaultSettings = map[string]string{
 	"trust_proxy":        "0",
 	"login_max_fail":     "5",
 	"login_lock_minutes": "30",
+}
+
+func splitProviderNames(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ',' || r == '，' || r == ';' || r == '；'
+	})
+	seen := map[string]bool{}
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+func normalizeProviderList(raw string) string {
+	names := splitProviderNames(raw)
+	if len(names) == 0 {
+		names = splitProviderNames(defaultSettings["dl_providers"])
+	}
+	return strings.Join(names, "\n")
+}
+
+func providerNames(st Settings) []string {
+	raw := st["dl_providers"]
+	if strings.TrimSpace(raw) == "" {
+		raw = defaultSettings["dl_providers"]
+	}
+	return splitProviderNames(raw)
 }
 
 type App struct {

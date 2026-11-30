@@ -254,7 +254,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -268,6 +268,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 			if v == "" {
 				continue
 			}
+		}
+		if k == "dl_providers" {
+			v = normalizeProviderList(v)
 		}
 		if k == "review_mode" {
 			if v == "some" {

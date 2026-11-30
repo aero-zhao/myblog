@@ -234,12 +234,13 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		catOpts.WriteString(`<option value="` + esc(c.Name) + `"` + sel + `>` + esc(c.Name) + `</option>`)
 	}
 	links := postLinks(a.DB, p.ID, false)
+	st := getSettings(a.DB)
 	var dlRows strings.Builder
 	if len(links) == 0 {
 		links = []Link{{}}
 	}
 	for i, l := range links {
-		dlRows.WriteString(`<div class="dlrow"><div class="dlrow-top"><div class="dlrow-no">下载项 ` + strconv.Itoa(i+1) + `</div><button type="button" class="mini danger dlrow-del">删除本行</button></div><div class="formrow"><label>名称<input name="dl_name" value="` + esc(l.Name) + `"></label><label>网盘<input name="dl_provider" value="` + esc(l.Provider) + `"></label><label>链接<input name="dl_url" value="` + esc(l.URL) + `"></label><label>提取码<input name="dl_code" value="` + esc(l.Code) + `"></label><label>备注<input name="dl_note" value="` + esc(l.Note) + `"></label><label>排序<input name="dl_sort" type="number" value="` + strconv.Itoa(l.Sort) + `"></label><label class="chk"><input type="checkbox" name="dl_enabled" value="1"` + checked(l.Enabled == 1) + `>启用</label></div></div>`)
+		dlRows.WriteString(`<div class="dlrow"><div class="dlrow-top"><div class="dlrow-no">下载项 ` + strconv.Itoa(i+1) + `</div><button type="button" class="mini danger dlrow-del">删除本行</button></div><div class="formrow"><label>名称<input name="dl_name" value="` + esc(l.Name) + `"></label><label>网盘` + dlProviderSelect(st, l.Provider) + `</label><label>链接<input name="dl_url" value="` + esc(l.URL) + `"></label><label>提取码<input name="dl_code" value="` + esc(l.Code) + `"></label><label>备注<input name="dl_note" value="` + esc(l.Note) + `"></label><label>排序<input name="dl_sort" type="number" value="` + strconv.Itoa(l.Sort) + `"></label><label class="chk"><input type="checkbox" name="dl_enabled" value="1"` + checked(l.Enabled == 1) + `>启用</label></div></div>`)
 	}
 	editID := ""
 	if p.ID > 0 {
@@ -264,10 +265,34 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		`<div class="chk"><label><input type="checkbox" name="published" value="1"` + checked(p.Published == 1) + `>发布</label></div>` +
 		`<h3>下载资源</h3><div id="dlRows">` + dlRows.String() + `</div><button type="button" class="mini" id="dlAdd">+ 添加下载项</button>` +
 		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a></div></form>` +
-		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});}ren();});})();</script>`
+		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
 	_ = p
 	_ = id
 	a.renderAdmin(w, r, u, "编辑文章", "支持 Markdown、标签与多条下载资源", "post", body, r.URL.Query().Get("msg"))
+}
+
+func dlProviderSelect(st Settings, current string) string {
+	cur := strings.TrimSpace(current)
+	var b strings.Builder
+	b.WriteString(`<select name="dl_provider"><option value=""`)
+	if cur == "" {
+		b.WriteString(` selected`)
+	}
+	b.WriteString(`>请选择网盘</option>`)
+	found := false
+	for _, name := range providerNames(st) {
+		sel := ""
+		if name == cur {
+			sel = " selected"
+			found = true
+		}
+		b.WriteString(`<option value="` + esc(name) + `"` + sel + `>` + esc(name) + `</option>`)
+	}
+	if cur != "" && !found {
+		b.WriteString(`<option value="` + esc(cur) + `" selected>` + esc(cur) + `</option>`)
+	}
+	b.WriteString(`</select>`)
+	return b.String()
 }
 
 func checked(v bool) string {
@@ -513,6 +538,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +
 		`<label>右上角友链补充（每行 名称 | 链接）<textarea name="friend_links" rows="4">` + esc(st["friend_links"]) + `</textarea></label>` +
+		`<label>下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）<textarea name="dl_providers" rows="6">` + esc(st["dl_providers"]) + `</textarea></label>` +
 		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +
