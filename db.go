@@ -182,6 +182,7 @@ var defaultSettings = map[string]string{
 	"site_about":         "这是一个运维分享站，也是我的个人爱好。资源有限，所以坚持精简：能少一个进程就少一个进程，能少一层依赖就少一层。\n\n内容围绕 Linux、Nginx、备份恢复、监控告警，有自己整理的笔记，也有读到的好文，转载会注明来源。",
 	"site_start":         "2026-11-27",
 	"site_logo":          "",
+	"site_github":        "https://github.com/aero-zhao/myblog",
 	"log_level":          "INFO",
 	"log_max_mb":         "200",
 	"log_rotate_mb":      "10",

@@ -257,7 +257,10 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 		langHTML = `<span class="lang-pill on">中文</span><a class="lang-pill" href="/lang/en?next=` + nxt + `">EN</a>`
 	}
 	ghTitle := tr(lang, "本站代码开源仓库", "Open-source repository")
-	ghLink := `<a class="tool-link gh-link" href="https://github.com/aero-zhao/myblog" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><span class="gh-text">GitHub</span></a>`
+	ghLink := ""
+	if ghURL := normURL(st["site_github"]); ghURL != "" {
+		ghLink = `<a class="tool-link gh-link" href="` + esc(ghURL) + `" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><span class="gh-text">GitHub</span></a>`
+	}
 	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + `</div>`
 }
 

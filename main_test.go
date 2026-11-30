@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,18 @@ func TestShouldGzip(t *testing.T) {
 		if got := shouldGzip(r); got != c.want {
 			t.Fatalf("%s: got %v want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestSiteToolsGitHubSetting(t *testing.T) {
+	st := Settings{"site_github": "github.com/example/repo", "site_title": "Test"}
+	page := siteTools(st, nil, "zh", "/", "rail-tools")
+	if !strings.Contains(page, `href="http://github.com/example/repo"`) {
+		t.Fatalf("missing configured GitHub link: %s", page)
+	}
+	st["site_github"] = ""
+	page = siteTools(st, nil, "zh", "/", "rail-tools")
+	if strings.Contains(page, "gh-link") {
+		t.Fatalf("empty setting should hide GitHub link: %s", page)
 	}
 }
