@@ -2,9 +2,12 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -122,7 +125,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		{"/admin/post", "写文章", "Markdown / 标签 / 下载资源"},
 		{"/admin/settings", "站点设置", "主题、联系与安全策略"},
 		{"/admin/backup", "数据备份", "快照、JSON 导入导出"},
-		{"/admin/access", "访问统计", "来源、路径与趋势"},
+		{"/admin/access", "访问统计", "日志、聚合与黑白名单"},
 		{"/admin/manual", "使用手册", "后台操作说明"},
 	} {
 		quick.WriteString(`<a class="quick-card" href="` + x.href + `"><b>` + x.name + `</b><span>` + x.note + `</span></a>`)
@@ -661,43 +664,406 @@ func (a *App) adminAccess(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	st := getSettings(a.DB)
 	days, _ := strconv.Atoi(r.URL.Query().Get("days"))
-	if days < 1 || days > 90 {
+	if days != 1 && days != 7 && days != 30 {
 		days = 7
 	}
-	ipf := strings.TrimSpace(r.URL.Query().Get("ip"))
+	view := strings.TrimSpace(r.URL.Query().Get("view"))
+	if view != "agg" && view != "raw" {
+		view = "raw"
+	}
+	ipf := truncate(strings.TrimSpace(r.URL.Query().Get("ip")), 64)
+	cut := time.Now().AddDate(0, 0, -days).Format("2006-01-02 15:04:05")
 	total, uniq, today, blocked := a.accessCounts()
-	var trend strings.Builder
+
+	var trend, daysHTML strings.Builder
+	maxDay := 1
+	var series []struct {
+		day string
+		n   int
+	}
 	for i := days - 1; i >= 0; i-- {
 		d := time.Now().AddDate(0, 0, -i).Format("2006-01-02")
 		var n int
 		_ = a.DB.QueryRow("SELECT COUNT(*) FROM access_log WHERE substr(created_at,1,10)=?", d).Scan(&n)
-		trend.WriteString(`<div class="bar"><span>` + d[5:] + `</span><i style="width:` + strconv.Itoa(n*100/maxInt(total, 1)) + `%"></i><b>` + strconv.Itoa(n) + `</b></div>`)
+		series = append(series, struct {
+			day string
+			n   int
+		}{d, n})
+		if n > maxDay {
+			maxDay = n
+		}
 	}
-	q := "SELECT ip,path,status,created_at FROM access_log"
-	var args []any
-	if ipf != "" {
-		q += " WHERE ip LIKE ? OR path LIKE ?"
-		args = append(args, "%"+ipf+"%", "%"+ipf+"%")
+	for _, x := range series {
+		trend.WriteString(`<div class="bar"><span>` + x.day[5:] + `</span><i style="width:` + strconv.Itoa(x.n*100/maxDay) + `%"></i><b>` + strconv.Itoa(x.n) + `</b></div>`)
 	}
-	q += " ORDER BY id DESC LIMIT 100"
-	rows, _ := a.DB.Query(q, args...)
-	var logs strings.Builder
-	if rows != nil {
-		for rows.Next() {
-			var ip, path, created string
-			var status int
-			if rows.Scan(&ip, &path, &status, &created) == nil {
-				logs.WriteString(`<tr><td>` + esc(ip) + `</td><td class="urlcell">` + esc(path) + `</td><td>` + strconv.Itoa(status) + `</td><td>` + esc(created) + `</td></tr>`)
+	for _, d := range []int{1, 7, 30} {
+		on := ""
+		if d == days {
+			on = " on"
+		}
+		label := strconv.Itoa(d) + " 天"
+		if d == 1 {
+			label = "今天"
+		}
+		daysHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="` + accessPageURL(d, view, ipf, 1) + `">` + label + `</a>`)
+	}
+
+	pathExpr := "CASE WHEN instr(path,'?')>0 THEN substr(path,1,instr(path,'?')-1) ELSE path END"
+	var tipRows, tpRows, trRows, tuRows strings.Builder
+	ipRows, err := a.DB.Query("SELECT ip, COUNT(*) AS n, MAX(created_at) AS last FROM access_log WHERE created_at>=? GROUP BY ip ORDER BY n DESC LIMIT 10", cut)
+	if err == nil {
+		for ipRows.Next() {
+			var ip, last string
+			var n int
+			if ipRows.Scan(&ip, &n, &last) == nil {
+				tipRows.WriteString(`<tr><td>` + esc(ip) + `</td><td>` + strconv.Itoa(n) + `</td><td class="meta">` + esc(shortClock(last)) + `</td><td class="ops">` + accessRuleButtons(ip) + `</td></tr>`)
 			}
 		}
-		rows.Close()
+		ipRows.Close()
 	}
-	body := `<div class="adm-stats"><div class="adm-stat"><span class="k">累计访问</span><b>` + strconv.Itoa(total) + `</b></div><div class="adm-stat"><span class="k">独立 IP</span><b>` + strconv.Itoa(uniq) + `</b></div><div class="adm-stat"><span class="k">今日</span><b>` + strconv.Itoa(today) + `</b></div><div class="adm-stat"><span class="k">拦截</span><b>` + strconv.Itoa(blocked) + `</b></div></div>` +
-		`<section class="panel"><h2>按天趋势</h2><div class="trend">` + trend.String() + `</div></section>` +
-		`<section class="panel"><h2>访问日志</h2><form class="adm-search" method="get"><input type="text" name="ip" value="` + esc(ipf) + `" placeholder="按 IP 或路径筛选"><button class="btn">筛选</button></form><div class="adm-table"><table class="tbl"><thead><tr><th>IP</th><th>路径</th><th>状态</th><th>时间</th></tr></thead><tbody>` + logs.String() + `</tbody></table></div></section>` +
-		`<section class="panel form"><h2>IP 规则</h2><form method="post" action="/admin/access/rule" class="formrow"><label>IP / CIDR / 前缀<input name="ip" required placeholder="1.2.3.4 或 1.2.3.0/24"></label><label>类型<select name="mode"><option value="black">黑名单</option><option value="white">白名单</option></select></label><label>备注<input name="note"></label><label>有效期<input name="expires_at" placeholder="YYYY-MM-DD HH:MM，可空"></label><button class="btn" type="submit">添加</button></form></section>`
-	a.renderAdmin(w, r, u, "访问统计", "访问量、来源与安全拦截", "access", body, r.URL.Query().Get("msg"))
+	if tipRows.Len() == 0 {
+		tipRows.WriteString(`<tr><td colspan="4">区间内还没有访问记录</td></tr>`)
+	}
+
+	pRows, err := a.DB.Query("SELECT "+pathExpr+" AS p, COUNT(*) AS n FROM access_log WHERE created_at>=? GROUP BY "+pathExpr+" ORDER BY n DESC LIMIT 10", cut)
+	if err == nil {
+		for pRows.Next() {
+			var p string
+			var n int
+			if pRows.Scan(&p, &n) == nil {
+				if p == "" {
+					p = "/"
+				}
+				tpRows.WriteString(`<tr><td class="urlcell">` + esc(truncate(p, 70)) + `</td><td>` + strconv.Itoa(n) + `</td></tr>`)
+			}
+		}
+		pRows.Close()
+	}
+	if tpRows.Len() == 0 {
+		tpRows.WriteString(`<tr><td colspan="2">暂无数据</td></tr>`)
+	}
+
+	refRows, err := a.DB.Query("SELECT referer, COUNT(*) AS n FROM access_log WHERE created_at>=? AND referer<>'' GROUP BY referer ORDER BY n DESC LIMIT 8", cut)
+	if err == nil {
+		for refRows.Next() {
+			var ref string
+			var n int
+			if refRows.Scan(&ref, &n) == nil {
+				trRows.WriteString(`<tr><td class="meta">` + esc(shortRef(ref)) + `</td><td>` + strconv.Itoa(n) + `</td></tr>`)
+			}
+		}
+		refRows.Close()
+	}
+	if trRows.Len() == 0 {
+		trRows.WriteString(`<tr><td colspan="2">暂无来源</td></tr>`)
+	}
+
+	uaRows, err := a.DB.Query("SELECT ua, COUNT(*) AS n FROM access_log WHERE created_at>=? AND ua<>'' GROUP BY ua ORDER BY n DESC LIMIT 8", cut)
+	if err == nil {
+		for uaRows.Next() {
+			var ua string
+			var n int
+			if uaRows.Scan(&ua, &n) == nil {
+				tuRows.WriteString(`<tr><td class="meta"><span class="ua-label" title="` + esc(ua) + `">` + esc(uaLabel(ua)) + `</span></td><td>` + strconv.Itoa(n) + `</td></tr>`)
+			}
+		}
+		uaRows.Close()
+	}
+	if tuRows.Len() == 0 {
+		tuRows.WriteString(`<tr><td colspan="2">暂无客户端信息</td></tr>`)
+	}
+
+	where := "created_at>=?"
+	args := []any{cut}
+	if ipf != "" {
+		where += " AND (ip LIKE ? OR path LIKE ?)"
+		args = append(args, "%"+ipf+"%", "%"+ipf+"%")
+	}
+	var periodN int
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM access_log WHERE "+where, args...).Scan(&periodN)
+	groupN := periodN
+	if view == "agg" {
+		_ = a.DB.QueryRow("SELECT COUNT(*) FROM (SELECT 1 FROM access_log WHERE "+where+" GROUP BY ip,"+pathExpr+",status)", args...).Scan(&groupN)
+	}
+	pageSize := 20
+	unit := "条"
+	unitN := periodN
+	if view == "agg" {
+		unit = "组"
+		unitN = groupN
+	}
+	pages := (unitN + pageSize - 1) / pageSize
+	if pages < 1 {
+		pages = 1
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("pg"))
+	if page < 1 {
+		page = 1
+	}
+	if page > pages {
+		page = pages
+	}
+	offset := (page - 1) * pageSize
+
+	var logRows strings.Builder
+	if view == "agg" {
+		rows, err := a.DB.Query("SELECT ip,"+pathExpr+" AS p,status,COUNT(*) AS n,MIN(created_at) AS first,MAX(created_at) AS last,COUNT(DISTINCT substr(created_at,1,10)) AS days,MAX(referer) AS referer FROM access_log WHERE "+where+" GROUP BY ip,"+pathExpr+",status ORDER BY last DESC,n DESC LIMIT ? OFFSET ?", append(append([]any{}, args...), pageSize, offset)...)
+		if err == nil {
+			for rows.Next() {
+				var ip, p, first, last, ref string
+				var status, n, activeDays int
+				if rows.Scan(&ip, &p, &status, &n, &first, &last, &activeDays, &ref) == nil {
+					if p == "" {
+						p = "/"
+					}
+					logRows.WriteString(`<tr><td class="meta">` + esc(shortClock(last)) + `<br><span>首次 ` + esc(shortClock(first)) + `</span></td><td>` + esc(ip) + `</td><td class="urlcell">` + esc(truncate(p, 60)) + `</td><td>` + accessStatusBadge(status) + `</td><td><b>` + strconv.Itoa(n) + `</b> 次</td><td class="meta">` + strconv.Itoa(activeDays) + ` 天</td><td class="meta">` + esc(shortRef(ref)) + `</td><td class="ops">` + accessRuleButtons(ip) + `</td></tr>`)
+				}
+			}
+			rows.Close()
+		}
+	} else {
+		rows, err := a.DB.Query("SELECT ip,method,path,status,referer,ua,created_at FROM access_log WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?", append(append([]any{}, args...), pageSize, offset)...)
+		if err == nil {
+			for rows.Next() {
+				var ip, method, path, ref, ua, created string
+				var status int
+				if rows.Scan(&ip, &method, &path, &status, &ref, &ua, &created) == nil {
+					logRows.WriteString(`<tr><td class="meta">` + esc(shortClock(created)) + `</td><td>` + esc(ip) + `</td><td>` + esc(method) + `</td><td class="urlcell">` + esc(truncate(path, 60)) + `</td><td>` + accessStatusBadge(status) + `</td><td class="meta">` + esc(shortRef(ref)) + `</td><td class="ops">` + accessRuleButtons(ip) + `</td></tr>`)
+				}
+			}
+			rows.Close()
+		}
+	}
+	if logRows.Len() == 0 {
+		cols := "7"
+		if view == "agg" {
+			cols = "8"
+		}
+		logRows.WriteString(`<tr><td colspan="` + cols + `">当前筛选条件下没有记录</td></tr>`)
+	}
+
+	hint := fmt.Sprintf("区间内共 %d 条原始记录", periodN)
+	if view == "agg" {
+		hint += fmt.Sprintf("，按「IP + 路径 + 状态」聚合为 %d 组", groupN)
+	}
+	hint += fmt.Sprintf("；第 %d / %d 页，每页 %d %s。", page, pages, pageSize, unit)
+	logHead := `<tr><th>时间</th><th>IP</th><th>方法</th><th>请求</th><th>状态</th><th>来源</th><th>操作</th></tr>`
+	if view == "agg" {
+		logHead = `<tr><th>最近 / 首次</th><th>IP</th><th>请求（已去查询串）</th><th>状态</th><th>次数</th><th>活跃天数</th><th>来源</th><th>操作</th></tr>`
+	}
+
+	rules := a.ipRules()
+	now := nowStr()
+	blackN, whiteN, expiredN := 0, 0, 0
+	var ruleRows strings.Builder
+	for _, rule := range rules {
+		expired := rule.ExpiresAt != "" && rule.ExpiresAt < now
+		if expired {
+			expiredN++
+		}
+		if rule.Enabled == 1 && !expired {
+			if rule.Mode == "white" {
+				whiteN++
+			} else {
+				blackN++
+			}
+		}
+		badge := `<span class="pending">黑</span>`
+		if rule.Mode == "white" {
+			badge = `<span class="fbk-tag">白</span>`
+		}
+		expiry := "永久"
+		if rule.ExpiresAt != "" {
+			if expired {
+				expiry = "已过期（临时）"
+			} else {
+				expiry = "到期 " + shortClock(rule.ExpiresAt)
+			}
+		}
+		state := `<span class="status-badge ok">启用</span>`
+		if expired {
+			state = `<span class="status-badge wait">已过期</span>`
+		} else if rule.Enabled != 1 {
+			state = `<span class="status-badge muted">停用</span>`
+		}
+		toggle := "停用"
+		if rule.Enabled != 1 {
+			toggle = "启用"
+		}
+		ruleRows.WriteString(`<tr><td>` + esc(rule.IP) + `</td><td>` + badge + `</td><td class="meta">` + esc(rule.Note) + `</td><td class="meta">` + esc(expiry) + `</td><td>` + state + `</td><td class="ops"><form method="post" action="/admin/access/rule"><input type="hidden" name="act" value="toggle"><input type="hidden" name="id" value="` + strconv.FormatInt(rule.ID, 10) + `"><button class="mini" type="submit">` + toggle + `</button></form><form method="post" action="/admin/access/rule"><input type="hidden" name="act" value="del"><input type="hidden" name="id" value="` + strconv.FormatInt(rule.ID, 10) + `"><button class="mini danger" type="submit">删除</button></form></td></tr>`)
+	}
+	if ruleRows.Len() == 0 {
+		ruleRows.WriteString(`<tr><td colspan="6">还没有任何 IP 规则</td></tr>`)
+	}
+
+	curIP := clientIP(a.Cfg, r, st)
+	body := `<div class="adm-stats sm"><div class="adm-stat"><span class="k">累计访问</span><b>` + strconv.Itoa(total) + `</b><i>次</i></div><div class="adm-stat"><span class="k">独立 IP</span><b>` + strconv.Itoa(uniq) + `</b><i>个</i></div><div class="adm-stat"><span class="k">今天</span><b>` + strconv.Itoa(today) + `</b><i>次</i></div><div class="adm-stat"><span class="k">被拦截</span><b>` + strconv.Itoa(blocked) + `</b><i>次</i></div><div class="adm-stat"><span class="k">生效规则</span><b>` + strconv.Itoa(blackN) + ` / ` + strconv.Itoa(whiteN) + `</b><i>黑 / 白</i></div></div>` +
+		`<section class="panel"><h2>访问趋势</h2><p class="meta">只统计页面与接口请求，不含 <b>/static/</b> 静态文件；被拦截的请求也计入。</p><div class="adm-chips">` + daysHTML.String() + `</div><div class="trend">` + trend.String() + `</div></section>` +
+		`<section class="panel"><h2>聚合分析</h2><p class="meta">按所选时间区间统计。IP 行可直接拉黑或加白。</p><div class="formrow"><div><h3 style="font-size:14px">访问最多的 IP</h3><table class="tbl ip-tbl"><tr><th>IP</th><th>次数</th><th>最后访问</th><th>操作</th></tr>` + tipRows.String() + `</table></div><div><h3 style="font-size:14px">热门页面</h3><table class="tbl"><tr><th>路径</th><th>次数</th></tr>` + tpRows.String() + `</table></div></div><div class="formrow" style="margin-top:14px"><div><h3 style="font-size:14px">来源站点</h3><table class="tbl"><tr><th>来源</th><th>次数</th></tr>` + trRows.String() + `</table></div><div><h3 style="font-size:14px">客户端</h3><p class="meta">已折叠为系统与浏览器标签；鼠标悬停可看完整 UA。</p><table class="tbl"><tr><th>UA</th><th>次数</th></tr>` + tuRows.String() + `</table></div></div></section>` +
+		`<section class="panel"><h2>访问日志</h2><form class="adm-search" method="get" action="/admin/access"><input type="hidden" name="days" value="` + strconv.Itoa(days) + `"><input type="hidden" name="view" value="` + view + `"><input type="text" name="ip" value="` + esc(ipf) + `" placeholder="按 IP 或路径筛选"><button class="btn" type="submit">筛选</button><a class="mini" href="` + accessPageURL(days, view, "", 1) + `">清空</a></form><div class="adm-chips"><a class="` + map[bool]string{true: "on", false: ""}[view == "raw"] + `" href="` + accessPageURL(days, "raw", ipf, 1) + `">原始明细</a><a class="` + map[bool]string{true: "on", false: ""}[view == "agg"] + `" href="` + accessPageURL(days, "agg", ipf, 1) + `">聚合视图</a></div><p class="meta">` + esc(hint) + `</p><div class="adm-table"><table class="tbl">` + logHead + logRows.String() + `</table></div>` + accessPager(days, view, ipf, page, pages, unitN, pageSize, unit) + `<p class="meta">状态 403 = 被黑名单、限流或可疑路径拦截。聚合视图会合并重复请求并去掉 <b>?</b> 查询串；需要逐条核对时切到原始明细。</p><form method="post" action="/admin/access/rule" onsubmit="return confirm('按当前保留策略清理旧日志？')"><input type="hidden" name="act" value="prune"><button class="mini" type="submit">按策略清理旧日志</button></form><form method="post" action="/admin/access/rule" onsubmit="return confirm('清空全部访问日志？不可恢复。')"><input type="hidden" name="act" value="clear"><button class="mini danger" type="submit">清空访问日志</button></form></section>` +
+		`<section class="panel"><h2>IP 黑白名单</h2><p class="meta">支持单个 IP、前缀通配（<b>1.2.3.*</b> / <b>1.2.3.</b>）、IPv4 网段（<b>1.2.3.0/24</b>）和 <b>*</b>。<b>白名单优先</b>：命中白名单的 IP 不受黑名单与安全策略影响；可疑路径和限流会自动写入带到期时间的临时黑名单。当前访问 IP：<b>` + esc(curIP) + `</b>，<b>127.0.0.1</b> 始终放行。</p><div class="adm-table"><table class="tbl"><tr><th>IP / 网段</th><th>类型</th><th>备注</th><th>有效期</th><th>状态</th><th>操作</th></tr>` + ruleRows.String() + `</table></div><form method="post" action="/admin/access/rule" class="form"><input type="hidden" name="act" value="add"><div class="formrow"><label>IP / 网段<input name="ip" placeholder="1.2.3.4 / 1.2.3.* / 1.2.3.0/24" required></label><label>类型<select name="mode"><option value="black">拉黑（禁止访问）</option><option value="white">加白（免疫策略）</option></select></label><label>有效小时（0=永久）<input type="number" name="hours" value="0" min="0" max="8760"></label><label>备注<input name="note" maxlength="120" placeholder="例：扫描器 / 公司出口 IP"></label><button class="btn" type="submit">添加规则</button></div></form><form method="post" action="/admin/access/rule"><input type="hidden" name="act" value="add"><input type="hidden" name="mode" value="white"><input type="hidden" name="ip" value="` + esc(curIP) + `"><input type="hidden" name="note" value="后台一键加白"><button class="mini" type="submit">把当前 IP 加入白名单</button></form><form method="post" action="/admin/access/rule" onsubmit="return confirm('清理所有已到期的临时封禁？')"><input type="hidden" name="act" value="clean"><button class="mini" type="submit">清理已过期规则</button></form><p class="meta">当前生效：<b>` + strconv.Itoa(blackN) + `</b> 条黑名单、<b>` + strconv.Itoa(whiteN) + `</b> 条白名单；已过期 <b>` + strconv.Itoa(expiredN) + `</b> 条。</p></section>`
+	a.renderAdmin(w, r, u, "访问统计", "访问量、聚合分析、日志与黑白名单", "access", body, r.URL.Query().Get("msg"))
+}
+
+func accessPageURL(days int, view, ipf string, page int) string {
+	v := url.Values{}
+	v.Set("days", strconv.Itoa(days))
+	v.Set("view", view)
+	if ipf != "" {
+		v.Set("ip", ipf)
+	}
+	if page > 1 {
+		v.Set("pg", strconv.Itoa(page))
+	}
+	return "/admin/access?" + v.Encode()
+}
+
+func accessPager(days int, view, ipf string, page, pages, total, pageSize int, unit string) string {
+	if pages <= 1 {
+		return `<p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` ` + unit + `，当前显示全部</p>`
+	}
+	var parts []string
+	if page > 1 {
+		parts = append(parts, `<a class="mini" href="`+accessPageURL(days, view, ipf, page-1)+`">上一页</a>`)
+	}
+	marks := []int{1, pages}
+	for p := maxInt(1, page-2); p <= minInt(pages, page+2); p++ {
+		marks = append(marks, p)
+	}
+	sort.Ints(marks)
+	last := 0
+	for _, p := range marks {
+		if p == last {
+			continue
+		}
+		if p-last > 1 {
+			parts = append(parts, `<span class="adm-page-gap">…</span>`)
+		}
+		if p == page {
+			parts = append(parts, `<span class="adm-page-cur">`+strconv.Itoa(p)+`</span>`)
+		} else {
+			parts = append(parts, `<a class="mini" href="`+accessPageURL(days, view, ipf, p)+`">`+strconv.Itoa(p)+`</a>`)
+		}
+		last = p
+	}
+	if page < pages {
+		parts = append(parts, `<a class="mini" href="`+accessPageURL(days, view, ipf, page+1)+`">下一页</a>`)
+	}
+	return `<nav class="adm-pager">` + strings.Join(parts, "") + `</nav><p class="adm-page-meta">第 ` + strconv.Itoa(page) + ` / ` + strconv.Itoa(pages) + ` 页 · 每页 ` + strconv.Itoa(pageSize) + ` ` + unit + ` · 共 ` + strconv.Itoa(total) + ` ` + unit + `</p>`
+}
+
+func accessRuleButtons(ip string) string {
+	if strings.TrimSpace(ip) == "" {
+		return "—"
+	}
+	v := esc(ip)
+	return `<form method="post" action="/admin/access/rule"><input type="hidden" name="act" value="add"><input type="hidden" name="mode" value="black"><input type="hidden" name="ip" value="` + v + `"><button class="mini danger" type="submit">拉黑</button></form><form method="post" action="/admin/access/rule"><input type="hidden" name="act" value="add"><input type="hidden" name="mode" value="white"><input type="hidden" name="ip" value="` + v + `"><button class="mini" type="submit">加白</button></form>`
+}
+
+func accessStatusBadge(status int) string {
+	if status <= 0 {
+		return "—"
+	}
+	class := "ok"
+	if status >= 500 {
+		class = "bad"
+	} else if status >= 400 {
+		class = "wait"
+	} else if status >= 300 {
+		class = "muted"
+	}
+	return `<span class="status-badge ` + class + `">` + strconv.Itoa(status) + `</span>`
+}
+
+func shortClock(s string) string {
+	if len(s) >= 16 {
+		return s[5:16]
+	}
+	return s
+}
+
+func shortRef(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "—"
+	}
+	s = strings.TrimPrefix(s, "https://")
+	s = strings.TrimPrefix(s, "http://")
+	if i := strings.IndexAny(s, "?#"); i >= 0 {
+		s = s[:i]
+	}
+	return truncate(s, 60)
+}
+
+func uaLabel(ua string) string {
+	raw := strings.Join(strings.Fields(ua), " ")
+	if raw == "" {
+		return "未知"
+	}
+	low := strings.ToLower(raw)
+	for _, x := range []struct{ token, label string }{
+		{"googlebot", "Googlebot"}, {"bingbot", "Bingbot"}, {"baiduspider", "Baiduspider"},
+		{"bytespider", "Bytespider"}, {"ahrefsbot", "AhrefsBot"}, {"semrushbot", "SemrushBot"},
+		{"facebookexternalhit", "Facebook"}, {"twitterbot", "Twitterbot"}, {"zgrab", "zgrab"},
+		{"masscan", "masscan"}, {"nmap", "nmap"}, {"sqlmap", "sqlmap"}, {"nikto", "nikto"},
+	} {
+		if strings.Contains(low, x.token) {
+			return x.label
+		}
+	}
+	for _, x := range []struct{ token, label string }{
+		{"python-urllib", "Python urllib"}, {"python-requests", "Python requests"}, {"curl", "curl"},
+		{"wget", "Wget"}, {"go-http-client", "Go HTTP"}, {"okhttp", "OkHttp"}, {"java/", "Java"},
+		{"postmanruntime", "Postman"}, {"powershell", "PowerShell"},
+	} {
+		if strings.Contains(low, x.token) {
+			return x.label
+		}
+	}
+	osName := ""
+	if strings.Contains(low, "windows") {
+		osName = "Windows"
+	} else if strings.Contains(low, "iphone") {
+		osName = "iPhone"
+	} else if strings.Contains(low, "ipad") {
+		osName = "iPad"
+	} else if strings.Contains(low, "android") {
+		osName = "Android"
+	} else if strings.Contains(low, "mac os x") || strings.Contains(low, "macintosh") {
+		osName = "macOS"
+	} else if strings.Contains(low, "linux") || strings.Contains(low, "x11") {
+		osName = "Linux"
+	}
+	browser := ""
+	for _, x := range []struct{ token, label string }{
+		{"edg/", "Edge"}, {"opr/", "Opera"}, {"vivaldi", "Vivaldi"}, {"chrome/", "Chrome"},
+		{"crios/", "Chrome"}, {"firefox/", "Firefox"}, {"fxios/", "Firefox"}, {"msie", "IE"},
+		{"trident", "IE"}, {"safari/", "Safari"},
+	} {
+		if strings.Contains(low, x.token) {
+			browser = x.label
+			break
+		}
+	}
+	if osName != "" && browser != "" {
+		return osName + " · " + browser
+	}
+	if browser != "" {
+		return browser
+	}
+	if osName != "" {
+		return osName + " · 浏览器"
+	}
+	return truncate(raw, 36)
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func maxInt(a, b int) int {

@@ -897,9 +897,79 @@ func (a *App) addAccessRule(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以配置 IP 规则"), http.StatusSeeOther)
 		return
 	}
-	ip := strings.TrimSpace(r.FormValue("ip"))
-	if ip == "" {
-		http.Redirect(w, r, "/admin/access?msg="+urlq("IP 不能为空"), http.StatusSeeOther)
+	act := strings.TrimSpace(r.FormValue("act"))
+	if act == "" {
+		act = "add"
+	}
+	switch act {
+	case "toggle":
+		id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+		res, err := a.DB.Exec("UPDATE ip_rules SET enabled=CASE WHEN enabled=1 THEN 0 ELSE 1 END WHERE id=?", id)
+		if err != nil {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("规则状态更新失败"), http.StatusSeeOther)
+			return
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("规则不存在"), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/admin/access?msg="+urlq("规则状态已更新"), http.StatusSeeOther)
+		return
+	case "del":
+		id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+		res, err := a.DB.Exec("DELETE FROM ip_rules WHERE id=?", id)
+		if err != nil {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("规则删除失败"), http.StatusSeeOther)
+			return
+		}
+		n, _ := res.RowsAffected()
+		if n == 0 {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("规则不存在"), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/admin/access?msg="+urlq("规则已删除"), http.StatusSeeOther)
+		return
+	case "clean":
+		res, err := a.DB.Exec("DELETE FROM ip_rules WHERE expires_at<>'' AND expires_at<?", nowStr())
+		if err != nil {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("过期规则清理失败"), http.StatusSeeOther)
+			return
+		}
+		n, _ := res.RowsAffected()
+		http.Redirect(w, r, "/admin/access?msg="+urlq("已清理 "+strconv.FormatInt(n, 10)+" 条过期规则"), http.StatusSeeOther)
+		return
+	case "prune":
+		keep, _ := strconv.Atoi(getSettings(a.DB)["access_keep_days"])
+		if keep <= 0 {
+			keep = 30
+		}
+		cut := time.Now().AddDate(0, 0, -keep).Format("2006-01-02 15:04:05")
+		res, err := a.DB.Exec("DELETE FROM access_log WHERE created_at<?", cut)
+		if err != nil {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("旧日志清理失败"), http.StatusSeeOther)
+			return
+		}
+		n, _ := res.RowsAffected()
+		http.Redirect(w, r, "/admin/access?msg="+urlq("已清理 "+strconv.FormatInt(n, 10)+" 条旧日志"), http.StatusSeeOther)
+		return
+	case "clear":
+		res, err := a.DB.Exec("DELETE FROM access_log")
+		if err != nil {
+			http.Redirect(w, r, "/admin/access?msg="+urlq("访问日志清空失败"), http.StatusSeeOther)
+			return
+		}
+		n, _ := res.RowsAffected()
+		http.Redirect(w, r, "/admin/access?msg="+urlq("已清空 "+strconv.FormatInt(n, 10)+" 条访问日志"), http.StatusSeeOther)
+		return
+	case "add":
+	default:
+		http.Redirect(w, r, "/admin/access?msg="+urlq("未知操作"), http.StatusSeeOther)
+		return
+	}
+	ip := truncate(strings.TrimSpace(r.FormValue("ip")), 80)
+	if ip == "" || !validIPPattern(ip) {
+		http.Redirect(w, r, "/admin/access?msg="+urlq("IP / 网段格式不正确，支持 IP、1.2.3.*、1.2.3.0/24 或 *"), http.StatusSeeOther)
 		return
 	}
 	mode := r.FormValue("mode")
@@ -907,8 +977,33 @@ func (a *App) addAccessRule(w http.ResponseWriter, r *http.Request, u *User) {
 		mode = "black"
 	}
 	exp := strings.TrimSpace(r.FormValue("expires_at"))
-	_, _ = a.DB.Exec("INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at) VALUES(?,?,?,1,?,?)", ip, mode, r.FormValue("note"), exp, nowStr())
-	http.Redirect(w, r, "/admin/access?msg="+urlq("规则已添加"), http.StatusSeeOther)
+	if hours, _ := strconv.Atoi(r.FormValue("hours")); hours > 0 {
+		if hours > 8760 {
+			hours = 8760
+		}
+		exp = time.Now().Add(time.Duration(hours) * time.Hour).Format("2006-01-02 15:04")
+	}
+	note := truncate(strings.TrimSpace(r.FormValue("note")), 120)
+	var existing int64
+	var err error
+	_ = a.DB.QueryRow("SELECT id FROM ip_rules WHERE ip=? AND mode=? ORDER BY id DESC LIMIT 1", ip, mode).Scan(&existing)
+	if existing > 0 {
+		_, err = a.DB.Exec("UPDATE ip_rules SET note=?,enabled=1,expires_at=? WHERE id=?", note, exp, existing)
+	} else {
+		_, err = a.DB.Exec("INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at) VALUES(?,?,?,1,?,?)", ip, mode, note, exp, nowStr())
+	}
+	if err != nil {
+		http.Redirect(w, r, "/admin/access?msg="+urlq("规则保存失败"), http.StatusSeeOther)
+		return
+	}
+	msg := "黑名单已添加"
+	if mode == "white" {
+		msg = "白名单已添加"
+	}
+	if existing > 0 {
+		msg = strings.Replace(msg, "已添加", "已更新", 1)
+	}
+	http.Redirect(w, r, "/admin/access?msg="+urlq(msg), http.StatusSeeOther)
 }
 
 func (a *App) saveSecurity(w http.ResponseWriter, r *http.Request, u *User) {

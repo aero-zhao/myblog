@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -358,7 +359,7 @@ func (a *App) rateHit(ip string, limit int) bool {
 }
 
 func (a *App) ipRules() []IPRule {
-	rows, err := a.DB.Query("SELECT id,ip,COALESCE(mode,'black'),COALESCE(note,''),COALESCE(enabled,1),COALESCE(expires_at,''),COALESCE(created_at,'') FROM ip_rules")
+	rows, err := a.DB.Query("SELECT id,ip,COALESCE(mode,'black'),COALESCE(note,''),COALESCE(enabled,1),COALESCE(expires_at,''),COALESCE(created_at,'') FROM ip_rules ORDER BY id DESC")
 	if err != nil {
 		return nil
 	}
@@ -403,7 +404,57 @@ func matchIP(pattern, ip string) bool {
 	if strings.HasSuffix(pattern, ".*") {
 		return strings.HasPrefix(ip, strings.TrimSuffix(pattern, "*"))
 	}
+	if strings.HasSuffix(pattern, ".") {
+		return strings.HasPrefix(ip, pattern)
+	}
 	return false
+}
+
+func validIPv4(s string) bool {
+	parts := strings.Split(strings.TrimSpace(s), ".")
+	if len(parts) != 4 {
+		return false
+	}
+	for _, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || n > 255 || p == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func validIPv4Prefix(s string) bool {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(s), "."), ".")
+	if len(parts) < 1 || len(parts) > 3 {
+		return false
+	}
+	for _, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || n > 255 || p == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func validIPPattern(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "*" {
+		return true
+	}
+	if strings.Contains(s, "/") {
+		parts := strings.SplitN(s, "/", 2)
+		bits, err := strconv.Atoi(parts[1])
+		return err == nil && bits >= 0 && bits <= 32 && validIPv4(parts[0])
+	}
+	if strings.HasSuffix(s, "*") {
+		return validIPv4Prefix(strings.TrimSuffix(s, "*"))
+	}
+	if strings.HasSuffix(s, ".") {
+		return validIPv4Prefix(s)
+	}
+	return net.ParseIP(s) != nil
 }
 
 func (a *App) addTempBan(ip string, minutes int, note string) {

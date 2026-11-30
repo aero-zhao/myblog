@@ -244,3 +244,77 @@ func TestProviderListAndSelect(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessRuleAddUpdateToggleDelete(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "access-rule-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db}
+	u := &User{ID: 1, Role: "admin"}
+	post := func(v url.Values) {
+		r := httptest.NewRequest("POST", "http://example.com/admin/access/rule", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		a.addAccessRule(httptest.NewRecorder(), r, u)
+	}
+	post(url.Values{"act": {"add"}, "ip": {"203.0.113.7"}, "mode": {"white"}, "hours": {"2"}, "note": {"first"}})
+	var id int64
+	var mode, note string
+	var enabled int
+	_ = db.QueryRow("SELECT id,mode,note,enabled FROM ip_rules WHERE ip='203.0.113.7'").Scan(&id, &mode, &note, &enabled)
+	if id == 0 || mode != "white" || note != "first" || enabled != 1 {
+		t.Fatalf("rule add failed: id=%d mode=%q note=%q enabled=%d", id, mode, note, enabled)
+	}
+	post(url.Values{"act": {"add"}, "ip": {"203.0.113.7"}, "mode": {"white"}, "hours": {"0"}, "note": {"second"}})
+	var n int
+	_ = db.QueryRow("SELECT COUNT(*) FROM ip_rules WHERE ip='203.0.113.7' AND mode='white'").Scan(&n)
+	if n != 1 {
+		t.Fatalf("duplicate rule inserted: %d", n)
+	}
+	_ = db.QueryRow("SELECT note FROM ip_rules WHERE id=?", id).Scan(&note)
+	if note != "second" {
+		t.Fatalf("rule not updated: %q", note)
+	}
+	post(url.Values{"act": {"toggle"}, "id": {strconv.FormatInt(id, 10)}})
+	_ = db.QueryRow("SELECT enabled FROM ip_rules WHERE id=?", id).Scan(&enabled)
+	if enabled != 0 {
+		t.Fatalf("rule toggle failed: enabled=%d", enabled)
+	}
+	post(url.Values{"act": {"del"}, "id": {strconv.FormatInt(id, 10)}})
+	_ = db.QueryRow("SELECT COUNT(*) FROM ip_rules WHERE id=?", id).Scan(&n)
+	if n != 0 {
+		t.Fatalf("rule delete failed: %d", n)
+	}
+}
+
+func TestAccessPagerAndLabels(t *testing.T) {
+	if got := accessPageURL(7, "agg", "1.2.3.4", 2); !strings.Contains(got, "pg=2") || !strings.Contains(got, "ip=1.2.3.4") {
+		t.Fatalf("accessPageURL = %q", got)
+	}
+	if got := uaLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"); got != "Windows · Chrome" {
+		t.Fatalf("uaLabel = %q", got)
+	}
+	if got := accessStatusBadge(403); !strings.Contains(got, "wait") || !strings.Contains(got, "403") {
+		t.Fatalf("403 badge = %q", got)
+	}
+	if got := accessRuleButtons("1.2.3.4"); !strings.Contains(got, `value="black"`) || !strings.Contains(got, `value="white"`) {
+		t.Fatalf("rule buttons = %q", got)
+	}
+}
+
+func TestValidIPPattern(t *testing.T) {
+	for _, s := range []string{"1.2.3.4", "1.2.3.*", "1.2.3.", "1.2.3.0/24", "2001:db8::1", "*"} {
+		if !validIPPattern(s) {
+			t.Fatalf("validIPPattern(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"", "abc", "999.2.3.4", "1.2.3.4/33", "1.2.3.4*", "1.2.3"} {
+		if validIPPattern(s) {
+			t.Fatalf("validIPPattern(%q) = true", s)
+		}
+	}
+}
