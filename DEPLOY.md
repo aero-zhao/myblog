@@ -1,6 +1,13 @@
-# 部署与运维手册（Go 2.0）
+# 部署与运维手册（Go 2.1.0）
 
-适用于 CentOS 7 / 2C2G 单机。目标：Go 单二进制 + SQLite + Nginx + Let's Encrypt，公网只允许指定域名访问。Python 1.0 的部署方式已归档到 `legacy/`，不再作为线上主路径。
+适用于 CentOS 7 / 2C2G 单机。2.1.0 起服务按 **root** 运行，同一个二进制支持两种部署形态：
+
+| 形态 | 公网入口 | Go 监听 | 说明 |
+|---|---|---|---|
+| 纯 Go 直连 | Go 直接监听 80/自定义端口 | `0.0.0.0:端口` | 少一层依赖，后台可直接改端口 |
+| Nginx 反代 | Nginx 监听 80/443 | `127.0.0.1:8080` | 适合 HTTPS、ACME、多站点 |
+
+> root 运行是为了让后台能执行 `systemctl restart`、`growpart/resize2fs`、改 Nginx `listen` 并 reload。只部署可信代码，后台口令务必改掉。
 
 ## 1. 部署前检查
 
@@ -10,9 +17,9 @@ free -m
 ss -lntp | grep -E ':80|:8080|:443'
 ```
 
-- 80/443 不能被旧进程占用；Go 版只监听 `127.0.0.1:8080`。
 - 先备份：`cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db`。
 - 国内服务器使用域名前必须完成 ICP 备案。
+- Nginx 版要确认 80/443 不被旧进程占用；直连版要确认目标端口空闲。
 
 ## 2. 构建
 
@@ -23,47 +30,60 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   go build -trimpath -ldflags "-s -w" -o myblog-linux-amd64 .
 ```
 
+或直接执行：
+
+```bash
+bash deploy/build-linux.sh
+```
+
 产物约 15MB，静态链接，CentOS 7 可直接运行。
 
-## 3. 安装
+## 3. 安装（二选一）
 
-新服务器：
-
-```bash
-sudo DOMAIN=blog.example.com bash deploy/install-go.sh
-```
-
-自定义目录：
+### 3.1 纯 Go 直连版
 
 ```bash
-sudo MYBLOG_DIR=/data/myblog DOMAIN=blog.example.com bash deploy/install-go.sh
+sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
 ```
 
-已有 Python 1.0（`/opt/myblog/app.py`）升级到 Go 2.0：
+脚本动作：安装 `/opt/myblog/myblog`、静态资源、文档；生成 `MYBLOG_MODE=direct` 的 env；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用它，释放端口；最后启动并打印状态。
+
+后台「系统与服务」可直接修改 Go 监听端口，写入 `data/port.conf`，重启后生效。
+
+### 3.2 Nginx 反代版
 
 ```bash
-sudo DOMAIN=blog.example.com bash deploy/migrate-1.0-to-2.0.sh
+sudo DOMAIN=blog.example.com PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-nginx.sh
 ```
 
-迁移脚本会先备份数据库和旧 `app.py`，停旧服务，安装 Go 二进制，把 Python 入口移到 `legacy/`，修正 `myblog` 用户对 `data/logs/backup/static` 的权限，再启动并做健康检查。**必须带 `DOMAIN`**，否则切 Go 后公网 IP 会被 Host 白名单拒绝。
+脚本动作：安装二进制、静态资源；生成 `MYBLOG_MODE=nginx` 的 env；安装/配置 Nginx（备份已有 `/etc/nginx/conf.d/myblog.conf`）；Go 只监听 `127.0.0.1:8080`；安装 root 的 systemd 单元并启动。
 
-脚本动作：
+后台「系统与服务」的端口修改会改 Nginx 配置里的第一个 `listen`，执行 `nginx -t` 后 reload；修改前会自动备份 `/etc/nginx/conf.d/myblog.conf`。
 
-1. 创建系统用户 `myblog`；
-2. 安装二进制到 `/opt/myblog/myblog`；
-3. 创建 `data/logs/backup/static/uploads`；
-4. 首次生成 `/opt/myblog/myblog.env`；
-5. 注册 `myblog.service` 并启动。
+### 3.3 已有 2.0 原地升级
 
-检查：
+```bash
+sudo bash deploy/upgrade-2.1.sh
+```
+
+脚本会先做 `data/logs/env` 和旧二进制的备份，替换二进制、安装 root 服务、补齐 `MYBLOG_MODE=nginx`、`MYBLOG_SERVICE_NAME`、`MYBLOG_NGINX_CONF` 等变量，然后重启并检查 `/healthz`。数据库不覆盖。
+
+### 3.4 从 Python 1.0 迁移
+
+旧脚本 `deploy/migrate-1.0-to-2.0.sh` 仍可把数据迁到 2.x；迁移完成后按 3.3 升级到 2.1，或直接按 3.1/3.2 安装后保留原 `data/blog.db`。**必须带 `DOMAIN`**，否则公网 IP 会被 Host 白名单拒绝。
+
+## 4. 检查
 
 ```bash
 systemctl --no-pager --full status myblog
-curl -H 'Host: blog.example.com' http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8080/healthz   # Nginx 版
+curl -fsS http://127.0.0.1:80/healthz     # 直连版 80
 journalctl -u myblog -n 50 --no-pager
 ```
 
-## 4. Nginx 与 HTTPS
+后台入口 `/admin`，系统面板 `/admin/system`，日志 `/admin/logs`，权限 `/admin/perms`。
+
+## 5. Nginx 与 HTTPS
 
 CentOS 7 自带源没有满足 `ssl_reject_handshake` 的 Nginx，先加官方源：
 
@@ -74,13 +94,7 @@ sudo yum install -y nginx
 sudo systemctl enable nginx
 ```
 
-安装后先不要启动（80 仍被 Python 1.0 占用）。迁移脚本跑完后再启动：
-
-```bash
-sudo systemctl start nginx
-```
-
-首次签发前用 HTTP 配置，签发后切 HTTPS：
+首次签发：
 
 ```bash
 sudo DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
@@ -95,9 +109,11 @@ sudo DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
 
 如果 Nginx 版本低于 1.19，删掉 `ssl_reject_handshake`，或用 nginx.org 官方源升级。
 
-## 5. 安全组 / 防火墙
+> 启用 HTTPS 后请在 `myblog.env` 设置 `MYBLOG_PUBLIC_URL=https://blog.example.com`，否则 sitemap/rss/robots 会按 HTTP 生成。2.1 的 Nginx 端口修改只改第一个 `listen`；如果同一 server 同时有 80 和 443，需要手工确认改哪个。
 
-只开放 80/443；8080 只监听回环，不要对公网开放。
+## 6. 安全组 / 防火墙
+
+只开放实际使用的公网端口（通常 80/443）；Nginx 版的 8080 只监听回环，不要对公网开放。
 
 ```bash
 firewall-cmd --permanent --add-service=http
@@ -107,22 +123,52 @@ firewall-cmd --reload
 
 云厂商安全组同样只放 80/443。
 
-## 6. 升级
+## 7. 后台系统面板
+
+`/admin/system` 提供：
+
+- 模式（direct/nginx）、对外地址、应用监听、PID、RSS、运行时长；
+- systemd 状态（`systemctl is-active/is-enabled`）；
+- 数据库、日志目录、磁盘占用；
+- 修改端口（direct 写 `data/port.conf`；nginx 改 `listen` 并 reload）；
+- 重启服务（`systemctl restart <MYBLOG_SERVICE_NAME>`）；
+- 根分区扩容（`growpart` + `resize2fs`/`xfs_growfs`，需要云盘先在控制台扩容）。
+
+`/admin/logs` 提供日志级别、单文件上限、轮转份数、保留天数、清理间隔、文件列表与最近 300 行。
+
+> 日志级别目前只保存配置，标准库 `log` 输出仍会全部写盘；按级别过滤尚未接入。
+
+## 8. 升级与回滚
+
+升级：
+
+```bash
+sudo bash deploy/upgrade-2.1.sh
+```
+
+手工回滚二进制：
 
 ```bash
 systemctl stop myblog
-cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db
-install -m 755 myblog-linux-amd64 /opt/myblog/myblog
+cp -a /opt/myblog/myblog.bak-* /opt/myblog/myblog
 systemctl start myblog
-curl -H 'Host: blog.example.com' http://127.0.0.1:8080/healthz
 ```
 
-数据库结构由程序启动时自动迁移；升级前仍建议备份。
+回滚 Python 1.0：
 
-## 7. 备份
+```bash
+systemctl stop myblog
+cp -a legacy/app.py /opt/myblog/app.py
+# 恢复旧 systemd 单元与 Python 环境后启动
+```
+
+两版共用 SQLite；回滚前先备份 `data/blog.db`。
+
+## 9. 备份
 
 - 后台「备份」可下载整站 `tar.gz`（数据库 + 静态资源 + 文档，排除日志/旧备份）；
 - 文章支持 JSON 导出/导入：`/admin/export/posts`、`/admin/import`；
+- 自动补标签前会用 `VACUUM INTO` 生成 `backup/blog-before-autotag-*.db`；
 - 建议每天 cron 备份数据库：
 
 ```bash
@@ -131,29 +177,22 @@ curl -H 'Host: blog.example.com' http://127.0.0.1:8080/healthz
 
 保留最近 7 天，别把备份目录放在 Web 可访问路径。
 
-## 8. 资源观察（2C2G）
+## 10. 资源观察（2C2G）
 
 ```bash
 ps -o pid,rss,cmd -C myblog
-ss -lntp | grep 8080
+ss -lntp | grep -E '8080|:80'
 ```
 
 Go 单进程通常 RSS 20–40MB 量级；`modernc.org/sqlite` 首次查询会稍高。若同时跑其他服务，优先控制 Nginx worker 数和 Go 的 `GOMAXPROCS`（默认按 CPU，可设 `GOMAXPROCS=1`）。
 
-## 9. 回滚到 Python 版
+## 11. 常见问题
 
-```bash
-systemctl stop myblog
-cp -a legacy/app.py /opt/myblog/app.py
-# 恢复旧 systemd 单元与 Python 环境后启动
-```
-
-两版共用 SQLite；回滚前先备份 `data/blog.db`。旧版代码在 `legacy/`，不参与新部署链路。
-
-## 10. 常见问题
-
-- 403 `forbidden host`：`MYBLOG_ALLOWED_HOSTS` 没包含当前域名，或 Nginx 没传 `Host`。
+- 403 `forbidden host`：`MYBLOG_ALLOWED_HOSTS` 没包含当前域名/IP，或 Nginx 没传 `Host`。
 - 502：Go 没启动或没监听 8080，查 `journalctl -u myblog`。
+- 直连版 80 起不来：Nginx 还占着 80，执行 `systemctl stop nginx && systemctl disable nginx`。
+- 系统页“状态未知/磁盘无法读取”：Windows 本机没有 systemctl/findmnt，属正常；Linux 上才有完整数据。
+- 改端口后页面打不开：确认端口没有被防火墙/安全组挡住，Nginx 版再 `nginx -t`。
 - 证书签发失败：80 端口被安全组挡住，或域名未解析/未备案。
-- 上传失败：`client_max_body_size` 与 `MYBLOG_UPLOADS` 权限；确认 `static/uploads` 属主是 `myblog`。
+- 上传失败：`client_max_body_size` 与 `MYBLOG_UPLOADS` 权限；root 运行下一般不会是属主问题。
 - 登录后立刻退出：`MYBLOG_BEHIND_PROXY=1` 时确认 Nginx 传了 `X-Forwarded-Proto`；Cookie 为 Secure 时必须是 HTTPS。

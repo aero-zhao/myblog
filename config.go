@@ -13,23 +13,30 @@ import (
 )
 
 type Config struct {
-	Addr          string
-	BaseDir       string
-	DBPath        string
-	StaticDir     string
-	UploadDir     string
-	LogDir        string
-	BackupDir     string
-	Domain        string
-	AllowedHosts  []string
-	BehindProxy   bool
-	TLSCert       string
-	TLSKey        string
-	AutoTLS       bool
-	ReadTimeout   time.Duration
-	WriteTimeout  time.Duration
-	IdleTimeout   time.Duration
-	MaxUploadSize int64
+	Addr           string
+	BaseDir        string
+	DBPath         string
+	StaticDir      string
+	UploadDir      string
+	LogDir         string
+	BackupDir      string
+	Domain         string
+	AllowedHosts   []string
+	BehindProxy    bool
+	Mode           string
+	PublicURL      string
+	PortFile       string
+	PublicPortFile string
+	NginxConf      string
+	EnvFile        string
+	ServiceName    string
+	TLSCert        string
+	TLSKey         string
+	AutoTLS        bool
+	ReadTimeout    time.Duration
+	WriteTimeout   time.Duration
+	IdleTimeout    time.Duration
+	MaxUploadSize  int64
 }
 
 func env(key, fallback string) string {
@@ -41,7 +48,21 @@ func env(key, fallback string) string {
 
 func loadConfig() Config {
 	base := env("MYBLOG_BASE_DIR", mustAbs("."))
+	mode := strings.ToLower(env("MYBLOG_MODE", ""))
+	if mode != "direct" && mode != "nginx" {
+		if env("MYBLOG_BEHIND_PROXY", "1") == "0" {
+			mode = "direct"
+		} else {
+			mode = "nginx"
+		}
+	}
 	addr := env("MYBLOG_ADDR", "127.0.0.1:8080")
+	if mode == "direct" {
+		// 纯 Go 版本由后台端口文件控制对外监听；文件优先于环境变量，便于后台改端口。
+		if p := readPortFile(filepath.Join(base, "data", "port.conf")); p > 0 {
+			addr = fmt.Sprintf("0.0.0.0:%d", p)
+		}
+	}
 	domain := strings.TrimSpace(os.Getenv("MYBLOG_DOMAIN"))
 	allowed := splitHosts(os.Getenv("MYBLOG_ALLOWED_HOSTS"))
 	if domain != "" {
@@ -52,24 +73,32 @@ func loadConfig() Config {
 		// 未配置域名时允许本机/局域网访问，方便开发；生产请务必设置 MYBLOG_DOMAIN。
 		allowed = []string{"localhost", "127.0.0.1", "::1"}
 	}
+	behindProxy := env("MYBLOG_BEHIND_PROXY", map[bool]string{true: "1", false: "0"}[mode == "nginx"]) == "1"
 	return Config{
-		Addr:          addr,
-		BaseDir:       base,
-		DBPath:        env("MYBLOG_DB", filepath.Join(base, "data", "blog.db")),
-		StaticDir:     env("MYBLOG_STATIC", filepath.Join(base, "static")),
-		UploadDir:     env("MYBLOG_UPLOADS", filepath.Join(base, "static", "uploads")),
-		LogDir:        env("MYBLOG_LOG_DIR", filepath.Join(base, "logs")),
-		BackupDir:     env("MYBLOG_BACKUP_DIR", filepath.Join(base, "backup")),
-		Domain:        domain,
-		AllowedHosts:  allowed,
-		BehindProxy:   env("MYBLOG_BEHIND_PROXY", "1") == "1",
-		TLSCert:       strings.TrimSpace(os.Getenv("MYBLOG_TLS_CERT")),
-		TLSKey:        strings.TrimSpace(os.Getenv("MYBLOG_TLS_KEY")),
-		AutoTLS:       env("MYBLOG_AUTOTLS", "0") == "1",
-		ReadTimeout:   30 * time.Second,
-		WriteTimeout:  60 * time.Second,
-		IdleTimeout:   90 * time.Second,
-		MaxUploadSize: 2 * 1024 * 1024,
+		Addr:           addr,
+		BaseDir:        base,
+		DBPath:         env("MYBLOG_DB", filepath.Join(base, "data", "blog.db")),
+		StaticDir:      env("MYBLOG_STATIC", filepath.Join(base, "static")),
+		UploadDir:      env("MYBLOG_UPLOADS", filepath.Join(base, "static", "uploads")),
+		LogDir:         env("MYBLOG_LOG_DIR", filepath.Join(base, "logs")),
+		BackupDir:      env("MYBLOG_BACKUP_DIR", filepath.Join(base, "backup")),
+		Domain:         domain,
+		AllowedHosts:   allowed,
+		BehindProxy:    behindProxy,
+		Mode:           mode,
+		PublicURL:      strings.TrimRight(env("MYBLOG_PUBLIC_URL", ""), "/"),
+		PortFile:       filepath.Join(base, "data", "port.conf"),
+		PublicPortFile: filepath.Join(base, "data", "public_port.conf"),
+		NginxConf:      env("MYBLOG_NGINX_CONF", "/etc/nginx/conf.d/myblog.conf"),
+		EnvFile:        env("MYBLOG_ENV_FILE", filepath.Join(base, "myblog.env")),
+		ServiceName:    env("MYBLOG_SERVICE_NAME", "myblog"),
+		TLSCert:        strings.TrimSpace(os.Getenv("MYBLOG_TLS_CERT")),
+		TLSKey:         strings.TrimSpace(os.Getenv("MYBLOG_TLS_KEY")),
+		AutoTLS:        env("MYBLOG_AUTOTLS", "0") == "1",
+		ReadTimeout:    30 * time.Second,
+		WriteTimeout:   60 * time.Second,
+		IdleTimeout:    90 * time.Second,
+		MaxUploadSize:  2 * 1024 * 1024,
 	}
 }
 
@@ -183,6 +212,6 @@ func (a *App) serve() error {
 	if a.Cfg.AutoTLS {
 		return fmt.Errorf("MYBLOG_AUTOTLS 需要配合域名与 80/443 端口；当前推荐 Nginx + acme.sh，详见 deploy/ssl/README.md")
 	}
-	log.Printf("myblog listening on http://%s, domain=%q, allowed_hosts=%v", a.Cfg.Addr, a.Cfg.Domain, a.Cfg.AllowedHosts)
+	log.Printf("myblog listening on http://%s, mode=%s, domain=%q, allowed_hosts=%v", a.Cfg.Addr, a.Cfg.Mode, a.Cfg.Domain, a.Cfg.AllowedHosts)
 	return srv.ListenAndServe()
 }

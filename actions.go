@@ -154,6 +154,20 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.deletePost(w, r, u)
 	case "/admin/post/grant":
 		a.grantPost(w, r, u)
+	case "/admin/system/port":
+		a.adminSystemPort(w, r, u)
+	case "/admin/system/restart":
+		a.adminSystemRestart(w, r, u)
+	case "/admin/system/expand":
+		a.adminSystemExpand(w, r, u)
+	case "/admin/logs/save":
+		a.saveLogConfig(w, r, u)
+	case "/admin/logs/clean":
+		a.cleanLogsAction(w, r, u)
+	case "/admin/autotag":
+		a.adminAutotag(w, r, u)
+	case "/admin/grant/run":
+		a.runBulkGrant(w, r, u)
 	case "/admin/link/save":
 		a.saveLink(w, r, u)
 	case "/admin/link/toggle":
@@ -223,6 +237,14 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		if k == "site_title" && v == "" {
 			v = "IT 运维笔记"
 		}
+		if k == "review_mode" {
+			if v == "some" {
+				v = "specific"
+			}
+			if v != "all" && v != "specific" {
+				v = "off"
+			}
+		}
 		_ = setSetting(a.DB, k, v)
 	}
 	for _, k := range []string{"feedback_on", "guestbook_on", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy"} {
@@ -278,7 +300,7 @@ func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	pending := 0
 	st := getSettings(a.DB)
-	if published == 1 && u.Role == "editor" && (st["review_mode"] == "all" || (st["review_mode"] == "some" && u.NeedReview == 1)) {
+	if published == 1 && u.Role == "editor" && (st["review_mode"] == "all" || ((st["review_mode"] == "specific" || st["review_mode"] == "some") && u.NeedReview == 1)) {
 		pending = 1
 	}
 	if id > 0 {
@@ -351,6 +373,11 @@ func at(s []string, i int) string {
 func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 	act := r.FormValue("act")
 	ids := r.Form["ids"]
+	grantUser, _ := strconv.ParseInt(r.FormValue("grant_user"), 10, 64)
+	if act == "grant" && (u.Role != "admin" || grantUser <= 0) {
+		http.Redirect(w, r, "/admin?msg="+urlq("批量授权需要管理员并选择目标账号"), http.StatusSeeOther)
+		return
+	}
 	for _, raw := range ids {
 		id, _ := strconv.ParseInt(raw, 10, 64)
 		p, err := findPost(a.DB, id)
@@ -368,9 +395,19 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		case "delete":
 			_, _ = a.DB.Exec("DELETE FROM posts WHERE id=?", id)
 			_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", id)
+		case "grant":
+			var exists int
+			_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms WHERE post_id=? AND user_id=?", id, grantUser).Scan(&exists)
+			if exists == 0 {
+				_, _ = a.DB.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
+			}
 		}
 	}
-	http.Redirect(w, r, "/admin?msg="+urlq("批量操作完成"), http.StatusSeeOther)
+	msg := "批量操作完成"
+	if act == "grant" {
+		msg = "批量授权完成"
+	}
+	http.Redirect(w, r, "/admin?msg="+urlq(msg), http.StatusSeeOther)
 }
 
 func (a *App) reviewPost(w http.ResponseWriter, r *http.Request, u *User) {
@@ -407,7 +444,16 @@ func (a *App) grantPost(w http.ResponseWriter, r *http.Request, u *User) {
 	pid, _ := strconv.ParseInt(r.FormValue("post_id"), 10, 64)
 	uid, _ := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
 	if pid > 0 && uid > 0 {
-		_, _ = a.DB.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
+		if r.FormValue("act") == "del" {
+			_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=? AND user_id=?", pid, uid)
+			http.Redirect(w, r, "/admin/perms?msg="+urlq("已撤销授权"), http.StatusSeeOther)
+			return
+		}
+		var exists int
+		_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms WHERE post_id=? AND user_id=?", pid, uid).Scan(&exists)
+		if exists == 0 {
+			_, _ = a.DB.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
+		}
 	}
 	http.Redirect(w, r, "/admin/perms?msg="+urlq("已授权"), http.StatusSeeOther)
 }

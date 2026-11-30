@@ -38,6 +38,9 @@ func main() {
 	if err := initDB(db); err != nil {
 		log.Fatal(err)
 	}
+	if err := startFileLogging(cfg, db); err != nil {
+		log.Printf("文件日志启动失败，继续只写 journald: %v", err)
+	}
 	tpl, err := parseTemplates()
 	if err != nil {
 		log.Fatal(err)
@@ -195,6 +198,10 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminPerms(w, r)
 	case path == "/admin/settings":
 		a.adminSettings(w, r)
+	case path == "/admin/system":
+		a.adminSystem(w, r)
+	case path == "/admin/logs":
+		a.adminLogs(w, r)
 	case path == "/admin/access":
 		a.adminAccess(w, r)
 	case path == "/admin/backup":
@@ -414,9 +421,15 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 
 func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title, sub, active, body, msg string) {
 	st := getSettings(a.DB)
+	counts := map[string]int{}
+	var pend, fb, la int
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE pending_review=1").Scan(&pend)
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM feedback WHERE handled=0").Scan(&fb)
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM link_apps WHERE status='pending'").Scan(&la)
+	counts["pend"], counts["fb"], counts["la"] = pend, fb, la
 	ctx := PageCtx{
 		Title:     title,
-		Body:      adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st),
+		Body:      adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts),
 		Lang:      "zh-CN",
 		Theme:     st["default_theme"],
 		BodyClass: "admin-mode",

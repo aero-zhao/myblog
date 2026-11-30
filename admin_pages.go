@@ -103,11 +103,23 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		statusHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="/admin?status=` + x.k + `&q=` + urlq(q) + `">` + x.label + ` <b>` + x.count + `</b></a>`)
 	}
+	var grantOpts strings.Builder
+	if u.Role == "admin" {
+		grantOpts.WriteString(`<option value="">授权目标账号</option>`)
+		for _, x := range allUsers(a.DB) {
+			grantOpts.WriteString(`<option value="` + strconv.FormatInt(x.ID, 10) + `">` + esc(userLabel(x)) + `</option>`)
+		}
+	}
 	body := `<div class="adm-stats"><a class="adm-stat" href="/admin?status=published"><span class="k">已发布</span><b>` + strconv.Itoa(pub) + `</b></a><a class="adm-stat" href="/admin?status=draft"><span class="k">草稿</span><b>` + strconv.Itoa(draft) + `</b></a><a class="adm-stat" href="/admin?status=pending"><span class="k">待审核</span><b>` + strconv.Itoa(pending) + `</b></a><a class="adm-stat" href="/admin/access"><span class="k">今日访问</span><b>` + strconv.Itoa(a.todayAccess()) + `</b></a></div>` +
-		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a></h2>` +
+		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a><form method="post" action="/admin/autotag" style="display:inline;margin-left:6px" onsubmit="return confirm('给没有标签的文章按内容补标签？已有标签不会被覆盖。')"><button class="btn ghost" type="submit">自动补标签</button></form></h2>` +
 		`<div class="adm-status">` + statusHTML.String() + `</div>` +
 		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、标签"><button class="btn" type="submit">搜索</button></form>` +
-		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定删除选中的文章？')">删除</button></div></form>` +
+		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定删除选中的文章？')">删除</button>` + func() string {
+		if grantOpts.Len() > 0 {
+			return `<select name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" name="act" value="grant">批量授权</button>`
+		}
+		return ""
+	}() + `</div></form>` +
 		adminPager("/admin", pg, pages, len(filtered), q, status) + `</section>`
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
 }
@@ -420,28 +432,23 @@ func (a *App) adminGroups(w http.ResponseWriter, r *http.Request) {
 	a.renderAdmin(w, r, u, "用户组", "按组管理账号", "groups", body, r.URL.Query().Get("msg"))
 }
 
-func (a *App) adminPerms(w http.ResponseWriter, r *http.Request) {
-	u, ok := requireAdmin(a, w, r)
-	if !ok {
-		return
-	}
-	body := `<section class="panel"><h2>文章授权</h2><p class="meta">文章默认按作者归属；这里可为其他编辑追加查看/编辑权限。授权记录写入 post_perms。</p><form method="post" action="/admin/post/grant" class="formrow"><label>文章 ID<input name="post_id" type="number" required></label><label>用户 ID<input name="user_id" type="number" required></label><button class="btn" type="submit">添加授权</button></form></section>`
-	a.renderAdmin(w, r, u, "文章权限", "跨作者协作授权", "perms", body, r.URL.Query().Get("msg"))
-}
-
 func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	u, ok := requireAdmin(a, w, r)
 	if !ok {
 		return
 	}
 	st := getSettings(a.DB)
-	themeOpts := ""
+	curTheme := st["default_theme"]
+	if curTheme == "" {
+		curTheme = "dark"
+	}
+	var themeCards strings.Builder
 	for _, t := range themeList {
-		sel := ""
-		if st["default_theme"] == t[0] {
-			sel = " selected"
+		checked := ""
+		if curTheme == t[0] {
+			checked = " checked"
 		}
-		themeOpts += `<option value="` + t[0] + `"` + sel + `>` + esc(t[1]) + `</option>`
+		themeCards.WriteString(`<label class="theme-card"><input type="radio" name="default_theme" value="` + t[0] + `"` + checked + `><span class="tname">` + esc(t[1]) + `</span><span class="tdesc">` + esc(t[2]) + `</span></label>`)
 	}
 	pageOpts := ""
 	for _, n := range []string{"8", "10", "12", "15", "20", "30"} {
@@ -451,18 +458,23 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		pageOpts += `<option value="` + n + `"` + sel + `>` + n + ` 篇</option>`
 	}
+	logoPreview := `<p class="meta">当前未设置图片 Logo，使用站点标题首字作为默认标识。</p>`
+	if v := normLogo(st["site_logo"]); v != "" {
+		logoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前 Logo"></div>`
+	}
 	body := `<form method="post" action="/admin/settings" class="panel form" enctype="multipart/form-data"><h2>站点设置</h2>` +
 		`<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
 		`<label>首页站长自述<textarea name="site_about" rows="6">` + esc(st["site_about"]) + `</textarea></label>` +
-		`<div class="formrow"><label>默认主题<select name="default_theme">` + themeOpts + `</select></label><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(st["list_cols"] == "2") + `>双列</option><option value="1"` + selected(st["list_cols"] == "1") + `>单列</option></select></label></div>` +
+		`<label>默认主题（前台与后台共用）</label><div class="theme-grid">` + themeCards.String() + `</div>` +
+		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(st["list_cols"] == "2") + `>双列</option><option value="1"` + selected(st["list_cols"] == "1") + `>单列</option></select></label></div>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>QQ<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `"></label></div>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>右上角友链补充（每行 名称 | 链接）<textarea name="friend_links" rows="4">` + esc(st["friend_links"]) + `</textarea></label>` +
-		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="some"` + selected(st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
+		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +
 		`<div class="formrow"><label>限流（次/分钟/IP）<input name="sec_rate" type="number" value="` + esc(st["sec_rate"]) + `"></label><label>超限封禁（分钟）<input name="sec_ban_min" type="number" value="` + esc(st["sec_ban_min"]) + `"></label><label>访问日志保留天数<input name="access_keep_days" type="number" value="` + esc(st["access_keep_days"]) + `"></label></div>` +
-		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` +
+		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` + logoPreview +
 		`<button class="btn" type="submit">保存设置</button></form>`
 	a.renderAdmin(w, r, u, "站点设置", "站点信息、主题、安全与开关", "settings", body, r.URL.Query().Get("msg"))
 }
@@ -578,15 +590,6 @@ func (a *App) adminManual(w http.ResponseWriter, r *http.Request) {
 	data, _ := os.ReadFile(filepath.Join(a.Cfg.BaseDir, "DEPLOY.md"))
 	body := `<article class="panel"><div class="content">` + mdToHTML(string(data)) + `</div></article>`
 	a.renderAdmin(w, r, u, "部署手册", "生产部署、Nginx、SSL 与排障", "manual", body, "")
-}
-
-func (a *App) adminGrant(w http.ResponseWriter, r *http.Request) {
-	u, ok := requireAdmin(a, w, r)
-	if !ok {
-		return
-	}
-	body := `<section class="panel"><h2>文章授权</h2><form method="post" action="/admin/post/grant" class="formrow"><label>文章 ID<input name="post_id" type="number" required></label><label>用户 ID<input name="user_id" type="number" required></label><button class="btn" type="submit">授权</button></form></section>`
-	a.renderAdmin(w, r, u, "文章授权", "为编辑开放指定文章", "grant", body, r.URL.Query().Get("msg"))
 }
 
 func (a *App) adminImport(w http.ResponseWriter, r *http.Request) {

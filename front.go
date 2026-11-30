@@ -455,21 +455,17 @@ func (a *App) langSwitch(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) robots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "User-agent: *\nAllow: /\nSitemap: https://%s/sitemap.xml\n", a.Cfg.Domain)
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\nSitemap: %s/sitemap.xml\n", publicBase(a.Cfg))
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 	posts, _ := a.listPublished()
-	scheme := "https"
-	host := a.Cfg.Domain
-	if host == "" {
-		host = r.Host
-	}
+	base := publicBase(a.Cfg)
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
-	b.WriteString(`<url><loc>` + esc(scheme+"://"+host+"/") + `</loc></url>`)
+	b.WriteString(`<url><loc>` + esc(base+"/") + `</loc></url>`)
 	for _, p := range posts {
-		b.WriteString(`<url><loc>` + esc(scheme+"://"+host+"/post/"+strconv.FormatInt(p.ID, 10)) + `</loc><lastmod>` + esc(cutDate(p.UpdatedAt)) + `</lastmod></url>`)
+		b.WriteString(`<url><loc>` + esc(base+"/post/"+strconv.FormatInt(p.ID, 10)) + `</loc><lastmod>` + esc(cutDate(p.UpdatedAt)) + `</lastmod></url>`)
 	}
 	b.WriteString(`</urlset>`)
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -478,17 +474,14 @@ func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) rss(w http.ResponseWriter, r *http.Request) {
 	posts, _ := a.listPublished()
-	host := a.Cfg.Domain
-	if host == "" {
-		host = r.Host
-	}
+	base := publicBase(a.Cfg)
 	var b strings.Builder
-	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>` + esc(getSettings(a.DB)["site_title"]) + `</title><link>https://` + esc(host) + `/</link><description>` + esc(getSettings(a.DB)["site_sub"]) + `</description>`)
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>` + esc(getSettings(a.DB)["site_title"]) + `</title><link>` + esc(base+"/") + `</link><description>` + esc(getSettings(a.DB)["site_sub"]) + `</description>`)
 	for i, p := range posts {
 		if i >= 20 {
 			break
 		}
-		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>https://` + esc(host) + `/post/` + strconv.FormatInt(p.ID, 10) + `</link><pubDate>` + esc(p.CreatedAt) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
+		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>` + esc(base+"/post/"+strconv.FormatInt(p.ID, 10)) + `</link><pubDate>` + esc(p.CreatedAt) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
 	}
 	b.WriteString(`</channel></rss>`)
 	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")

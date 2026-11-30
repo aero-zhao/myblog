@@ -460,46 +460,87 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 	return t.layout.Execute(w, ctx)
 }
 
-func adminNav(u *User, active string) string {
-	type item struct{ key, href, label string }
-	items := []item{
-		{"overview", "/admin", "概览"},
-		{"post", "/admin/post", "写文章"},
-		{"import", "/admin/import", "导入文章"},
-		{"cats", "/admin/cats", "分类"},
-		{"friends", "/admin/friends", "友链"},
-		{"guestbook", "/admin/guestbook", "留言"},
-		{"feedback", "/admin/feedback", "反馈"},
-		{"linkapps", "/admin/link-apps", "友链申请"},
-		{"users", "/admin/users", "用户"},
-		{"groups", "/admin/groups", "用户组"},
-		{"settings", "/admin/settings", "站点设置"},
-		{"access", "/admin/access", "访问统计"},
-		{"backup", "/admin/backup", "备份"},
-		{"manual", "/admin/manual", "部署手册"},
+func adminNav(u *User, active string, counts map[string]int, st Settings) string {
+	type item struct {
+		key, href, label string
+		badge            int
 	}
+	type navGroup struct {
+		name  string
+		items []item
+	}
+	groups := []navGroup{
+		{"内容", []item{
+			{"overview", "/admin", "文章管理", counts["pend"]},
+			{"post", "/admin/post", "写文章", 0},
+			{"import", "/admin/import", "导入文章", 0},
+			{"cats", "/admin/cats", "分类管理", 0},
+		}},
+		{"账号", []item{
+			{"users", "/admin/users", "用户管理", 0},
+			{"groups", "/admin/groups", "用户组", 0},
+			{"perms", "/admin/perms", "权限管理", 0},
+		}},
+		{"运营", []item{
+			{"feedback", "/admin/feedback", "反馈建议", counts["fb"]},
+			{"guestbook", "/admin/guestbook", "留言板", 0},
+			{"linkapps", "/admin/link-apps", "友链申请", counts["la"]},
+			{"friends", "/admin/friends", "友情链接", 0},
+			{"access", "/admin/access", "访问统计", 0},
+		}},
+		{"站点", []item{
+			{"settings", "/admin/settings", "站点设置", 0},
+			{"system", "/admin/system", "系统与服务", 0},
+			{"logs", "/admin/logs", "运行日志", 0},
+			{"backup", "/admin/backup", "备份与迁移", 0},
+		}},
+		{"帮助", []item{
+			{"manual", "/admin/manual", "部署手册", 0},
+		}},
+	}
+	adminOnly := map[string]bool{"users": true, "groups": true, "perms": true, "settings": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
+	logo := ""
+	if v := normLogo(st["site_logo"]); v != "" {
+		logo = `<span class="adm-logo"><img src="` + esc(v) + `" alt=""></span>`
+	}
+	realname := u.Realname
+	if realname == "" {
+		realname = u.Username
+	}
+	role := map[string]string{"admin": "管理员", "editor": "编辑"}[u.Role]
 	var b strings.Builder
-	b.WriteString(`<aside class="adm-side"><div class="adm-brand"><a href="/admin"><b>IT 运维笔记</b><i>` + esc(u.Username) + ` · ` + map[string]string{"admin": "管理员", "editor": "编辑"}[u.Role] + `</i></a><a class="adm-site" href="/" target="_blank">看前台</a></div><nav class="adm-nav">`)
-	for _, it := range items {
-		if u.Role != "admin" {
-			switch it.key {
-			case "users", "groups", "settings", "access", "manual":
+	b.WriteString(`<aside class="adm-side"><div class="adm-brand"><a href="/admin">` + logo + `<b>` + esc(firstNonEmpty(st["site_title"], "IT 运维笔记")) + `</b><i>` + esc(realname) + ` · ` + esc(role) + `</i></a><a class="adm-site" href="/" target="_blank">查看前台 ↗</a></div><nav class="adm-nav">`)
+	for _, g := range groups {
+		var visible []item
+		for _, it := range g.items {
+			if u.Role != "admin" && adminOnly[it.key] {
 				continue
 			}
+			visible = append(visible, it)
 		}
-		on := ""
-		if active == it.key {
-			on = " on"
+		if len(visible) == 0 {
+			continue
 		}
-		b.WriteString(`<a class="adm-navitem` + on + `" href="` + it.href + `">` + esc(it.label) + `</a>`)
+		b.WriteString(`<div class="adm-group">` + esc(g.name) + `</div>`)
+		for _, it := range visible {
+			on := ""
+			if active == it.key {
+				on = " on"
+			}
+			badge := ""
+			if it.badge > 0 {
+				badge = `<em>` + strconv.Itoa(it.badge) + `</em>`
+			}
+			b.WriteString(`<a class="adm-navitem` + on + `" href="` + it.href + `">` + esc(it.label) + badge + `</a>`)
+		}
 	}
 	b.WriteString(`</nav><a class="adm-logout" href="/admin/logout">退出登录</a></aside>`)
 	return b.String()
 }
 
-func adminShell(t *Templates, u *User, title, sub, active string, body template.HTML, msg string, st Settings) template.HTML {
+func adminShell(t *Templates, u *User, title, sub, active string, body template.HTML, msg string, st Settings, counts map[string]int) template.HTML {
 	var b strings.Builder
-	b.WriteString(`<div class="adm">` + adminNav(u, active) + `<div class="adm-main"><div class="adm-head"><div><h1>` + esc(title) + `</h1>`)
+	b.WriteString(`<div class="adm">` + adminNav(u, active, counts, st) + `<div class="adm-main"><div class="adm-head"><div><h1>` + esc(title) + `</h1>`)
 	if sub != "" {
 		b.WriteString(`<p class="adm-sub">` + esc(sub) + `</p>`)
 	}

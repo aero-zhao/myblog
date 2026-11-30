@@ -1,18 +1,17 @@
 [Unit]
-Description=myblog Go blog
+Description=myblog Go blog (root runtime)
 After=network.target
 
 [Service]
 Type=simple
-User=myblog
-Group=myblog
+# 2.1.0 起管理系统需要重启服务、扩容根分区、修改 Nginx 端口，因此按 root 运行。
+# 注意：root 运行是本部署的显式选择，请只部署可信代码。
 WorkingDirectory=/opt/myblog
 EnvironmentFile=-/opt/myblog/myblog.env
 ExecStart=/opt/myblog/myblog
 Restart=always
 RestartSec=3
 LimitNOFILE=65535
-NoNewPrivileges=true
 PrivateTmp=true
 UMask=0027
 

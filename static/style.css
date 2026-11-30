@@ -131,6 +131,7 @@ textarea{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-hei
 .theme-card input{width:auto;margin-right:6px}
 .theme-card .tname{font-size:13px;font-weight:600;color:var(--title)}
 .theme-card .tdesc{display:block;font-size:11px;color:var(--muted)}
+.logtail{max-height:420px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text);white-space:pre-wrap;word-break:break-word}
 .theme-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;border:1px solid var(--line)}
 
 /* 顶栏右上角「友链」下拉 */

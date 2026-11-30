@@ -180,6 +180,8 @@ var defaultSettings = map[string]string{
 	"log_max_mb":         "200",
 	"log_rotate_mb":      "10",
 	"log_keep_days":      "30",
+	"log_clean_interval": "60",
+	"log_last_clean":     "",
 	"contact_email":      "",
 	"contact_qq":         "",
 	"contact_wechat":     "",
