@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -112,6 +113,73 @@ func TestFormBackSeconds(t *testing.T) {
 		if got := formBackSeconds(Settings{"form_back_sec": c.raw}); got != c.want {
 			t.Fatalf("formBackSeconds(%q) = %d, want %d", c.raw, got, c.want)
 		}
+	}
+}
+
+func TestLinkAppStatusActions(t *testing.T) {
+	pending := linkAppOps(LinkApp{ID: 1, Status: "pending"})
+	if !strings.Contains(pending, `value="approve"`) || !strings.Contains(pending, `value="reject"`) {
+		t.Fatalf("pending ops missing approve/reject: %s", pending)
+	}
+	approved := linkAppOps(LinkApp{ID: 1, Status: "approved"})
+	if strings.Contains(approved, `value="approve"`) || strings.Contains(approved, ">拒绝</button>") {
+		t.Fatalf("approved ops still expose approve/reject: %s", approved)
+	}
+	if !strings.Contains(approved, "撤回") {
+		t.Fatalf("approved ops missing withdraw: %s", approved)
+	}
+	rejected := linkAppOps(LinkApp{ID: 1, Status: "rejected"})
+	if !strings.Contains(rejected, "重新通过") || strings.Contains(rejected, ">拒绝</button>") {
+		t.Fatalf("rejected ops unexpected: %s", rejected)
+	}
+}
+
+func TestLinkAppApproveRejectKeepsFriendInSync(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "link-app-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db}
+	u := &User{Role: "admin"}
+	linkURL := "https://link-test.example.com/"
+	res, err := db.Exec("INSERT INTO link_apps(name,url,note,status) VALUES(?,?,?, 'pending')", "测试友站", linkURL, "测试")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	act := func(action string) {
+		form := url.Values{"id": {strconv.FormatInt(id, 10)}, "act": {action}}
+		r := httptest.NewRequest("POST", "http://example.com/admin/link-app/act", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		a.actLinkApp(httptest.NewRecorder(), r, u)
+	}
+	status := func() string {
+		var s string
+		_ = db.QueryRow("SELECT status FROM link_apps WHERE id=?", id).Scan(&s)
+		return s
+	}
+	enabled := func() int {
+		var n int
+		_ = db.QueryRow("SELECT enabled FROM friends WHERE url=?", linkURL).Scan(&n)
+		return n
+	}
+	act("approve")
+	if status() != "approved" || enabled() != 1 {
+		t.Fatalf("after approve: status=%s enabled=%d", status(), enabled())
+	}
+	act("reject")
+	if status() != "rejected" || enabled() != 0 {
+		t.Fatalf("after reject: status=%s enabled=%d", status(), enabled())
+	}
+	act("approve")
+	var friendCount int
+	_ = db.QueryRow("SELECT COUNT(*) FROM friends WHERE url=?", linkURL).Scan(&friendCount)
+	if status() != "approved" || enabled() != 1 || friendCount != 1 {
+		t.Fatalf("after re-approve: status=%s enabled=%d friends=%d", status(), enabled(), friendCount)
 	}
 }
 

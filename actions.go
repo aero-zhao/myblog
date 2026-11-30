@@ -872,14 +872,22 @@ func (a *App) actLinkApp(w http.ResponseWriter, r *http.Request, u *User) {
 		} else {
 			_, _ = a.DB.Exec("UPDATE friends SET enabled=1 WHERE url=?", uurl)
 		}
-	} else {
+	} else if act == "reject" {
 		_, _ = a.DB.Exec("UPDATE link_apps SET status='rejected' WHERE id=?", id)
+		_, _ = a.DB.Exec("UPDATE friends SET enabled=0 WHERE url=?", uurl)
+	} else {
+		http.Redirect(w, r, "/admin/link-apps?msg="+urlq("未知操作"), http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, "/admin/link-apps?msg="+urlq("已更新"), http.StatusSeeOther)
 }
 
 func (a *App) deleteLinkApp(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	var status, linkURL string
+	if err := a.DB.QueryRow("SELECT status,url FROM link_apps WHERE id=?", id).Scan(&status, &linkURL); err == nil && status == "approved" {
+		_, _ = a.DB.Exec("UPDATE friends SET enabled=0 WHERE url=?", linkURL)
+	}
 	_, _ = a.DB.Exec("DELETE FROM link_apps WHERE id=?", id)
 	http.Redirect(w, r, "/admin/link-apps?msg="+urlq("已删除"), http.StatusSeeOther)
 }

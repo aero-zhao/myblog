@@ -500,13 +500,46 @@ func (a *App) adminLinkApps(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var x LinkApp
 			if rows.Scan(&x.ID, &x.Name, &x.URL, &x.Logo, &x.Note, &x.Contact, &x.IP, &x.UA, &x.CreatedAt, &x.Status) == nil {
-				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="urlcell">` + esc(x.URL) + `</td><td>` + esc(x.Note) + `</td><td>` + esc(x.Contact) + `</td><td>` + esc(x.Status) + `</td><td class="ops"><form method="post" action="/admin/link-app/act"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini" name="act" value="approve">通过</button><button class="mini" name="act" value="reject">拒绝</button></form><form method="post" action="/admin/link-app/delete"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini danger" onclick="return confirm('删除？')">删除</button></form></td></tr>`)
+				label, class := linkAppStatus(x.Status)
+				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="urlcell">` + esc(x.URL) + `</td><td>` + esc(x.Note) + `</td><td>` + esc(x.Contact) + `</td><td><span class="status-badge ` + class + `">` + label + `</span></td><td class="ops">` + linkAppOps(x) + `</td></tr>`)
 			}
 		}
 		rows.Close()
 	}
 	body := `<section class="panel"><h2>友链申请</h2><div class="adm-status"><a href="/admin/link-apps" class="` + map[bool]string{true: "on", false: ""}[status == "" || status == "all"] + `">全部</a><a href="/admin/link-apps?status=pending" class="` + map[bool]string{true: "on", false: ""}[status == "pending"] + `">待审核</a><a href="/admin/link-apps?status=approved" class="` + map[bool]string{true: "on", false: ""}[status == "approved"] + `">已通过</a><a href="/admin/link-apps?status=rejected" class="` + map[bool]string{true: "on", false: ""}[status == "rejected"] + `">已拒绝</a></div><div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>名称</th><th>网址</th><th>简介</th><th>联系方式</th><th>状态</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>`
 	a.renderAdmin(w, r, u, "友链申请", "审核通过的申请会自动加入友链", "linkapps", body, r.URL.Query().Get("msg"))
+}
+
+func linkAppStatus(s string) (string, string) {
+	switch s {
+	case "approved":
+		return "已通过", "ok"
+	case "rejected":
+		return "已拒绝", "bad"
+	case "pending":
+		return "待审核", "wait"
+	default:
+		return "未知", "muted"
+	}
+}
+
+func linkAppOps(x LinkApp) string {
+	id := strconv.FormatInt(x.ID, 10)
+	var act strings.Builder
+	switch x.Status {
+	case "pending":
+		act.WriteString(`<form method="post" action="/admin/link-app/act"><input type="hidden" name="id" value="` + id + `"><button class="mini" name="act" value="approve">通过</button><button class="mini" name="act" value="reject">拒绝</button></form>`)
+	case "approved":
+		act.WriteString(`<form method="post" action="/admin/link-app/act"><input type="hidden" name="id" value="` + id + `"><button class="mini" name="act" value="reject" onclick="return confirm('撤回后将从友链中隐藏，确认？')">撤回</button></form>`)
+	case "rejected":
+		act.WriteString(`<form method="post" action="/admin/link-app/act"><input type="hidden" name="id" value="` + id + `"><button class="mini" name="act" value="approve">重新通过</button></form>`)
+	}
+	confirmText := "删除这条申请？"
+	if x.Status == "approved" {
+		confirmText = "删除记录并移除对应友链？"
+	}
+	act.WriteString(`<form method="post" action="/admin/link-app/delete"><input type="hidden" name="id" value="` + id + `"><button class="mini danger" onclick="return confirm('` + confirmText + `')">删除</button></form>`)
+	return act.String()
 }
 
 func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {

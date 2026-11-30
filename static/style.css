@@ -304,6 +304,12 @@ body.admin-mode .foot{display:none}
 .adm-status a:hover{border-color:var(--accent);color:var(--title)}
 .adm-status a.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);font-weight:700}
 .adm-status a b{font-variant-numeric:tabular-nums}
+.status-badge{display:inline-block;font-size:11.5px;line-height:1;padding:4px 9px;border-radius:999px;
+  color:var(--muted);background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+.status-badge.ok{color:var(--accent2);background:var(--tag-bg);border-color:var(--tag-bd)}
+.status-badge.wait{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-bd)}
+.status-badge.bad{color:var(--danger);border-color:var(--danger);background:transparent}
+.status-badge.muted{opacity:.75}
 .adm-batch{margin-top:-4px}
 .adm-batch .chk{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-right:4px}
 .adm-batch .chk input{width:auto;margin:0}
