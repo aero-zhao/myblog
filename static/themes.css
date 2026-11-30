@@ -209,6 +209,7 @@ html[data-theme="ocean"] {
 /* 主题切换器本身 */
 .theme-switch{display:inline-flex;align-items:center;gap:6px;margin-left:16px}
 .theme-switch label{color:var(--muted);font-size:13px}
+.theme-switch > span{color:var(--muted);font-size:13px}
 .theme-switch select{
   width:auto;padding:3px 8px;font-size:13px;border-radius:6px;
   background:var(--chip-bg);border:1px solid var(--line);color:var(--text);cursor:pointer;
@@ -216,6 +217,7 @@ html[data-theme="ocean"] {
 @media(max-width:640px){
   .theme-switch{margin-left:10px}
   .theme-switch label{display:none}
+  .theme-switch > span{display:none}
   .theme-switch select{font-size:12px;padding:2px 6px}
   .topbar nav a{margin-left:12px}
 }

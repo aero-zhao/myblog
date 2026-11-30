@@ -466,7 +466,7 @@ body.plain-mode .foot{display:none}
 .dock-bottom{margin-top:16px;padding-top:14px;border-top:1px solid var(--dock-line)}
 .dock .theme-switch{display:flex;align-items:center;justify-content:space-between;
   width:100%;margin:0 0 10px;gap:8px}
-.dock .theme-switch label{font-size:12px;color:var(--dock-muted)}
+.dock .theme-switch > span{font-size:12px;color:var(--dock-muted)}
 .dock .theme-switch select{width:124px;background:var(--dock-panel);border-color:var(--dock-line);
   color:var(--dock-text);font-size:12px;padding:4px 8px}
 .dock-note{font-size:11px;color:var(--dock-muted);line-height:1.7;margin:8px 0 0}
