@@ -360,7 +360,7 @@ body.admin-mode .foot{display:none}
 .dlrow{border:1px solid var(--line);border-radius:9px;padding:10px 12px 4px;background:var(--panel)}
 .dlrow-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .dlrow-no{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
-.dlrow-del{visibility:hidden;margin:0}
+.dlrow-del{visibility:visible;margin:0}
 .dladd{margin-bottom:8px}
 .adm-cats{display:flex;flex-direction:column}
 .catrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)}
