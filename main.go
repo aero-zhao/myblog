@@ -542,6 +542,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		Foot:       template.HTML(footHTML(st, lang)),
 		Feedback:   template.HTML(feedbackTab(st, lang)),
 		SiteTitle:  st["site_title"],
+		CSSVersion: cssVersion(),
 	}
 	if lang == "en" {
 		ctx.Lang = "en"
@@ -575,14 +576,15 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM link_apps WHERE status='pending'").Scan(&la)
 	counts["pend"], counts["fb"], counts["la"] = pend, fb, la
 	ctx := PageCtx{
-		Title:     title,
-		Body:      adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts),
-		Lang:      "zh-CN",
-		Theme:     st["default_theme"],
-		BodyClass: "admin-mode",
-		MainClass: "plain-main",
-		Foot:      "",
-		Admin:     true,
+		Title:      title,
+		Body:       adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts),
+		Lang:       "zh-CN",
+		Theme:      st["default_theme"],
+		BodyClass:  "admin-mode",
+		MainClass:  "plain-main",
+		Foot:       "",
+		Admin:      true,
+		CSSVersion: cssVersion(),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := a.Tpl.layout.Execute(w, ctx); err != nil {

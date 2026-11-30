@@ -248,7 +248,7 @@ func friendMenu(st Settings, fs []Friend, lang string) string {
 	return b.String()
 }
 
-func siteTools(st Settings, fs []Friend, lang, path string) string {
+func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	nxt := urlq(path)
 	var langHTML string
 	if lang == "en" {
@@ -257,8 +257,8 @@ func siteTools(st Settings, fs []Friend, lang, path string) string {
 		langHTML = `<span class="lang-pill on">中文</span><a class="lang-pill" href="/lang/en?next=` + nxt + `">EN</a>`
 	}
 	ghTitle := tr(lang, "本站代码开源仓库", "Open-source repository")
-	ghLink := `<a class="tool-link gh-link" href="https://github.com/aero-zhao/myblog" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><svg class="gh-ic" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13.28-.91.23-1.75.01-1.87.16-.05 1.32.05 1.32.05 1.78 1.57 2.59 1.31 2.59.85-.37 1.07-.27 1.31-.17.09-.61.23-1.07.13-2.1-1.67-.23-2.06-.68-2.06-1.54 0-.46.08-.93.22-1.3-.14-.34-.08-.95.14-1.41 0 0 .76-.24 1.65.62A2.9 2.9 0 0 1 8 3.8c.79 0 1.58.21 2.24.62.89-.86 1.65-.62 1.65-.62.22.46.28 1.07.14 1.41.14.37.22.84.22 1.3 0 .86-.39 1.31-2.06 1.54.12.1.23.3.27.57.22-.11.66-.23 1.07-.23 1.3 0 2.35-.48 2.35-2.15 0-.43-.02-.88-.06-1.3.28-.09.55-.21.55-.21-.07.23-.27.57-.47.87z"/></svg><span class="gh-label">GitHub</span></a>`
-	return `<div class="site-tools">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + `</div>`
+	ghLink := `<a class="tool-link gh-link" href="https://github.com/aero-zhao/myblog" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><span class="gh-text">GitHub</span></a>`
+	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + `</div>`
 }
 
 func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string) string {
@@ -312,7 +312,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		catsHTML.WriteString(`<p class="dock-empty">` + esc(tr(lang, "还没有分类", "No categories yet")) + `</p>`)
 	}
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
-		siteTools(st, fs, lang, path) + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
+		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
 		`<div class="dock-bottom">` + themeSwitch(st, lang) + `<p class="dock-note">` + esc(fmt.Sprintf(tr(lang, "共 %d 篇 · 更新于 %s", "%d posts · updated %s"), sum.Total, sum.Max)) + `</p></div></aside>`
 }
@@ -345,7 +345,7 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string 
 	if recent.Len() == 0 {
 		recent.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无文章", "No posts yet")) + `</p>`)
 	}
-	return `<aside class="rail">` + siteTools(st, fs, lang, path) +
+	return `<aside class="rail">` + siteTools(st, fs, lang, path, "rail-tools") +
 		`<section class="widget"><h3>` + esc(tr(lang, "博客信息", "Blog info")) + `</h3><div class="winfos">` +
 		`<div class="winfo"><span>` + esc(tr(lang, "文章数目", "Posts")) + `</span><em class="b">` + strconv.Itoa(sum.Total) + `</em></div>` +
 		`<div class="winfo"><span>` + esc(tr(lang, "分类数目", "Categories")) + `</span><em class="g">` + strconv.Itoa(sum.CatTotal) + `</em></div>` +
@@ -446,6 +446,12 @@ func min(a, b int) int {
 	return b
 }
 
+var cssVersionStamp = appVersion + "-" + strconv.FormatInt(time.Now().Unix(), 10)
+
+func cssVersion() string {
+	return cssVersionStamp
+}
+
 func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 	if ctx.Theme == "" {
 		ctx.Theme = "dark"
@@ -457,7 +463,7 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 		ctx.Title = ctx.SiteTitle
 	}
 	if ctx.CSSVersion == "" {
-		ctx.CSSVersion = strconv.FormatInt(time.Now().Unix()/3600, 10)
+		ctx.CSSVersion = cssVersion()
 	}
 	return t.layout.Execute(w, ctx)
 }
