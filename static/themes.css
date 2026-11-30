@@ -1,0 +1,221 @@
+/* 主题色板：每套主题只声明 CSS 变量，布局全部在 style.css 里。
+   由 <html data-theme="..."> 决定当前生效的一套。 */
+
+/* 1. 深色（默认） */
+html[data-theme="dark"],
+html:not([data-theme]) {
+  --bg: #0f1420;
+  --bg2: #111827;
+  --panel: #161d2c;
+  --panel2: #0b1120;
+  --line: #25304a;
+  --line2: #1d2637;
+  --text: #dfe6f3;
+  --title: #ffffff;
+  --muted: #8b98b4;
+  --accent: #4ea1ff;
+  --accent-ink: #04101f;
+  --accent2: #33d69f;
+  --chip-bg: #121a28;
+  --chip-bd: #25304a;
+  --tag-bg: #12251f;
+  --tag-bd: #2a4b3f;
+  --code-bg: #0b1120;
+  --quote-bg: #131b2b;
+  --ok: #5eead4;
+  --warn: #ffd479;
+  --warn-bg: #2a2110;
+  --warn-bd: #6b5320;
+  --danger: #ff8b8b;
+  --shadow: 0 6px 22px rgba(0, 0, 0, .35);
+  --dock: #0a0f19;
+  --dock-panel: #121a28;
+  --dock-text: #e6edf8;
+  --dock-muted: #8fa0bb;
+  --dock-line: #233149;
+  color-scheme: dark;
+}
+
+/* 2. 浅色 */
+html[data-theme="light"] {
+  --bg: #f5f7fb;
+  --bg2: #ffffff;
+  --panel: #ffffff;
+  --panel2: #eff3f9;
+  --line: #d7dee9;
+  --line2: #e6ebf3;
+  --text: #22283a;
+  --title: #0f1524;
+  --muted: #6b7688;
+  --accent: #2563eb;
+  --accent-ink: #ffffff;
+  --accent2: #0f9d76;
+  --chip-bg: #f1f4fa;
+  --chip-bd: #d7dee9;
+  --tag-bg: #e9f7f1;
+  --tag-bd: #bfe6d5;
+  --code-bg: #f1f4fa;
+  --quote-bg: #f1f4fa;
+  --ok: #0f9d76;
+  --warn: #a16207;
+  --warn-bg: #fef4d6;
+  --warn-bd: #efd79b;
+  --danger: #d92d20;
+  --shadow: 0 6px 22px rgba(23, 43, 77, .10);
+  --dock: #20262f;
+  --dock-panel: #2b323d;
+  --dock-text: #eef1f6;
+  --dock-muted: #9aa6b5;
+  --dock-line: #39424e;
+  color-scheme: light;
+}
+
+/* 3. 护眼米色 */
+html[data-theme="sepia"] {
+  --bg: #f2e8d5;
+  --bg2: #fbf3e2;
+  --panel: #fbf3e2;
+  --panel2: #eee0c5;
+  --line: #d8c8a6;
+  --line2: #e6d7bb;
+  --text: #3f3527;
+  --title: #2a2318;
+  --muted: #7c6b52;
+  --accent: #a4691f;
+  --accent-ink: #fffaf0;
+  --accent2: #4a7d4a;
+  --chip-bg: #eee0c5;
+  --chip-bd: #d8c8a6;
+  --tag-bg: #e6efdd;
+  --tag-bd: #c6d8b8;
+  --code-bg: #eee0c5;
+  --quote-bg: #eee0c5;
+  --ok: #3f7a4a;
+  --warn: #8f5c17;
+  --warn-bg: #f6e6c2;
+  --warn-bd: #d9c18d;
+  --danger: #b3361f;
+  --shadow: 0 6px 22px rgba(120, 96, 60, .14);
+  --dock: #2b261d;
+  --dock-panel: #383228;
+  --dock-text: #f3ecdf;
+  --dock-muted: #b0a58f;
+  --dock-line: #4b4334;
+  color-scheme: light;
+}
+
+/* 3.5 暖白纸面（参考站风格） */
+html[data-theme="paper"] {
+  --bg: #f4f0e7;
+  --bg2: #efe9dd;
+  --panel: #fffdf9;
+  --panel2: #f5f0e5;
+  --line: #e2dacb;
+  --line2: #ece6da;
+  --text: #353a34;
+  --title: #1f2822;
+  --muted: #787f75;
+  --accent: #2f7a5c;
+  --accent-ink: #ffffff;
+  --accent2: #b4653f;
+  --chip-bg: #eee9de;
+  --chip-bd: #ddd3c3;
+  --tag-bg: #edf3e9;
+  --tag-bd: #cfe0c7;
+  --code-bg: #f3eee3;
+  --quote-bg: #f3eee3;
+  --ok: #2f7a5c;
+  --warn: #96651f;
+  --warn-bg: #fbf0d8;
+  --warn-bd: #e3cf9f;
+  --danger: #bb3b28;
+  --shadow: 0 10px 30px rgba(74, 60, 40, .10);
+  --dock: #1e2620;
+  --dock-panel: #29332b;
+  --dock-text: #eef3ec;
+  --dock-muted: #9dab9f;
+  --dock-line: #35423a;
+  color-scheme: light;
+}
+
+/* 4. 纯黑 */
+html[data-theme="night"] {
+  --bg: #000000;
+  --bg2: #060606;
+  --panel: #0b0b0b;
+  --panel2: #111111;
+  --line: #232323;
+  --line2: #181818;
+  --text: #cfd6e2;
+  --title: #ffffff;
+  --muted: #808b9d;
+  --accent: #67a7ff;
+  --accent-ink: #00101f;
+  --accent2: #2ee6a8;
+  --chip-bg: #0d0d0d;
+  --chip-bd: #232323;
+  --tag-bg: #0d2018;
+  --tag-bd: #234b3c;
+  --code-bg: #111111;
+  --quote-bg: #111111;
+  --ok: #2ee6a8;
+  --warn: #ffcf5c;
+  --warn-bg: #1f1808;
+  --warn-bd: #574316;
+  --danger: #ff7b7b;
+  --shadow: 0 6px 22px rgba(0, 0, 0, .55);
+  --dock: #0a0a0a;
+  --dock-panel: #141414;
+  --dock-text: #e9edf3;
+  --dock-muted: #8d96a3;
+  --dock-line: #242424;
+  color-scheme: dark;
+}
+
+/* 5. 深海青 */
+html[data-theme="ocean"] {
+  --bg: #061a20;
+  --bg2: #0a242c;
+  --panel: #0e2c35;
+  --panel2: #082029;
+  --line: #1c4650;
+  --line2: #143840;
+  --text: #d7ecef;
+  --title: #ffffff;
+  --muted: #86a8b0;
+  --accent: #35c7d8;
+  --accent-ink: #04222a;
+  --accent2: #7ce3a1;
+  --chip-bg: #0a2530;
+  --chip-bd: #1c4650;
+  --tag-bg: #0d2f28;
+  --tag-bd: #215045;
+  --code-bg: #082029;
+  --quote-bg: #0b2630;
+  --ok: #7ce3a1;
+  --warn: #ffd479;
+  --warn-bg: #24311a;
+  --warn-bd: #5a4a1e;
+  --danger: #ff8b8b;
+  --shadow: 0 6px 22px rgba(0, 0, 0, .4);
+  --dock: #04151a;
+  --dock-panel: #0c2329;
+  --dock-text: #e2f3f4;
+  --dock-muted: #8fb2b8;
+  --dock-line: #1b424b;
+  color-scheme: dark;
+}
+
+/* 主题切换器本身 */
+.theme-switch{display:inline-flex;align-items:center;gap:6px;margin-left:16px}
+.theme-switch label{color:var(--muted);font-size:13px}
+.theme-switch select{
+  width:auto;padding:3px 8px;font-size:13px;border-radius:6px;
+  background:var(--chip-bg);border:1px solid var(--line);color:var(--text);cursor:pointer;
+}
+@media(max-width:640px){
+  .theme-switch{margin-left:10px}
+  .theme-switch label{display:none}
+  .theme-switch select{font-size:12px;padding:2px 6px}
+  .topbar nav a{margin-left:12px}
+}

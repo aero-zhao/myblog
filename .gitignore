@@ -1,0 +1,39 @@
+# Data / runtime files
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite3
+data/port.conf
+logs/*
+!logs/.gitkeep
+backup/*
+!backup/.gitkeep
+static/uploads/*
+!static/uploads/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local backups / archives
+*.tar
+*.tar.gz
+*.zip
+*.7z
