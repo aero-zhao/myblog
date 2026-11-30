@@ -14,7 +14,7 @@ if [[ -z "$DOMAIN" ]]; then
 fi
 BIN_SRC="${MYBLOG_BIN:-$(cd "$(dirname "$0")/.." && pwd)/myblog-linux-amd64}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ ! -x "$BIN_SRC" && -x "$REPO/myblog" ]]; then
+if [[ ! -x "$BIN_SRC" && -f "$REPO/myblog" ]]; then
   BIN_SRC="$REPO/myblog"
 fi
 
