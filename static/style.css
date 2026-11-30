@@ -802,3 +802,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   background:rgba(217,164,65,.10);color:var(--text);font-size:12.5px}
 .sec-warn b{display:block;margin-bottom:5px;color:#b47c16;font-size:12px;letter-spacing:.04em}
 .sec-warn ul{margin:0;padding-left:18px;line-height:1.7}
+/* 右上角 GitHub 开源仓库入口 */
+.site-tools .gh-link{gap:5px;padding:0 9px}
+.site-tools .gh-ic{width:13px;height:13px;display:block;flex:0 0 13px;opacity:.9}
+.site-tools .gh-link:hover .gh-ic{opacity:1}
+.site-tools .gh-label{font-size:11px;letter-spacing:.02em}
+@media(max-width:520px){
+  .site-tools .gh-link{padding:0 7px}
+  .site-tools .gh-label{display:none}
+}
