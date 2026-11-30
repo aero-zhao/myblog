@@ -405,14 +405,14 @@ func feedbackTab(st Settings, lang string) string {
 	}
 	title := tr(lang, "反馈建议", "Feedback")
 	return `<a class="fb-tab" id="fbTab" href="/feedback" title="` + esc(title) + `"><span class="fb-ic">💬</span><span class="fb-txt">` + esc(title) + `</span></a>` +
-		`<div class="fb-mask" id="fbMask" hidden><div class="fb-card" role="dialog" aria-modal="true" aria-label="` + esc(title) + `"><button type="button" class="fb-x" id="fbClose" aria-label="关闭">×</button><h3>` + esc(title) + `</h3><p class="fb-sub">` + esc(tr(lang, "站点是个人维护的，每条我都会看。", "This site is run by one person. I read every message.")) + `</p><form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "") + `</form></div></div>`
+		`<div class="fb-mask" id="fbMask" hidden><div class="fb-card" role="dialog" aria-modal="true" aria-label="` + esc(title) + `"><button type="button" class="fb-x" id="fbClose" aria-label="关闭">×</button><div class="fb-head"><span class="fb-head-ic">✉</span><div><h3>` + esc(title) + `</h3><p class="fb-sub">` + esc(tr(lang, "站点是个人维护的，每条我都会看。", "This site is run by one person. I read every message.")) + `</p></div></div><form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "") + `</form></div></div>`
 }
 
 func feedbackFields(lang, firstLabel string) string {
 	type kind struct{ k, cn, en string }
 	kinds := []kind{{"suggest", "功能建议", "Feature request"}, {"bug", "问题反馈", "Bug report"}, {"content", "内容纠错", "Content correction"}, {"other", "其他", "Other"}}
 	var b strings.Builder
-	b.WriteString(`<div class="fb-kinds">`)
+	b.WriteString(`<p class="fb-label">` + esc(tr(lang, "反馈类型", "Type")) + `</p><div class="fb-kinds">`)
 	for i, k := range kinds {
 		checked := ""
 		if i == 0 {
@@ -424,7 +424,7 @@ func feedbackFields(lang, firstLabel string) string {
 		}
 		b.WriteString(`<label class="fbk"><input type="radio" name="kind" value="` + k.k + `"` + checked + `><span>` + esc(label) + `</span></label>`)
 	}
-	b.WriteString(`</div><textarea name="content" rows="5" maxlength="500" required placeholder="` + esc(tr(lang, "写下你的建议或遇到的问题，500 字以内", "Tell us your suggestion or the issue you hit (max 500 chars)")) + `"></textarea><input name="contact" maxlength="80" placeholder="` + esc(tr(lang, "联系方式（可选）", "Contact (optional)")) + `"><button class="btn" type="submit">` + esc(firstLabelOr(firstLabel, tr(lang, "提交反馈", "Submit feedback"))) + `</button><p class="fb-tip">` + esc(tr(lang, "提交后进入站长后台；联系方式不会公开展示。", "Goes straight to the owner; contact details are never shown publicly.")) + `</p>`)
+	b.WriteString(`</div><label class="fb-field"><span>` + esc(tr(lang, "具体描述", "Details")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><textarea name="content" rows="6" maxlength="500" required placeholder="` + esc(tr(lang, "写下你的建议或遇到的问题，500 字以内", "Tell us your suggestion or the issue you hit (max 500 chars)")) + `"></textarea></label><label class="fb-field"><span>` + esc(tr(lang, "联系方式", "Contact")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><input name="contact" maxlength="80" placeholder="` + esc(tr(lang, "邮箱 / QQ，便于回复", "Email / QQ, so I can reply")) + `"></label><div class="fb-actions"><button class="btn" type="submit">` + esc(firstLabelOr(firstLabel, tr(lang, "提交反馈", "Submit feedback"))) + `</button><span class="fb-tip">` + esc(tr(lang, "提交后进入站长后台；联系方式不会公开展示。", "Goes straight to the owner; contact details are never shown publicly.")) + `</span></div>`)
 	return b.String()
 }
 

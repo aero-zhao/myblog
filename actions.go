@@ -80,7 +80,7 @@ func (a *App) postFeedback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/feedback?err="+urlq("保存失败"), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/feedback?ok=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/submitted?kind=feedback", http.StatusSeeOther)
 }
 
 func (a *App) postGuestbook(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +107,7 @@ func (a *App) postGuestbook(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/guestbook?err="+urlq("保存失败"), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/guestbook?ok=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/submitted?kind=guestbook", http.StatusSeeOther)
 }
 
 func (a *App) postApplyLink(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +134,7 @@ func (a *App) postApplyLink(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/apply-link?err="+urlq("保存失败"), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/apply-link?ok=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/submitted?kind=apply", http.StatusSeeOther)
 }
 
 // sameOriginPost 为后台写操作补一层同源校验。
@@ -260,7 +260,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -285,6 +285,16 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 			if n > 3650 {
 				n = 3650
+			}
+			v = strconv.Itoa(n)
+		}
+		if k == "form_back_sec" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				n = 5
+			}
+			if n > 120 {
+				n = 120
 			}
 			v = strconv.Itoa(n)
 		}

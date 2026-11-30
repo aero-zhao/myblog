@@ -358,13 +358,20 @@ func (a *App) feedbackPage(w http.ResponseWriter, r *http.Request) {
 	errv := r.URL.Query().Get("err")
 	msg := ""
 	if ok == "1" {
-		msg = `<p class="ok">反馈已提交，站长会尽快查看。</p>`
+		msg = `<p class="form-flash ok">反馈已提交，站长会尽快查看。</p>`
 	}
 	if errv != "" {
-		msg = `<p class="err">` + esc(errv) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(errv) + `</p>`
 	}
-	body := `<section class="plain-card"><h1>反馈建议</h1><p class="meta">站点是个人维护的，每条我都会看。留下联系方式可以回你。</p>` + msg + `<form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "提交反馈") + `</form></section>`
-	a.renderFront(w, r, "反馈建议", body, st, lang, "feedback", "", "", true)
+	body := `<section class="page-hero">` +
+		`<span class="page-hero-icon">✉</span>` +
+		`<div class="page-hero-main"><p class="eyebrow">FEEDBACK</p><h1>反馈建议</h1><p class="page-hero-sub">` + esc(st["feedback_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>1–3</b><span>天通常回复</span></div>` +
+		`</section>` +
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>写反馈</h2><p class="meta">先选类型，再把问题说清楚；有截图可以附链接。</p></div><span class="card-badge">500 字以内</span></div>` + msg +
+		`<form method="post" action="/feedback" class="fb-form page-fb-form">` + feedbackFields(lang, "提交反馈") + `</form></section>` +
+		`<aside class="plain-card interact-side"><h3>处理流程</h3><ol class="step-list"><li><b>提交</b><span>内容直接进入站长后台，不公开展示。</span></li><li><b>查看</b><span>站长会逐条阅读，判断是建议、故障还是内容纠错。</span></li><li><b>回复</b><span>留了联系方式的话，需要时会联系你。</span></li></ol><div class="side-callout"><b>隐私说明</b><span>联系方式只用于回复，不会出现在前台页面。</span></div><p class="side-links">也可以去 <a href="/guestbook">留言板</a> 或 <a href="/apply-link">友链申请</a>。</p></aside></div>`
+	a.renderFront(w, r, "反馈建议", body, st, lang, "feedback", "", "", false)
 }
 
 func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
@@ -374,6 +381,8 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
+	var count int
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM guestbook WHERE visible=1").Scan(&count)
 	rows, _ := a.DB.Query("SELECT id,name,contact,content,created_at FROM guestbook WHERE visible=1 ORDER BY id DESC LIMIT 200")
 	var list strings.Builder
 	if rows != nil {
@@ -381,24 +390,34 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 			var id int64
 			var name, contact, content, created string
 			if rows.Scan(&id, &name, &contact, &content, &created) == nil {
-				list.WriteString(`<div class="gb-item"><div class="gb-head"><b>` + esc(name) + `</b><span>` + esc(cutDate(created)) + `</span></div><p>` + esc(content) + `</p></div>`)
+				list.WriteString(`<div class="gb-item"><span class="gb-ava">` + esc(firstGlyph(name)) + `</span><div class="gb-main"><div class="gb-top"><b>` + esc(name) + `</b><time>` + esc(created) + `</time></div><p class="gb-text">` + esc(content) + `</p></div></div>`)
 			}
 		}
 		rows.Close()
 	}
 	if list.Len() == 0 {
-		list.WriteString(`<p class="empty">还没有留言，来做第一个吧。</p>`)
+		list.WriteString(`<div class="empty-state"><span>💬</span><b>还没有留言</b><p>来做第一个留言的人吧。</p></div>`)
 	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = `<p class="ok">留言已提交。</p>`
+		msg = `<p class="form-flash ok">留言已提交。</p>`
 	}
 	if e := r.URL.Query().Get("err"); e != "" {
-		msg = `<p class="err">` + esc(e) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(e) + `</p>`
 	}
-	body := `<section class="plain-card"><h1>留言板</h1><p class="meta">写下问题、建议或想说的话，昵称必填，联系方式仅站长可见。</p>` + msg +
-		`<form method="post" action="/guestbook" class="stack-form"><input name="name" maxlength="30" required placeholder="昵称"><input name="contact" maxlength="80" placeholder="联系方式（可选）"><textarea name="content" rows="5" maxlength="500" required placeholder="留言内容，3–500 字"></textarea><button class="btn" type="submit">提交留言</button></form></section><section class="plain-card"><h2>最近留言</h2>` + list.String() + `</section>`
-	a.renderFront(w, r, "留言板", body, st, lang, "guestbook", "", "", true)
+	body := `<section class="page-hero">` +
+		`<span class="page-hero-icon">💬</span>` +
+		`<div class="page-hero-main"><p class="eyebrow">GUESTBOOK</p><h1>留言板</h1><p class="page-hero-sub">` + esc(st["guestbook_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>` + strconv.Itoa(count) + `</b><span>条公开留言</span></div>` +
+		`</section>` +
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>写留言</h2><p class="meta">昵称会公开显示，联系方式仅站长可见。</p></div><span class="card-badge">3–500 字</span></div>` + msg +
+		`<form method="post" action="/guestbook" class="stack-form">` +
+		`<div class="field-grid"><label class="field"><span>昵称 <em>必填</em></span><input name="name" maxlength="30" required placeholder="怎么称呼你"></label><label class="field"><span>联系方式 <em>可选</em></span><input name="contact" maxlength="80" placeholder="邮箱 / QQ（仅站长可见）"></label></div>` +
+		`<label class="field"><span>留言内容 <em>必填</em></span><textarea name="content" rows="6" maxlength="500" required placeholder="写下问题、建议或想说的话，3–500 字"></textarea></label>` +
+		`<div class="form-foot"><span class="form-hint">请勿发布广告、攻击性内容；站长可隐藏不合规留言。</span><button class="btn" type="submit">提交留言</button></div></form></section>` +
+		`<aside class="plain-card interact-side"><h3>留言须知</h3><ul class="tip-list"><li>昵称和留言内容会公开展示。</li><li>联系方式只给站长看，不会出现在留言列表。</li><li>同一 IP 60 秒内只能提交一次。</li><li>提交成功后会自动返回首页。</li></ul><div class="side-callout"><b>想私下联系？</b><span>可以走 <a href="/feedback">反馈建议</a>，留下联系方式。</span></div></aside></div>` +
+		`<section class="plain-card interact-card"><div class="card-head"><div><h2>最近留言</h2><p class="meta">按时间倒序，最多显示 200 条。</p></div><span class="card-badge">共 ` + strconv.Itoa(count) + ` 条</span></div><div class="gb-list">` + list.String() + `</div></section>`
+	a.renderFront(w, r, "留言板", body, st, lang, "guestbook", "", "", false)
 }
 
 func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
@@ -408,16 +427,86 @@ func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
+	friends := friendsAll(a.DB, true)
+	var friendList strings.Builder
+	for i, f := range friends {
+		if i >= 8 {
+			break
+		}
+		friendList.WriteString(`<a class="friend-mini" href="` + esc(f.URL) + `" target="_blank" rel="noopener"><span>` + esc(firstGlyph(f.Name)) + `</span><b>` + esc(f.Name) + `</b></a>`)
+	}
+	if friendList.Len() == 0 {
+		friendList.WriteString(`<p class="empty">还没有收录友站。</p>`)
+	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = `<p class="ok">申请已提交，站长审核后会显示在友链里。</p>`
+		msg = `<p class="form-flash ok">申请已提交，站长审核后会显示在友链里。</p>`
 	}
 	if e := r.URL.Query().Get("err"); e != "" {
-		msg = `<p class="err">` + esc(e) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(e) + `</p>`
 	}
-	body := `<section class="plain-card"><h1>友链申请</h1><p class="meta">交换友链，提交后由站长审核；请先在自己站点加上本站链接。</p>` + msg +
-		`<form method="post" action="/apply-link" class="stack-form"><input name="name" maxlength="60" required placeholder="网站名称"><input name="url" maxlength="200" required placeholder="网站地址，https:// 或裸域名"><input name="logo" maxlength="200" placeholder="Logo 外链（可选）"><textarea name="note" rows="3" maxlength="300" placeholder="网站简介"></textarea><input name="contact" maxlength="80" placeholder="联系方式"><button class="btn" type="submit">提交申请</button></form></section>`
-	a.renderFront(w, r, "友链申请", body, st, lang, "apply", "", "", true)
+	siteURL := publicBase(a.Cfg)
+	body := `<section class="page-hero">` +
+		`<span class="page-hero-icon">🤝</span>` +
+		`<div class="page-hero-main"><p class="eyebrow">LINK REQUEST</p><h1>友链申请</h1><p class="page-hero-sub">` + esc(st["apply_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>` + strconv.Itoa(len(friends)) + `</b><span>个已收录友站</span></div>` +
+		`</section>` +
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>提交申请</h2><p class="meta">标注「必填」的字段不能留空，审核通过后自动加入友链。</p></div><span class="card-badge">人工审核</span></div>` + msg +
+		`<form method="post" action="/apply-link" class="stack-form">` +
+		`<div class="field-grid"><label class="field"><span>网站名称 <em>必填</em></span><input name="name" maxlength="60" required placeholder="例如：运维笔记"></label><label class="field"><span>网站地址 <em>必填</em></span><input name="url" maxlength="200" required placeholder="https://example.com"></label></div>` +
+		`<div class="field-grid"><label class="field"><span>Logo 外链 <em>可选</em></span><input name="logo" maxlength="200" placeholder="https://example.com/logo.png"></label><label class="field"><span>联系方式 <em>可选</em></span><input name="contact" maxlength="80" placeholder="邮箱 / QQ"></label></div>` +
+		`<label class="field"><span>网站简介 <em>可选</em></span><textarea name="note" rows="4" maxlength="300" placeholder="一句话介绍你的站点，最多 300 字"></textarea></label>` +
+		`<div class="form-foot"><span class="form-hint">提交前请先在自己站点加上本站链接。</span><button class="btn" type="submit">提交申请</button></div></form></section>` +
+		`<aside class="plain-card interact-side"><h3>申请条件</h3><ul class="tip-list"><li>站点能正常访问，内容以原创或技术分享为主。</li><li>已在本站友链或页面显眼位置加上本站链接。</li><li>不接受纯采集、广告站和违法内容站点。</li><li>审核通过后会自动显示在友链列表。</li></ul><div class="side-callout"><b>本站信息</b><span>` + esc(st["site_title"]) + `</span><code>` + esc(siteURL) + `</code></div><h3>已收录友站</h3><div class="friend-mini-list">` + friendList.String() + `</div></aside></div>`
+	a.renderFront(w, r, "友链申请", body, st, lang, "apply", "", "", false)
+}
+
+func (a *App) submittedPage(w http.ResponseWriter, r *http.Request) {
+	st := getSettings(a.DB)
+	lang := langFromRequest(r)
+	kind := r.URL.Query().Get("kind")
+	icon, kicker, title, sub, again, againLabel := "✅", "DONE", "提交成功", "已经收到，谢谢。", "/", "返回首页"
+	switch kind {
+	case "guestbook":
+		icon, kicker, title, sub = "💬", "GUESTBOOK", "留言已提交", "谢谢留言，已经展示在留言板。"
+		again, againLabel = "/guestbook", "再写一条"
+	case "apply":
+		icon, kicker, title, sub = "🤝", "LINK REQUEST", "友链申请已提交", "站长审核通过后，会自动加入友链。"
+		again, againLabel = "/apply-link", "再提交一个"
+	case "feedback":
+		icon, kicker, title, sub = "✉", "FEEDBACK", "反馈已收到", "谢谢你的建议，站长会尽快查看。"
+		again, againLabel = "/feedback", "继续反馈"
+	}
+	sec := formBackSeconds(st)
+	body := `<section class="done-card"><span class="done-icon">` + icon + `</span><p class="eyebrow">` + kicker + `</p><h1>` + title + `</h1><p class="done-sub">` + sub + `</p>`
+	if sec > 0 {
+		body += `<p class="done-count"><b id="doneCd">` + strconv.Itoa(sec) + `</b> 秒后自动返回首页</p><div class="done-progress"><i style="animation-duration:` + strconv.Itoa(sec) + `s"></i></div>`
+	} else {
+		body += `<p class="done-count">不会自动跳转，可点击下方按钮返回</p>`
+	}
+	body += `<div class="done-actions"><a class="btn" href="/">返回首页</a><a class="btn ghost" href="` + again + `">` + againLabel + `</a></div></section>`
+	if sec > 0 {
+		body += `<script>(function(){var n=` + strconv.Itoa(sec) + `;var el=document.getElementById("doneCd");var t=setInterval(function(){n--;if(n<=0){clearInterval(t);location.replace("/");return;}if(el)el.textContent=n;},1000);})();</script>`
+	}
+	a.renderFront(w, r, title, body, st, lang, "", "", "", true)
+}
+
+func formBackSeconds(st Settings) int {
+	n, err := strconv.Atoi(strings.TrimSpace(st["form_back_sec"]))
+	if err != nil || n < 0 {
+		return 5
+	}
+	if n > 120 {
+		return 120
+	}
+	return n
+}
+
+func firstGlyph(s string) string {
+	for _, r := range strings.TrimSpace(s) {
+		return strings.ToUpper(string(r))
+	}
+	return "·"
 }
 
 func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {

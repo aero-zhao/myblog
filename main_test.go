@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,6 +73,45 @@ func TestSiteToolsGitHubSetting(t *testing.T) {
 	page = siteTools(st, nil, "zh", "/", "rail-tools")
 	if strings.Contains(page, "gh-link") {
 		t.Fatalf("empty setting should hide GitHub link: %s", page)
+	}
+}
+
+func TestFeedbackRedirectsToSubmittedPage(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "feedback-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db}
+	form := url.Values{"kind": {"suggest"}, "content": {"测试反馈内容"}, "contact": {"test@example.com"}}
+	r := httptest.NewRequest("POST", "http://example.com/feedback", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	a.postFeedback(w, r)
+	if got := w.Header().Get("Location"); got != "/submitted?kind=feedback" {
+		t.Fatalf("redirect = %q, want /submitted?kind=feedback", got)
+	}
+	var n int
+	_ = db.QueryRow("SELECT COUNT(*) FROM feedback").Scan(&n)
+	if n != 1 {
+		t.Fatalf("feedback rows = %d, want 1", n)
+	}
+}
+
+func TestFormBackSeconds(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want int
+	}{
+		{"", 5}, {"5", 5}, {"0", 0}, {"3", 3}, {"-1", 5}, {"abc", 5}, {"200", 120},
+	}
+	for _, c := range cases {
+		if got := formBackSeconds(Settings{"form_back_sec": c.raw}); got != c.want {
+			t.Fatalf("formBackSeconds(%q) = %d, want %d", c.raw, got, c.want)
+		}
 	}
 }
 
