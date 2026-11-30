@@ -6,6 +6,9 @@ set -euo pipefail
 DIR="${MYBLOG_DIR:-/opt/myblog}"
 BIN_SRC="${MYBLOG_BIN:-$(cd "$(dirname "$0")/.." && pwd)/myblog-linux-amd64}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+if [[ ! -x "$BIN_SRC" && -x "$REPO/myblog" ]]; then
+  BIN_SRC="$REPO/myblog"
+fi
 
 if [[ $EUID -ne 0 ]]; then
   echo "请用 root 执行" >&2
