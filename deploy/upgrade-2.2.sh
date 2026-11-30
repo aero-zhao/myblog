@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 2.1 -> 2.2 原地升级：只替换二进制与静态样式，保留数据库、env、systemd 与 Nginx 配置。
+# 2.2.x 原地升级（也适用于 2.1 -> 2.2）：替换二进制、静态样式、手册与 VERSION，
+# 保留数据库、env、systemd 与 Nginx 配置。
 # 用法：sudo bash deploy/upgrade-2.2.sh
 DIR="${MYBLOG_DIR:-/opt/myblog}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,8 +25,10 @@ if [[ ! -f "$DIR/data/blog.db" ]]; then
 fi
 
 STAMP="$(date +%Y-%m-%d-%H%M%S)"
+OLD_VERSION="$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null || true)"
+OLD_VERSION="${OLD_VERSION:-old}"
 install -d -m 755 "$DIR/backup"
-tar czf "$DIR/backup/myblog-before-2.2.0-$STAMP.tar.gz" -C "$DIR" data logs myblog.env 2>/dev/null || true
+tar czf "$DIR/backup/myblog-before-$OLD_VERSION-$STAMP.tar.gz" -C "$DIR" data logs myblog.env MANUAL.md DEPLOY.md VERSION 2>/dev/null || true
 if [[ -f "$DIR/myblog" ]]; then
   cp -a "$DIR/myblog" "$DIR/myblog.bak-$STAMP"
 fi
@@ -33,6 +36,9 @@ fi
 install -m 755 "$BIN_SRC" "$DIR/myblog"
 install -m 644 "$REPO/static/style.css" "$DIR/static/style.css"
 [[ -f "$REPO/static/themes.css" ]] && install -m 644 "$REPO/static/themes.css" "$DIR/static/themes.css"
+install -m 644 "$REPO/MANUAL.md" "$DIR/MANUAL.md"
+install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
+install -m 644 "$REPO/VERSION" "$DIR/VERSION"
 
 systemctl restart myblog
 if systemctl is-active --quiet nginx; then
@@ -44,4 +50,4 @@ systemctl --no-pager --full status myblog | sed -n '1,12p' || true
 curl -fsS http://127.0.0.1:8080/healthz >/dev/null && echo "健康检查通过：/healthz"
 echo "升级完成：$DIR；数据库迁移与索引会在首次启动时自动执行。"
 echo "回滚：cp -a $DIR/myblog.bak-$STAMP $DIR/myblog && systemctl restart myblog"
-echo "备份：$DIR/backup/myblog-before-2.2.0-$STAMP.tar.gz"
+echo "备份：$DIR/backup/myblog-before-$OLD_VERSION-$STAMP.tar.gz"

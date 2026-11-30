@@ -1,44 +1,80 @@
-# 部署与运维手册（Go 2.2.0）
+面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和管理员的后台操作见《使用手册》。
 
-适用于 CentOS 7 / 2C2G 单机。2.1.0 起服务按 **root** 运行，同一个二进制支持两种部署形态：
+2.1.0 起服务按 **root** 运行，同一个二进制支持两种部署形态：
 
-| 形态 | 公网入口 | Go 监听 | 说明 |
+| 形态 | 公网入口 | Go 监听 | 适用场景 |
 |---|---|---|---|
-| 纯 Go 直连 | Go 直接监听 80/自定义端口 | `0.0.0.0:端口` | 少一层依赖，后台可直接改端口 |
-| Nginx 反代 | Nginx 监听 80/443 | `127.0.0.1:8080` | 适合 HTTPS、ACME、多站点 |
+| 纯 Go 直连 | Go 直接监听 80 或自定义端口 | `0.0.0.0:端口` | 少一层依赖，后台可直接改端口 |
+| Nginx 反代 | Nginx 监听 80/443 | `127.0.0.1:8080` | HTTPS、ACME、多站点 |
 
-> root 运行是为了让后台能执行 `systemctl restart`、`growpart/resize2fs`、改 Nginx `listen` 并 reload。只部署可信代码，后台口令务必改掉。
+> root 运行是为了让后台执行 `systemctl restart`、`growpart/resize2fs`、修改 Nginx `listen` 并 reload。只部署可信代码，并尽快修改初始管理员密码。
+
+## 目录
+
+1. 部署前检查
+2. 构建发布包
+3. 首次安装
+4. 升级、回滚与手册更新
+5. 上线检查
+6. Nginx 与 HTTPS
+7. 安全组与防火墙
+8. 后台系统与运行日志
+9. 备份与恢复
+10. 常见故障
 
 ## 1. 部署前检查
 
 ```bash
 cat /etc/redhat-release
 free -m
-ss -lntp | grep -E ':80|:8080|:443'
+ss -lntp | grep -E ':80|:443|:8080'
 ```
 
-- 先备份：`cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db`。
+- 先备份数据库：`cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db`。
 - 国内服务器使用域名前必须完成 ICP 备案。
-- Nginx 版要确认 80/443 不被旧进程占用；直连版要确认目标端口空闲。
+- Nginx 版确认 80/443 没被旧进程占用；直连版确认目标端口空闲。
+- 服务器需要能访问发布包下载地址；安装后不再需要 Go 工具链。
 
-## 2. 构建
+## 2. 构建发布包
 
-在开发机交叉编译，服务器不需要装 Go：
+在开发机交叉编译，服务器不装 Go：
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
   go build -trimpath -ldflags "-s -w" -o myblog-linux-amd64 .
 ```
 
-或直接执行：
+推荐直接用仓库脚本生成带文档的完整包：
 
 ```bash
-bash deploy/build-linux.sh
+bash deploy/package-linux.sh 2.2.13-build
 ```
 
-产物约 15MB，静态链接，CentOS 7 可直接运行。
+产物：
 
-## 3. 安装（二选一）
+```text
+2.2.13-build/
+  myblog-2.2.13-linux.tar.gz
+  myblog-linux-amd64
+```
+
+压缩包内固定包含：
+
+```text
+myblog-linux-amd64
+static/style.css
+static/themes.css
+static/uploads/.gitkeep
+MANUAL.md
+DEPLOY.md
+VERSION
+```
+
+`MANUAL.md` 是前台 `/manual`；`DEPLOY.md` 是后台 `/admin/manual`。发布包必须同时带这两个文件，否则线上海报/部署手册会停留在旧版本。
+
+如果手工打包，确认 `VERSION` 与二进制内的 `appVersion` 一致；不要只替换二进制而漏掉 `static/themes.css` 和两个手册文件。
+
+## 3. 首次安装
 
 ### 3.1 纯 Go 直连版
 
@@ -46,7 +82,7 @@ bash deploy/build-linux.sh
 sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
 ```
 
-脚本动作：安装 `/opt/myblog/myblog`、静态资源、文档；生成 `MYBLOG_MODE=direct` 的 env；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用它，释放端口；最后启动并打印状态。
+脚本动作：安装 `/opt/myblog/myblog`、静态资源、两份手册和 `VERSION`；生成 `MYBLOG_MODE=direct` 的环境文件；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用，释放端口；最后启动并打印状态。
 
 后台「系统与服务」可直接修改 Go 监听端口，写入 `data/port.conf`，重启后生效。
 
@@ -56,42 +92,92 @@ sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
 sudo DOMAIN=blog.example.com PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-nginx.sh
 ```
 
-脚本动作：安装二进制、静态资源；生成 `MYBLOG_MODE=nginx` 的 env；安装/配置 Nginx（备份已有 `/etc/nginx/conf.d/myblog.conf`）；Go 只监听 `127.0.0.1:8080`；安装 root 的 systemd 单元并启动。
+脚本动作：安装二进制、静态资源、手册；生成 `MYBLOG_MODE=nginx` 的环境文件；安装/配置 Nginx（备份已有 `/etc/nginx/conf.d/myblog.conf`）；Go 只监听 `127.0.0.1:8080`；安装 root 的 systemd 单元并启动。
 
-后台「系统与服务」的端口修改会改 Nginx 配置里的第一个 `listen`，执行 `nginx -t` 后 reload；修改前会自动备份 `/etc/nginx/conf.d/myblog.conf`。
+后台「系统与服务」的端口修改会改 Nginx 配置里的第一个 `listen`，执行 `nginx -t` 后 reload；修改前自动备份 `/etc/nginx/conf.d/myblog.conf`。
 
-### 3.3 已有 2.0 原地升级
+### 3.3 从 Python 1.0 迁移
+
+`deploy/migrate-1.0-to-2.0.sh` 可把旧数据迁到 2.x。迁移后按第 4 节升级到当前版本，或按 3.1/3.2 安装后保留原 `data/blog.db`。
+
+**必须带 `DOMAIN`**，否则公网 IP 会被 Host 白名单拒绝。
+
+## 4. 升级、回滚与手册更新
+
+### 4.1 通用升级步骤
+
+适用于 2.2.x 之间的原地升级：
 
 ```bash
-sudo bash deploy/upgrade-2.1.sh
+set -e
+TS=$(date +%Y%m%d-%H%M%S)
+systemctl stop myblog
+mkdir -p /opt/myblog/backup/$TS
+cp -a /opt/myblog/myblog /opt/myblog/backup/$TS/myblog
+cp -a /opt/myblog/static /opt/myblog/backup/$TS/static
+cp -a /opt/myblog/MANUAL.md /opt/myblog/backup/$TS/MANUAL.md
+cp -a /opt/myblog/DEPLOY.md /opt/myblog/backup/$TS/DEPLOY.md
+cp -a /opt/myblog/VERSION /opt/myblog/backup/$TS/VERSION
+cp -a /tmp/myblog-2.2.13-stage/myblog-linux-amd64 /opt/myblog/myblog
+cp -a /tmp/myblog-2.2.13-stage/static/. /opt/myblog/static/
+cp -a /tmp/myblog-2.2.13-stage/MANUAL.md /opt/myblog/MANUAL.md
+cp -a /tmp/myblog-2.2.13-stage/DEPLOY.md /opt/myblog/DEPLOY.md
+cp -a /tmp/myblog-2.2.13-stage/VERSION /opt/myblog/VERSION
+systemctl start myblog
+curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-脚本会先做 `data/logs/env` 和旧二进制的备份，替换二进制、安装 root 服务、补齐 `MYBLOG_MODE=nginx`、`MYBLOG_SERVICE_NAME`、`MYBLOG_NGINX_CONF` 等变量，然后重启并检查 `/healthz`。数据库不覆盖。
+数据库、`myblog.env`、systemd 单元和 Nginx 配置不在升级包内，升级时不要覆盖。
 
-### 3.3.1 已有 2.1 升级到 2.2
+### 4.2 仓库升级脚本
+
+- `deploy/upgrade-2.1.sh`：2.0 → 2.1。
+- `deploy/upgrade-2.2.sh`：2.1 → 2.2，补齐新环境变量并保留数据库、env、systemd 和 Nginx 配置。
+- 2.2.x 小版本之间没有专用迁移脚本时，用 4.1 的通用步骤即可。
+
+### 4.3 只更新手册
+
+手册是运行时读取的 Markdown 文件，不依赖重新编译：
 
 ```bash
-sudo bash deploy/upgrade-2.2.sh
+install -m 644 MANUAL.md /opt/myblog/MANUAL.md
+install -m 644 DEPLOY.md /opt/myblog/DEPLOY.md
 ```
 
-只替换二进制与静态样式，保留数据库、`myblog.env`、systemd 和 Nginx 配置；首次启动会自动建索引并去重历史授权，无需手工迁移。脚本会打印回滚命令与备份路径。
+前台 `/manual` 和后台 `/admin/manual` 刷新即生效；不需要重启服务。若同时换了版本号，记得同步 `VERSION` 和二进制。
 
-### 3.4 从 Python 1.0 迁移
+### 4.4 回滚
 
-旧脚本 `deploy/migrate-1.0-to-2.0.sh` 仍可把数据迁到 2.x；迁移完成后按 3.3 升级到 2.1，或直接按 3.1/3.2 安装后保留原 `data/blog.db`。**必须带 `DOMAIN`**，否则公网 IP 会被 Host 白名单拒绝。
+```bash
+systemctl stop myblog
+cp -a /opt/myblog/backup/<时间戳>/myblog /opt/myblog/myblog
+systemctl start myblog
+```
 
-## 4. 检查
+回滚前先备份 `data/blog.db`；两版共用同一个 SQLite 库。旧版可能不认识新表或新字段，跨大版本回滚前先做数据库副本。
+
+## 5. 上线检查
 
 ```bash
 systemctl --no-pager --full status myblog
 curl -fsS http://127.0.0.1:8080/healthz   # Nginx 版
-curl -fsS http://127.0.0.1:80/healthz     # 直连版 80
+curl -fsS http://127.0.0.1/healthz       # 直连版 80
 journalctl -u myblog -n 50 --no-pager
 ```
 
-后台入口 `/admin`，系统面板 `/admin/system`，日志 `/admin/logs`，权限 `/admin/perms`。
+后台入口 `/admin`，系统面板 `/admin/system`，日志 `/admin/logs`，访问统计 `/admin/access`，权限 `/admin/perms`。
 
-## 5. Nginx 与 HTTPS
+再核对：
+
+```bash
+sha256sum /opt/myblog/myblog /opt/myblog/static/style.css /opt/myblog/static/themes.css
+cat /opt/myblog/VERSION
+curl -s http://127.0.0.1/ | grep -o 'style.css?v=[^" ]*' | head -1
+```
+
+`style.css?v=` 后的版本串应随新版变化；如果仍是旧串，检查静态文件是否替换、Nginx 是否缓存。
+
+## 6. Nginx 与 HTTPS
 
 CentOS 7 自带源没有满足 `ssl_reject_handshake` 的 Nginx，先加官方源：
 
@@ -117,9 +203,16 @@ sudo DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
 
 如果 Nginx 版本低于 1.19，删掉 `ssl_reject_handshake`，或用 nginx.org 官方源升级。
 
-> 启用 HTTPS 后请在 `myblog.env` 设置 `MYBLOG_PUBLIC_URL=https://blog.example.com`，否则 sitemap/rss/robots 会按 HTTP 生成。2.1 的 Nginx 端口修改只改第一个 `listen`；如果同一 server 同时有 80 和 443，需要手工确认改哪个。
+启用 HTTPS 后在 `myblog.env` 设置：
 
-## 6. 安全组 / 防火墙
+```bash
+MYBLOG_PUBLIC_URL=https://blog.example.com
+MYBLOG_BEHIND_PROXY=1
+```
+
+否则 sitemap、rss、robots 会按 HTTP 生成，会话 Cookie 的 Secure 判断也会不准。Nginx 版改端口只改第一个 `listen`；同一 server 同时有 80 和 443 时要手工确认改哪个。
+
+## 7. 安全组与防火墙
 
 只开放实际使用的公网端口（通常 80/443）；Nginx 版的 8080 只监听回环，不要对公网开放。
 
@@ -131,7 +224,7 @@ firewall-cmd --reload
 
 云厂商安全组同样只放 80/443。
 
-## 7. 后台系统面板
+## 8. 后台系统与运行日志
 
 `/admin/system` 提供：
 
@@ -140,67 +233,42 @@ firewall-cmd --reload
 - 数据库、日志目录、磁盘占用；
 - 修改端口（direct 写 `data/port.conf`；nginx 改 `listen` 并 reload）；
 - 重启服务（`systemctl restart <MYBLOG_SERVICE_NAME>`）；
-- 根分区扩容（`growpart` + `resize2fs`/`xfs_growfs`，需要云盘先在控制台扩容）。
+- 根分区扩容（`growpart` + `resize2fs`/`xfs_growfs`，需要先在云控制台扩容云盘）。
 
 `/admin/logs` 提供日志级别、单文件上限、轮转份数、保留天数、清理间隔、文件列表与最近 300 行。
 
 > 日志级别目前只保存配置，标准库 `log` 输出仍会全部写盘；按级别过滤尚未接入。
 
-## 8. 升级与回滚
+## 9. 备份与恢复
 
-升级：
+后台「备份与迁移」：
 
-```bash
-sudo bash deploy/upgrade-2.1.sh
-```
+- 「下载整站迁移包」打包 SQLite 数据库、上传文件和静态资源，排除日志与旧备份；
+- 「导出文章 JSON」用于文章级迁移或留档；
+- 「导入文章 JSON」按标题和创建时间合并，重复不新增；
+- 自动补标签前会用 `VACUUM INTO` 生成 `backup/blog-before-autotag-*.db`。
 
-手工回滚二进制：
-
-```bash
-systemctl stop myblog
-cp -a /opt/myblog/myblog.bak-* /opt/myblog/myblog
-systemctl start myblog
-```
-
-回滚 Python 1.0：
-
-```bash
-systemctl stop myblog
-cp -a legacy/app.py /opt/myblog/app.py
-# 恢复旧 systemd 单元与 Python 环境后启动
-```
-
-两版共用 SQLite；回滚前先备份 `data/blog.db`。
-
-## 9. 备份
-
-- 后台「备份」可下载整站 `tar.gz`（数据库 + 静态资源 + 文档，排除日志/旧备份）；
-- 文章支持 JSON 导出/导入：`/admin/export/posts`、`/admin/import`；
-- 自动补标签前会用 `VACUUM INTO` 生成 `backup/blog-before-autotag-*.db`；
-- 建议每天 cron 备份数据库：
+生产建议每天备份数据库：
 
 ```bash
 0 3 * * * cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +\%F).db
 ```
 
-保留最近 7 天，别把备份目录放在 Web 可访问路径。
+保留最近 7 天，备份目录不要放在 Web 可访问路径。
 
-## 10. 资源观察（2C2G）
+恢复整站时，把迁移包解压到临时目录，停服务后替换 `data/blog.db`、`static/uploads` 和必要配置，再启动并检查 `/healthz`。恢复前先备份当前数据库。
 
-```bash
-ps -o pid,rss,cmd -C myblog
-ss -lntp | grep -E '8080|:80'
-```
+## 10. 常见故障
 
-Go 单进程通常 RSS 20–40MB 量级；`modernc.org/sqlite` 首次查询会稍高。若同时跑其他服务，优先控制 Nginx worker 数和 Go 的 `GOMAXPROCS`（默认按 CPU，可设 `GOMAXPROCS=1`）。
-
-## 11. 常见问题
-
-- 403 `forbidden host`：`MYBLOG_ALLOWED_HOSTS` 没包含当前域名/IP，或 Nginx 没传 `Host`。
-- 502：Go 没启动或没监听 8080，查 `journalctl -u myblog`。
-- 直连版 80 起不来：Nginx 还占着 80，执行 `systemctl stop nginx && systemctl disable nginx`。
-- 系统页“状态未知/磁盘无法读取”：Windows 本机没有 systemctl/findmnt，属正常；Linux 上才有完整数据。
-- 改端口后页面打不开：确认端口没有被防火墙/安全组挡住，Nginx 版再 `nginx -t`。
-- 证书签发失败：80 端口被安全组挡住，或域名未解析/未备案。
-- 上传失败：`client_max_body_size` 与 `MYBLOG_UPLOADS` 权限；root 运行下一般不会是属主问题。
-- 登录后立刻退出：`MYBLOG_BEHIND_PROXY=1` 时确认 Nginx 传了 `X-Forwarded-Proto`；Cookie 为 Secure 时必须是 HTTPS。
+| 现象 | 排查 |
+|---|---|
+| 403 `forbidden host` | `MYBLOG_ALLOWED_HOSTS` 没包含当前域名/IP，或 Nginx 没传 `Host` |
+| 502 | Go 没启动或没监听 8080，查 `journalctl -u myblog` |
+| 直连版 80 起不来 | Nginx 还占着 80，执行 `systemctl stop nginx && systemctl disable nginx` |
+| 系统页“状态未知/磁盘无法读取” | Windows 本机没有 systemctl/findmnt，属正常；Linux 上才有完整数据 |
+| 改端口后打不开 | 端口被防火墙/安全组挡住；Nginx 版再执行 `nginx -t` |
+| 证书签发失败 | 80 端口被安全组挡住，或域名未解析/未备案 |
+| 上传失败 | 检查 `client_max_body_size` 和 `MYBLOG_UPLOADS` 权限 |
+| 登录后立刻退出 | `MYBLOG_BEHIND_PROXY=1` 时要传 `X-Forwarded-Proto`；Secure Cookie 必须走 HTTPS |
+| 手册还是旧内容 | `/opt/myblog/MANUAL.md`、`DEPLOY.md` 没替换，或浏览器缓存；前台 Ctrl+F5 |
+| 访问统计空白 | 「站点设置 → 访问统计」未开启，或日志保留天数过短 |

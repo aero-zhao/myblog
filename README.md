@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.2.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.2.13（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 轻量个人技术博客，**Go 1.24+** 实现，单二进制部署，内嵌 HTML 模板与静态资源，SQLite 存储。包含文章、网盘资源、完整后台管理、访问统计、友链、留言、反馈、整站备份与文章导入导出。
 
@@ -13,6 +13,7 @@
 - `2.0.0`：Go 重写版，功能精简，Nginx + Go
 - `2.1.0`：Go 完整版，补齐 1.0 的系统管理、运行日志、权限管理、批量授权、自动标签，并提供 **纯 Go 直连** 与 **Nginx 反代** 两套部署
 - `2.2.0`：全站审计优化，缓存、异步访问日志、gzip、索引与唯一约束、同源校验、后台快捷面板与可访问性
+- `2.2.7`–`2.2.13`：回收站、互动页与成功页、友链审核状态、主题可读性与右上角主题切换、访问日志分页与聚合分析、IP 黑白名单、两份手册重写
 - 变更记录见 [CHANGELOG.md](CHANGELOG.md)
 
 ## 两种部署形态
@@ -49,7 +50,10 @@ myblog-repo/
 ├── templates/           # HTML 外壳（Go html/template）
 ├── static/              # style.css / themes.css / uploads
 ├── deploy/
-│   ├── install-go.sh    # 安装到 /opt/myblog + systemd
+│   ├── install-go.sh    # 旧版合并安装入口
+│   ├── install-direct.sh # 纯 Go 直连安装
+│   ├── install-nginx.sh # Nginx 反代安装
+│   ├── package-linux.sh # 生成含两份手册的发布包
 │   ├── myblog.service   # systemd 单元
 │   ├── myblog.env.example
 │   ├── build-linux.sh   # 交叉编译
@@ -86,17 +90,18 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 ## 部署
 
+完整步骤、Nginx/HTTPS、升级回滚和排障见 [DEPLOY.md](DEPLOY.md)。
+
 ```bash
-# 1. 上传仓库与 Linux 二进制到服务器
-# 2. 备份旧库
-cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db
-# 3. 新装
-sudo DOMAIN=blog.example.com bash deploy/install-go.sh
-# 或：已有 Python 1.0 原地升级
-sudo DOMAIN=blog.example.com bash deploy/migrate-1.0-to-2.0.sh
+# 1. 生成带两份手册的 Linux 发布包
+bash deploy/package-linux.sh 2.2.13-build
+
+# 2. 新装（二选一）
+sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
+sudo DOMAIN=blog.example.com PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-nginx.sh
 ```
 
-安装脚本会创建 `myblog` 系统用户、`/opt/myblog/{data,logs,backup,static/uploads}`，写 `myblog.env`，注册并启动 `myblog.service`。应用默认监听 `127.0.0.1:8080`。已有 Python 版升级时，迁移脚本会先备份、停旧服务、归档 `app.py`、修正属主，再做健康检查。
+安装脚本会创建 `/opt/myblog/{data,logs,backup,static/uploads}`，写入 `myblog.env`，注册 root 的 `myblog.service`。Nginx 版应用监听 `127.0.0.1:8080`；直连版监听对外端口。已有 Python 1.0 数据可用 `deploy/migrate-1.0-to-2.0.sh` 迁移。
 
 常用：
 
