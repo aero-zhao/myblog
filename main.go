@@ -1,0 +1,431 @@
+package main
+
+import (
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var badPathRE = regexp.MustCompile(`(?i)(/\.env|/wp-admin|/wp-login|/phpmyadmin|/\.git|/config\.php|/xmlrpc\.php|\.\./|/etc/passwd|/shell|/cgi-bin)`)
+
+func main() {
+	cfg := loadConfig()
+	if err := os.MkdirAll(filepath.Join(cfg.BaseDir, "data"), 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.BackupDir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	db, err := openDB(cfg.DBPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := initDB(db); err != nil {
+		log.Fatal(err)
+	}
+	tpl, err := parseTemplates()
+	if err != nil {
+		log.Fatal(err)
+	}
+	app := &App{Cfg: cfg, DB: db, Tpl: tpl, Auth: newAuth(db, cfg), hits: map[string]*hitBucket{}}
+	// 清理过期会话与临时封禁
+	go app.cleanupLoop()
+	// 优雅退出
+	go func() {
+		c := make(chan os.Signal, 1)
+		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+		<-c
+		log.Print("shutting down")
+		_ = db.Close()
+		os.Exit(0)
+	}()
+	if err := app.serve(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}
+
+func (a *App) cleanupLoop() {
+	t := time.NewTicker(30 * time.Minute)
+	defer t.Stop()
+	for range t.C {
+		_, _ = a.DB.Exec("DELETE FROM sessions WHERE created_at < ?", time.Now().Add(-30*24*time.Hour).Unix())
+		st := getSettings(a.DB)
+		if keep, _ := strconv.Atoi(st["access_keep_days"]); keep > 0 {
+			_, _ = a.DB.Exec("DELETE FROM access_log WHERE created_at < ?", time.Now().AddDate(0, 0, -keep).Format("2006-01-02 15:04"))
+		}
+	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += n
+	return n, err
+}
+
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sw := &statusWriter{ResponseWriter: w}
+	securityHeaders(sw)
+	if !hostAllowed(a.Cfg, r) {
+		// 应用层兜底：Nginx 已用 default_server 拒绝 IP/未知域名，这里再拒一次。
+		http.Error(sw, "403 只允许通过指定域名访问", http.StatusForbidden)
+		return
+	}
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/static/") || path == "/healthz" || path == "/favicon.ico" || path == "/robots.txt" {
+		a.route(w, r)
+		return
+	}
+	st := getSettings(a.DB)
+	if !a.accessGate(sw, r, st) {
+		return
+	}
+	a.route(sw, r)
+	if path != "/healthz" {
+		a.logAccess(r, sw.status, st)
+	}
+}
+
+func (a *App) route(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/static/") {
+		a.serveStatic(w, r, path)
+		return
+	}
+	if path == "/healthz" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintln(w, "ok")
+		return
+	}
+	if path == "/favicon.ico" {
+		http.NotFound(w, r)
+		return
+	}
+	if path == "/robots.txt" {
+		a.robots(w, r)
+		return
+	}
+	if path == "/sitemap.xml" {
+		a.sitemap(w, r)
+		return
+	}
+	if path == "/rss.xml" {
+		a.rss(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "/lang/") {
+		a.langSwitch(w, r)
+		return
+	}
+	if r.Method == http.MethodPost {
+		a.handlePost(w, r)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "405", http.StatusMethodNotAllowed)
+		return
+	}
+	switch {
+	case path == "/":
+		a.home(w, r)
+	case path == "/manual":
+		a.manual(w, r)
+	case path == "/feedback":
+		a.feedbackPage(w, r)
+	case path == "/guestbook":
+		a.guestbookPage(w, r)
+	case path == "/apply-link":
+		a.applyLinkPage(w, r)
+	case strings.HasPrefix(path, "/post/"):
+		a.postPage(w, r)
+	case path == "/admin/login":
+		a.loginPage(w, r)
+	case path == "/admin/logout":
+		a.Auth.logout(w, r)
+		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+	case path == "/admin":
+		a.adminOverview(w, r)
+	case path == "/admin/post":
+		a.adminPostEdit(w, r)
+	case path == "/admin/links":
+		a.adminLinks(w, r)
+	case path == "/admin/cats":
+		a.adminCats(w, r)
+	case path == "/admin/friends":
+		a.adminFriends(w, r)
+	case path == "/admin/feedback":
+		a.adminFeedback(w, r)
+	case path == "/admin/guestbook":
+		a.adminGuestbook(w, r)
+	case path == "/admin/link-apps":
+		a.adminLinkApps(w, r)
+	case path == "/admin/users":
+		a.adminUsers(w, r)
+	case path == "/admin/groups":
+		a.adminGroups(w, r)
+	case path == "/admin/perms":
+		a.adminPerms(w, r)
+	case path == "/admin/settings":
+		a.adminSettings(w, r)
+	case path == "/admin/access":
+		a.adminAccess(w, r)
+	case path == "/admin/backup":
+		a.adminBackup(w, r)
+	case path == "/admin/backup/download":
+		a.backupArchive(w, r)
+	case path == "/admin/export/posts" || path == "/admin/backup/posts":
+		a.adminExportPosts(w, r)
+	case path == "/admin/import-posts":
+		http.Redirect(w, r, "/admin?tab=backup", http.StatusSeeOther)
+	case path == "/admin/manual":
+		a.adminManual(w, r)
+	case path == "/admin/grant":
+		a.adminGrant(w, r)
+	case path == "/admin/import":
+		a.adminImport(w, r)
+	default:
+		a.notFound(w, r)
+	}
+}
+
+func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, path string) {
+	name := strings.TrimPrefix(path, "/static/")
+	if name == "" || strings.Contains(name, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasSuffix(name, ".css") {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
+	full := filepath.Join(a.Cfg.StaticDir, filepath.FromSlash(name))
+	if fi, err := os.Stat(full); err != nil || fi.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, full)
+}
+
+func (a *App) accessGate(w http.ResponseWriter, r *http.Request, st Settings) bool {
+	if st["access_on"] != "1" {
+		return true
+	}
+	ip := clientIP(a.Cfg, r, st)
+	if ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
+		return true
+	}
+	rules := a.ipRules()
+	white, black := false, false
+	for _, rule := range rules {
+		if rule.Enabled != 1 {
+			continue
+		}
+		if rule.ExpiresAt != "" && rule.ExpiresAt < nowStr() {
+			continue
+		}
+		if matchIP(rule.IP, ip) {
+			if rule.Mode == "white" {
+				white = true
+			}
+			if rule.Mode == "black" {
+				black = true
+			}
+		}
+	}
+	if white {
+		return true
+	}
+	if black {
+		a.forbidden(w, "这个 IP 已被站长列入黑名单，无法访问本站。")
+		return false
+	}
+	if st["sec_on"] == "1" {
+		if st["sec_block_paths"] == "1" && badPathRE.MatchString(r.URL.Path) {
+			a.addTempBan(ip, 60, "扫描可疑路径自动封禁")
+			a.forbidden(w, "检测到疑似扫描行为，已被拦截并临时封禁。")
+			return false
+		}
+		limit, _ := strconv.Atoi(st["sec_rate"])
+		if limit > 0 && a.rateHit(ip, limit) {
+			ban, _ := strconv.Atoi(st["sec_ban_min"])
+			if ban <= 0 {
+				ban = 10
+			}
+			a.addTempBan(ip, ban, "限流自动封禁")
+			a.forbidden(w, "请求过于频繁，已被限流拦截，请稍后再试。")
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) rateHit(ip string, limit int) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now().Unix() / 60
+	b := a.hits[ip]
+	if b == nil || b.minute != now {
+		a.hits[ip] = &hitBucket{minute: now, count: 1}
+		return false
+	}
+	b.count++
+	return b.count > limit
+}
+
+func (a *App) ipRules() []IPRule {
+	rows, err := a.DB.Query("SELECT id,ip,COALESCE(mode,'black'),COALESCE(note,''),COALESCE(enabled,1),COALESCE(expires_at,''),COALESCE(created_at,'') FROM ip_rules")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []IPRule
+	for rows.Next() {
+		var x IPRule
+		if rows.Scan(&x.ID, &x.IP, &x.Mode, &x.Note, &x.Enabled, &x.ExpiresAt, &x.CreatedAt) == nil {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func matchIP(pattern, ip string) bool {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "*" || pattern == ip {
+		return true
+	}
+	if strings.Contains(pattern, "/") {
+		// 简易 CIDR：支持 IPv4
+		parts := strings.Split(pattern, "/")
+		bits, _ := strconv.Atoi(parts[1])
+		a := strings.Split(parts[0], ".")
+		b := strings.Split(ip, ".")
+		if len(a) != 4 || len(b) != 4 || bits < 0 || bits > 32 {
+			return false
+		}
+		var x, y uint32
+		for i := 0; i < 4; i++ {
+			n1, _ := strconv.Atoi(a[i])
+			n2, _ := strconv.Atoi(b[i])
+			x = (x << 8) | uint32(n1)
+			y = (y << 8) | uint32(n2)
+		}
+		mask := uint32(0xffffffff) << (32 - bits)
+		if bits == 0 {
+			mask = 0
+		}
+		return x&mask == y&mask
+	}
+	if strings.HasSuffix(pattern, ".*") {
+		return strings.HasPrefix(ip, strings.TrimSuffix(pattern, "*"))
+	}
+	return false
+}
+
+func (a *App) addTempBan(ip string, minutes int, note string) {
+	if minutes <= 0 {
+		minutes = 10
+	}
+	exp := time.Now().Add(time.Duration(minutes) * time.Minute).Format("2006-01-02 15:04")
+	_, _ = a.DB.Exec("INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at) VALUES(?,?,?,1,?,?)", ip, "black", note, exp, nowStr())
+}
+
+func (a *App) logAccess(r *http.Request, status int, st Settings) {
+	ip := clientIP(a.Cfg, r, st)
+	_, _ = a.DB.Exec("INSERT INTO access_log(ip,method,path,status,referer,ua,created_at) VALUES(?,?,?,?,?,?,?)",
+		ip, r.Method, truncate(r.URL.Path, 300), status, truncate(r.Referer(), 300), truncate(r.UserAgent(), 200), nowStr())
+}
+
+func (a *App) forbidden(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	fmt.Fprintf(w, `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>403 访问受限</title></head><body style="font-family:-apple-system,Segoe UI,system-ui,sans-serif;padding:48px 24px;max-width:640px;margin:0 auto;line-height:1.9"><h2>403 访问受限</h2><p>%s</p><p style="color:#888;font-size:13px">如果是误判，请联系站长说明情况。</p></body></html>`, esc(msg))
+}
+
+func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
+	st := getSettings(a.DB)
+	lang := langFromRequest(r)
+	a.renderFront(w, r, "404", `<h2>404</h2><p>页面不存在，<a href="/">返回首页</a></p>`, st, lang, "", "", "", true)
+}
+
+func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool) {
+	fs := friendsAll(a.DB, true)
+	ctx := PageCtx{
+		Title:      title,
+		Body:       template.HTML(body),
+		Lang:       "zh-CN",
+		Theme:      st["default_theme"],
+		BodyClass:  "",
+		MainClass:  "site-main",
+		ShellOpen:  `<div class="site-shell">`,
+		ShellClose: `</div>`,
+		Foot:       template.HTML(footHTML(st, lang)),
+		Feedback:   template.HTML(feedbackTab(st, lang)),
+		SiteTitle:  st["site_title"],
+	}
+	if lang == "en" {
+		ctx.Lang = "en"
+	}
+	logo := normLogo(st["site_logo"])
+	if logo != "" {
+		ctx.Favicon = template.HTML(`<link rel="icon" href="` + esc(logo) + `">`)
+	}
+	sum := siteSummary(a.DB, st)
+	if plain {
+		ctx.ShellOpen = ""
+		ctx.ShellClose = ""
+		ctx.MainClass = "plain-main"
+		ctx.BodyClass = "plain-mode"
+	} else {
+		ctx.Sidebar = template.HTML(frontSidebar(st, sum, fs, lang, active, cat, r.URL.RequestURI()))
+		ctx.Rail = template.HTML(frontRail(st, sum, fs, lang, r.URL.RequestURI()))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := a.Tpl.layout.Execute(w, ctx); err != nil {
+		log.Printf("render: %v", err)
+	}
+}
+
+func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title, sub, active, body, msg string) {
+	st := getSettings(a.DB)
+	ctx := PageCtx{
+		Title:     title,
+		Body:      adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st),
+		Lang:      "zh-CN",
+		Theme:     st["default_theme"],
+		BodyClass: "admin-mode",
+		MainClass: "plain-main",
+		Foot:      "",
+		Admin:     true,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := a.Tpl.layout.Execute(w, ctx); err != nil {
+		log.Printf("admin render: %v", err)
+	}
+}

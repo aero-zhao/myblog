@@ -750,3 +750,25 @@ body.plain-mode .foot{display:none}
 .sys-kv b{font-size:13px;font-weight:600;white-space:nowrap}
 @media(max-width:900px){.sys-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.sys-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== Go 版新增：登录、纯页面、表单、趋势 ===== */
+.login-wrap{width:100%;max-width:440px}
+.login-card,.plain-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 28px;box-shadow:0 18px 50px rgba(0,0,0,.16);margin-bottom:16px}
+.login-card h1,.plain-card h1{font-size:24px;color:var(--title);margin:0 0 8px}
+.login-card .eyebrow{font-size:10.5px;letter-spacing:.3em;color:var(--accent);font-weight:700;margin:0 0 8px}
+.stack-form{display:flex;flex-direction:column;gap:10px;margin:16px 0 0}
+.stack-form input,.stack-form textarea,.stack-form select{width:100%;box-sizing:border-box}
+.stack-form .btn{align-self:flex-start}
+.gb-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;color:var(--title)}
+.gb-head span{font-size:12px;color:var(--muted)}
+.gb-item p{margin:0;color:var(--text);line-height:1.8;white-space:pre-wrap}
+.trend{display:flex;flex-direction:column;gap:6px}
+.trend .bar{display:grid;grid-template-columns:56px 1fr 44px;gap:10px;align-items:center;font-size:12px;color:var(--muted)}
+.trend .bar i{display:block;height:8px;border-radius:6px;background:var(--accent);min-width:1px}
+.trend .bar b{text-align:right;color:var(--title);font-variant-numeric:tabular-nums}
+.code-editor{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-height:1.65;min-height:420px}
+.pager a,.pager span{display:inline-block;min-width:34px;text-align:center;font-size:13px;border:1px solid var(--line);border-radius:7px;padding:4px 10px;background:var(--panel);color:var(--muted)}
+.pager a:hover{color:var(--title);border-color:var(--accent);text-decoration:none}
+.pager a.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.pager .pager-info{border:0;background:transparent;color:var(--muted);font-size:12px;min-width:0}
+@media(max-width:640px){.login-card,.plain-card{padding:20px 16px}.trend .bar{grid-template-columns:44px 1fr 36px}}

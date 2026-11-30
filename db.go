@@ -1,0 +1,684 @@
+package main
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+type Settings map[string]string
+
+type User struct {
+	ID          int64
+	Username    string
+	Password    string
+	Realname    string
+	Role        string
+	Enabled     int
+	NeedReview  int
+	GroupID     int64
+	CreatedAt   string
+	LastLogin   string
+	FailedCount int
+	LockedUntil int64
+}
+
+type Post struct {
+	ID            int64
+	Title         string
+	Summary       string
+	Category      string
+	Content       string
+	ContentMD     string
+	ContentFormat string
+	Tags          string
+	Published     int
+	PendingReview int
+	CreatedAt     string
+	UpdatedAt     string
+	AuthorID      int64
+	Author        string
+}
+
+type Category struct {
+	ID      int64
+	Name    string
+	Desc    string
+	Sort    int
+	Enabled int
+}
+
+type Link struct {
+	ID       int64
+	PostID   int64
+	Name     string
+	Provider string
+	URL      string
+	Code     string
+	Note     string
+	Sort     int
+	Enabled  int
+}
+
+type Friend struct {
+	ID      int64
+	Name    string
+	URL     string
+	Logo    string
+	Note    string
+	Sort    int
+	Enabled int
+}
+
+type Guestbook struct {
+	ID        int64
+	Name      string
+	Contact   string
+	Content   string
+	IP        string
+	UA        string
+	CreatedAt string
+	Visible   int
+}
+
+type LinkApp struct {
+	ID        int64
+	Name      string
+	URL       string
+	Logo      string
+	Note      string
+	Contact   string
+	IP        string
+	UA        string
+	CreatedAt string
+	Status    string
+}
+
+type Feedback struct {
+	ID        int64
+	Kind      string
+	Content   string
+	Contact   string
+	Page      string
+	IP        string
+	UA        string
+	CreatedAt string
+	Handled   int
+}
+
+type Group struct {
+	ID      int64
+	Name    string
+	Note    string
+	Sort    int
+	Enabled int
+}
+
+type IPRule struct {
+	ID        int64
+	IP        string
+	Mode      string
+	Note      string
+	Enabled   int
+	ExpiresAt string
+	CreatedAt string
+}
+
+const schemaSQL = `
+CREATE TABLE IF NOT EXISTS posts (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ summary TEXT DEFAULT '',
+ category TEXT DEFAULT '系统',
+ content TEXT DEFAULT '',
+ content_md TEXT DEFAULT '',
+ content_format TEXT DEFAULT 'md',
+ tags TEXT DEFAULT '',
+ published INTEGER DEFAULT 1,
+ pending_review INTEGER DEFAULT 0,
+ created_at TEXT DEFAULT '',
+ updated_at TEXT DEFAULT '',
+ author_id INTEGER DEFAULT 0,
+ author TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS cats (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,desc TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS links (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,name TEXT NOT NULL,provider TEXT DEFAULT '',url TEXT DEFAULT '',code TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS friends (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',contact TEXT DEFAULT '',content TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',visible INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS link_apps (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',contact TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',status TEXT DEFAULT 'pending');
+CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT DEFAULT 'suggest',content TEXT NOT NULL,contact TEXT DEFAULT '',page TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',handled INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS post_perms (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,user_id INTEGER NOT NULL,granted_by INTEGER DEFAULT 0,created_at TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT,ip TEXT DEFAULT '',method TEXT DEFAULT '',path TEXT DEFAULT '',status INTEGER DEFAULT 0,referer TEXT DEFAULT '',ua TEXT DEFAULT '',note TEXT DEFAULT '',created_at TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_access_ip ON access_log(ip);
+CREATE INDEX IF NOT EXISTS idx_access_time ON access_log(created_at);
+CREATE TABLE IF NOT EXISTS ip_rules (id INTEGER PRIMARY KEY AUTOINCREMENT,ip TEXT NOT NULL,mode TEXT DEFAULT 'black',note TEXT DEFAULT '',enabled INTEGER DEFAULT 1,expires_at TEXT DEFAULT '',created_at TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT UNIQUE NOT NULL,password TEXT NOT NULL,realname TEXT DEFAULT '',role TEXT DEFAULT 'editor',enabled INTEGER DEFAULT 1,need_review INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,created_at TEXT DEFAULT '',last_login TEXT DEFAULT '',failed_count INTEGER DEFAULT 0,locked_until INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS user_groups (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1,created_at TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY,uid INTEGER DEFAULT 0,username TEXT DEFAULT '',role TEXT DEFAULT '',created_at REAL DEFAULT 0,last_at REAL DEFAULT 0,ip TEXT DEFAULT '',ua TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_sessions_uid ON sessions(uid);
+`
+
+var defaultSettings = map[string]string{
+	"site_title":         "IT 运维笔记",
+	"site_sub":           "系统、网络、容器与自动化实践",
+	"site_about":         "这是一个运维分享站，也是我的个人爱好。资源有限，所以坚持精简：能少一个进程就少一个进程，能少一层依赖就少一层。\n\n内容围绕 Linux、Nginx、备份恢复、监控告警，有自己整理的笔记，也有读到的好文，转载会注明来源。",
+	"site_start":         "2026-11-27",
+	"site_logo":          "",
+	"log_level":          "INFO",
+	"log_max_mb":         "200",
+	"log_rotate_mb":      "10",
+	"log_keep_days":      "30",
+	"contact_email":      "",
+	"contact_qq":         "",
+	"contact_wechat":     "",
+	"contact_other":      "",
+	"friend_links":       "",
+	"icp_no":             "",
+	"icp_url":            "https://beian.miit.gov.cn/",
+	"police_no":          "",
+	"police_url":         "",
+	"review_mode":        "off",
+	"default_theme":      "dark",
+	"page_size":          "12",
+	"list_cols":          "2",
+	"feedback_on":        "1",
+	"guestbook_on":       "1",
+	"link_apply_on":      "1",
+	"session_ttl":        "720",
+	"session_idle":       "0",
+	"access_on":          "1",
+	"access_keep_days":   "30",
+	"access_max_rows":    "50000",
+	"sec_on":             "1",
+	"sec_rate":           "120",
+	"sec_ban_min":        "10",
+	"sec_block_paths":    "1",
+	"trust_proxy":        "0",
+	"login_max_fail":     "5",
+	"login_lock_minutes": "30",
+}
+
+type App struct {
+	Cfg  Config
+	DB   *sql.DB
+	Tpl  *Templates
+	Auth *AuthStore
+	mu   sync.Mutex
+	hits map[string]*hitBucket
+}
+
+type hitBucket struct {
+	minute int64
+	count  int
+}
+
+func nowStr() string {
+	return time.Now().Format("2006-01-02 15:04")
+}
+
+func hashPW(pw string) string {
+	h := sha256.Sum256([]byte("myblog$" + pw))
+	return hex.EncodeToString(h[:])
+}
+
+func openDB(path string) (*sql.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(8)
+	db.SetMaxIdleConns(4)
+	db.SetConnMaxLifetime(time.Hour)
+	for _, p := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=OFF"} {
+		if _, err := db.Exec(p); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	return db, nil
+}
+
+func initDB(db *sql.DB) error {
+	if _, err := db.Exec(schemaSQL); err != nil {
+		return err
+	}
+	if err := migrateDB(db); err != nil {
+		return err
+	}
+	return seedDB(db)
+}
+
+func migrateDB(db *sql.DB) error {
+	cols := tableCols(db, "posts")
+	if !cols["author_id"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN author_id INTEGER DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	if !cols["author"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN author TEXT DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if !cols["pending_review"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN pending_review INTEGER DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	if !cols["content_md"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN content_md TEXT DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if !cols["content_format"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN content_format TEXT DEFAULT 'md'"); err != nil {
+			return err
+		}
+	}
+	ucols := tableCols(db, "users")
+	for k, ddl := range map[string]string{
+		"need_review":  "ALTER TABLE users ADD COLUMN need_review INTEGER DEFAULT 0",
+		"failed_count": "ALTER TABLE users ADD COLUMN failed_count INTEGER DEFAULT 0",
+		"locked_until": "ALTER TABLE users ADD COLUMN locked_until INTEGER DEFAULT 0",
+		"group_id":     "ALTER TABLE users ADD COLUMN group_id INTEGER DEFAULT 0",
+	} {
+		if !ucols[k] {
+			if _, err := db.Exec(ddl); err != nil {
+				return err
+			}
+		}
+	}
+	lcols := tableCols(db, "links")
+	if !lcols["enabled"] {
+		if _, err := db.Exec("ALTER TABLE links ADD COLUMN enabled INTEGER DEFAULT 1"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tableCols(db *sql.DB, table string) map[string]bool {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return map[string]bool{}
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err == nil {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+func seedDB(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM settings WHERE key='seed_v'").Scan(&n); err == nil && n == 0 {
+		for k, v := range defaultSettings {
+			if _, err := db.Exec("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", k, v); err != nil {
+				return err
+			}
+		}
+	}
+	// 分类
+	var catN int
+	_ = db.QueryRow("SELECT COUNT(*) FROM cats").Scan(&catN)
+	if catN == 0 {
+		for i, c := range defaultCategories {
+			if _, err := db.Exec("INSERT OR IGNORE INTO cats(name,desc,sort,enabled) VALUES(?,?,?,1)", c[0], c[1], i); err != nil {
+				return err
+			}
+		}
+	}
+	// 用户
+	var userN int
+	_ = db.QueryRow("SELECT COUNT(*) FROM users").Scan(&userN)
+	if userN == 0 {
+		hash := hashPW("Admin@12345")
+		if _, err := db.Exec("INSERT INTO users(username,password,realname,role,enabled,created_at) VALUES(?,?,?,?,1,?)", "admin", hash, "站长", "admin", nowStr()); err != nil {
+			return err
+		}
+	}
+	// 示例文章
+	var postN int
+	_ = db.QueryRow("SELECT COUNT(*) FROM posts").Scan(&postN)
+	if postN == 0 {
+		for _, p := range seedPosts {
+			if _, err := db.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?, 'md',?,1,?,?,?,?)",
+				p[0], p[1], p[2], p[3], p[3], p[4], nowStr(), nowStr(), 1, "admin"); err != nil {
+				return err
+			}
+		}
+	}
+	// 标记只写一次，兼容已有库；不覆盖用户设置
+	if _, err := db.Exec("INSERT OR IGNORE INTO settings(key,value) VALUES('seed_v','3')"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("INSERT OR IGNORE INTO settings(key,value) VALUES('cats_seeded','1')"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("INSERT OR IGNORE INTO settings(key,value) VALUES('friends_seeded','1')"); err != nil {
+		return err
+	}
+	return nil
+}
+
+var defaultCategories = [][2]string{
+	{"桌面", "PC、终端、办公环境与桌面运维"},
+	{"IDC", "机房、服务器上架、带外管理与硬件"},
+	{"网络", "交换路由、防火墙、链路与抓包排障"},
+	{"系统", "Linux/Windows 系统、性能与安全加固"},
+	{"应用", "中间件、数据库、业务部署与调优"},
+	{"架构", "集群、高可用、容量与方案设计"},
+	{"代码", "脚本、自动化、开发与配置管理"},
+	{"容器", "Docker、Kubernetes、镜像与编排"},
+	{"AI", "大模型部署、RAG、Agent 与推理调优"},
+	{"安全", "基线、审计、漏洞与应急响应"},
+}
+
+var seedPosts = [][5]string{
+	{"CentOS 7 上线初始化与安全加固清单", "新机器交付后必做的 10 件事：账号、时间同步、防火墙、内核参数、日志留存。", "系统", "系统初始化,安全加固,CentOS", "## 1. 账号与登录\n\n- 禁用 root 直接登录，建立个人账号并加入 wheel 组\n- 强制密钥登录：`PasswordAuthentication no`\n\n## 2. 时间与基础环境\n\n```\nyum install -y chrony && systemctl enable --now chronyd\ntimedatectl set-timezone Asia/Shanghai\n```\n\n## 3. 防火墙与端口\n\n```\nfirewall-cmd --permanent --add-service=ssh\nfirewall-cmd --permanent --add-service=http\nfirewall-cmd --reload\n```"},
+	{"Nginx 反向代理与 HTTPS 配置速查", "从零配置 nginx 反向代理、gzip、缓存头与 Let's Encrypt 证书自动续期。", "网络", "Nginx,HTTPS,反向代理", "## 基础反代模板\n\n```\nserver {\n    listen 80;\n    server_name example.com;\n    location / { proxy_pass http://127.0.0.1:8080; }\n}\n```\n\n## 证书\n\n使用 `acme.sh` 申请并配置自动续期，续期后 reload nginx。"},
+	{"Docker 常用运维命令与故障排查", "容器生命周期、日志、网络、存储与常见故障的处理顺序。", "容器", "Docker,容器,排障", "## 常用命令\n\n```\ndocker ps -a\ndocker logs -f --tail=100 <name>\ndocker stats --no-stream\n```\n\n## 排查顺序\n\n1. 看容器状态与退出码\n2. 看日志\n3. 看网络与挂载\n4. 看资源限制"},
+}
+
+func getSettings(db *sql.DB) Settings {
+	st := Settings{}
+	rows, err := db.Query("SELECT key,value FROM settings")
+	if err != nil {
+		return st
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if rows.Scan(&k, &v) == nil {
+			st[k] = v
+		}
+	}
+	for k, v := range defaultSettings {
+		if _, ok := st[k]; !ok {
+			st[k] = v
+		}
+	}
+	return st
+}
+
+func setSetting(db *sql.DB, k, v string) error {
+	_, err := db.Exec("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", k, v)
+	return err
+}
+
+func pageSize(st Settings) int {
+	n, _ := strconv.Atoi(st["page_size"])
+	switch n {
+	case 8, 10, 12, 15, 20, 30:
+		return n
+	default:
+		return 12
+	}
+}
+
+func listCols(st Settings) string {
+	if st["list_cols"] == "1" {
+		return "1"
+	}
+	return "2"
+}
+
+func siteDays(st Settings) int {
+	start := st["site_start"]
+	if start == "" {
+		start = "2026-11-27"
+	}
+	t, err := time.Parse("2006-01-02", start)
+	if err != nil {
+		t = time.Date(2026, 11, 27, 0, 0, 0, 0, time.Local)
+	}
+	d := int(time.Since(t).Hours()/24) + 1
+	if d < 1 {
+		d = 1
+	}
+	return d
+}
+
+func catRows(db *sql.DB, enabledOnly bool) []Category {
+	q := "SELECT id,name,COALESCE(desc,''),sort,enabled FROM cats"
+	if enabledOnly {
+		q += " WHERE enabled=1"
+	}
+	q += " ORDER BY sort,id"
+	rows, err := db.Query(q)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Category
+	for rows.Next() {
+		var c Category
+		if rows.Scan(&c.ID, &c.Name, &c.Desc, &c.Sort, &c.Enabled) == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func catNames(db *sql.DB, enabledOnly bool) []string {
+	var out []string
+	for _, c := range catRows(db, enabledOnly) {
+		out = append(out, c.Name)
+	}
+	return out
+}
+
+func findPost(db *sql.DB, id int64) (*Post, error) {
+	var p Post
+	err := db.QueryRow(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE id=?`, id).
+		Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.AuthorID, &p.Author)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func postLinks(db *sql.DB, postID int64, onlyEnabled bool) []Link {
+	q := `SELECT id,post_id,name,COALESCE(provider,''),COALESCE(url,''),COALESCE(code,''),COALESCE(note,''),COALESCE(sort,0),COALESCE(enabled,1) FROM links WHERE post_id=?`
+	if onlyEnabled {
+		q += " AND enabled=1"
+	}
+	q += " ORDER BY sort,id"
+	rows, err := db.Query(q, postID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Link
+	for rows.Next() {
+		var l Link
+		if rows.Scan(&l.ID, &l.PostID, &l.Name, &l.Provider, &l.URL, &l.Code, &l.Note, &l.Sort, &l.Enabled) == nil {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func friendsAll(db *sql.DB, onlyEnabled bool) []Friend {
+	q := "SELECT id,name,COALESCE(url,''),COALESCE(logo,''),COALESCE(note,''),COALESCE(sort,0),COALESCE(enabled,1) FROM friends"
+	if onlyEnabled {
+		q += " WHERE enabled=1"
+	}
+	q += " ORDER BY sort,id"
+	rows, err := db.Query(q)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Friend
+	for rows.Next() {
+		var f Friend
+		if rows.Scan(&f.ID, &f.Name, &f.URL, &f.Logo, &f.Note, &f.Sort, &f.Enabled) == nil {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+type Summary struct {
+	Total int
+	Cats  []struct {
+		Name  string
+		Count int
+	}
+	Tags     map[string]int
+	CatTotal int
+	TagTotal int
+	Days     int
+	Start    string
+	Min      string
+	Max      string
+	Recent   []Post
+}
+
+func siteSummary(db *sql.DB, st Settings) Summary {
+	s := Summary{Start: st["site_start"], Tags: map[string]int{}}
+	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1").Scan(&s.Total)
+	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 GROUP BY category ORDER BY COUNT(*) DESC")
+	if rows != nil {
+		for rows.Next() {
+			var name string
+			var n int
+			if rows.Scan(&name, &n) == nil {
+				s.Cats = append(s.Cats, struct {
+					Name  string
+					Count int
+				}{name, n})
+			}
+		}
+		rows.Close()
+	}
+	s.CatTotal = len(s.Cats)
+	rows2, _ := db.Query("SELECT tags FROM posts WHERE published=1")
+	if rows2 != nil {
+		for rows2.Next() {
+			var raw string
+			if rows2.Scan(&raw) == nil {
+				for _, t := range tagList(raw) {
+					s.Tags[t]++
+				}
+			}
+		}
+		rows2.Close()
+	}
+	s.TagTotal = len(s.Tags)
+	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1").Scan(&s.Min, &s.Max)
+	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 ORDER BY created_at DESC,id DESC LIMIT 5")
+	if rows3 != nil {
+		for rows3.Next() {
+			var p Post
+			if rows3.Scan(&p.ID, &p.Title, &p.Summary, &p.Tags, &p.Category, &p.CreatedAt, &p.Author) == nil {
+				s.Recent = append(s.Recent, p)
+			}
+		}
+		rows3.Close()
+	}
+	s.Days = siteDays(st)
+	return s
+}
+
+func tagList(raw string) []string {
+	f := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '，' || r == '、' || r == ';' || r == '；'
+	})
+	var out []string
+	for _, s := range f {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func tagNorm(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
+func relatedPosts(db *sql.DB, p *Post, limit int) []Post {
+	own := map[string]bool{}
+	for _, t := range tagList(p.Tags) {
+		own[tagNorm(t)] = true
+	}
+	rows, err := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND id<>? ORDER BY created_at DESC,id DESC LIMIT 80", p.ID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	type rel struct {
+		p      Post
+		shared int
+	}
+	var all []rel
+	for rows.Next() {
+		var x Post
+		if rows.Scan(&x.ID, &x.Title, &x.Summary, &x.Tags, &x.Category, &x.CreatedAt, &x.Author) != nil {
+			continue
+		}
+		n := 0
+		for _, t := range tagList(x.Tags) {
+			if own[tagNorm(t)] {
+				n++
+			}
+		}
+		if n > 0 || x.Category == p.Category {
+			all = append(all, rel{x, n})
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].shared != all[j].shared {
+			return all[i].shared > all[j].shared
+		}
+		return all[i].p.CreatedAt > all[j].p.CreatedAt
+	})
+	var out []Post
+	for i := 0; i < len(all) && i < limit; i++ {
+		out = append(out, all[i].p)
+	}
+	return out
+}
+
+func humanSize(n int64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	units := []string{"KB", "MB", "GB", "TB"}
+	val := float64(n)
+	for _, u := range units {
+		val /= 1024
+		if val < 1024 || u == "TB" {
+			return fmt.Sprintf("%.1f %s", val, u)
+		}
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+func logf(level, format string, args ...any) {
+	log.Printf("[%s] %s", level, fmt.Sprintf(format, args...))
+}

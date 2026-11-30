@@ -11,12 +11,19 @@ backup/*
 static/uploads/*
 !static/uploads/.gitkeep
 
-# Python
+# Python (legacy only)
 __pycache__/
 *.py[cod]
 *.pyo
 .venv/
 venv/
+
+# Go build output
+myblog
+myblog.exe
+myblog-linux-amd64
+myblog-linux-arm64
+*.test
 
 # Secrets
 .env

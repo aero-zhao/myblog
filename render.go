@@ -1,0 +1,516 @@
+package main
+
+import (
+	"embed"
+	"fmt"
+	"html"
+	"html/template"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed templates/*.gohtml
+var templateFS embed.FS
+
+type Templates struct {
+	layout *template.Template
+	admin  *template.Template
+	login  *template.Template
+	home   *template.Template
+	post   *template.Template
+	plain  *template.Template
+}
+
+type PageCtx struct {
+	Title      string
+	Body       template.HTML
+	Lang       string
+	Theme      string
+	BodyClass  string
+	MainClass  string
+	ShellOpen  template.HTML
+	ShellClose template.HTML
+	Sidebar    template.HTML
+	Rail       template.HTML
+	Foot       template.HTML
+	Feedback   template.HTML
+	CSSVersion string
+	Favicon    template.HTML
+	SiteTitle  string
+	Admin      bool
+	Plain      bool
+}
+
+func parseTemplates() (*Templates, error) {
+	t, err := template.New("layout").Funcs(template.FuncMap{
+		"safe": func(s string) template.HTML { return template.HTML(s) },
+	}).ParseFS(templateFS, "templates/*.gohtml")
+	if err != nil {
+		return nil, err
+	}
+	return &Templates{
+		layout: t.Lookup("layout.gohtml"),
+		admin:  t.Lookup("admin.gohtml"),
+		login:  t.Lookup("login.gohtml"),
+		home:   t.Lookup("home.gohtml"),
+		post:   t.Lookup("post.gohtml"),
+		plain:  t.Lookup("plain.gohtml"),
+	}, nil
+}
+
+func esc(s string) string         { return html.EscapeString(s) }
+func urlq(s string) string        { return url.QueryEscape(s) }
+func safe(s string) template.HTML { return template.HTML(s) }
+
+func tr(lang, zh, en string) string {
+	if lang == "en" {
+		return en
+	}
+	return zh
+}
+
+func langFromRequest(r *http.Request) string {
+	if c, err := r.Cookie("myblog_lang"); err == nil && c.Value == "en" {
+		return "en"
+	}
+	return "zh"
+}
+
+func langFromCookie(cookie string) string {
+	if strings.Contains(cookie, "myblog_lang=en") {
+		return "en"
+	}
+	return "zh"
+}
+
+func themeCN(theme string) string {
+	switch theme {
+	case "light":
+		return "浅色"
+	case "paper":
+		return "暖白"
+	case "sepia":
+		return "护眼米色"
+	case "night":
+		return "纯黑"
+	case "ocean":
+		return "深海青"
+	default:
+		return "深色"
+	}
+}
+
+var themeList = [][3]string{
+	{"dark", "深色", "深蓝夜色，代码与表格都清楚"},
+	{"light", "浅色", "干净白底，信息密度更高"},
+	{"paper", "暖白", "米白纸面 + 墨绿强调，长时间阅读最舒服"},
+	{"sepia", "护眼米色", "米黄底色，长时间阅读不刺眼"},
+	{"night", "纯黑", "纯黑底，OLED 屏省电、夜里不晃眼"},
+	{"ocean", "深海青", "深青底色，冷色调，偏技术风"},
+}
+
+func themeSwitch(st Settings, lang string) string {
+	var b strings.Builder
+	b.WriteString(`<label class="theme-switch"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select id="themeSel" aria-label="主题">`)
+	for _, t := range themeList {
+		sel := ""
+		if st["default_theme"] == t[0] {
+			sel = " selected"
+		}
+		label := t[1]
+		if lang == "en" {
+			label = map[string]string{"dark": "Dark", "light": "Light", "paper": "Warm paper", "sepia": "Sepia", "night": "Pure black", "ocean": "Ocean"}[t[0]]
+		}
+		b.WriteString(`<option value="` + t[0] + `"` + sel + `>` + esc(label) + `</option>`)
+	}
+	b.WriteString(`</select></label>`)
+	return b.String()
+}
+
+func normURL(raw string) string {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return ""
+	}
+	if regexp.MustCompile(`(?i)^https?://\S+$`).MatchString(u) {
+		return u
+	}
+	if regexp.MustCompile(`(?i)^[\w.-]+\.(?:\w{2,}|com|cn|net|org)(?:/\S*)?$`).MatchString(u) {
+		return "http://" + u
+	}
+	return ""
+}
+
+func normLogo(raw string) string {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return ""
+	}
+	if regexp.MustCompile(`(?i)^https?://\S+$`).MatchString(u) {
+		return u
+	}
+	if strings.HasPrefix(u, "/static/") && !strings.Contains(u, "..") {
+		return u
+	}
+	return ""
+}
+
+func friendLogoHTML(f Friend) string {
+	name := strings.TrimSpace(f.Name)
+	if name == "" {
+		name = "?"
+	}
+	colors := []string{"#4a7bd6", "#2f9a86", "#b96b3d", "#8266c8", "#3f93ad", "#b95a86", "#6f8f3a", "#a95a5a"}
+	sum := 0
+	for _, r := range name {
+		sum += int(r)
+	}
+	logo := normLogo(f.Logo)
+	img := ""
+	if logo != "" {
+		img = `<img src="` + esc(logo) + `" alt="" loading="lazy" onerror="this.remove()">`
+	}
+	return `<span class="flogo"><em style="background:` + colors[sum%len(colors)] + `">` + esc(strings.ToUpper(string([]rune(name)[0]))) + `</em>` + img + `</span>`
+}
+
+func friendMenu(st Settings, fs []Friend, lang string) string {
+	type item struct{ name, url, note, logo string }
+	var items []item
+	seen := map[string]bool{}
+	add := func(name, rawURL, note, logo string) {
+		u := normURL(rawURL)
+		if u == "" || seen[u] {
+			return
+		}
+		seen[u] = true
+		if strings.TrimSpace(name) == "" {
+			name = u
+		}
+		items = append(items, item{name, u, strings.TrimSpace(note), logo})
+	}
+	for _, f := range fs {
+		add(f.Name, f.URL, f.Note, friendLogoHTML(f))
+	}
+	for _, line := range strings.Split(st["friend_links"], "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var name, u string
+		if strings.Contains(line, "|") {
+			parts := strings.SplitN(line, "|", 2)
+			name, u = strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+		} else if regexp.MustCompile(`(?i)^https?://\S+$`).MatchString(line) {
+			name, u = line, line
+		} else {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				continue
+			}
+			name, u = strings.Join(fields[:len(fields)-1], " "), fields[len(fields)-1]
+		}
+		nu := normURL(u)
+		if nu == "" {
+			continue
+		}
+		sum := 0
+		for _, r := range name {
+			sum += int(r)
+		}
+		colors := []string{"#4a7bd6", "#2f9a86", "#b96b3d", "#8266c8", "#3f93ad", "#b95a86", "#6f8f3a", "#a95a5a"}
+		mark := "?"
+		if name != "" {
+			mark = strings.ToUpper(string([]rune(name)[0]))
+		}
+		add(name, nu, "", `<span class="flogo"><em style="background:`+colors[sum%len(colors)]+`">`+esc(mark)+`</em></span>`)
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<div class="fmenu"><button type="button" class="fmenu-btn" aria-expanded="false"><span class="fmenu-ic">🔗</span>` + esc(tr(lang, "友链", "Friends")) + `<em>` + strconv.Itoa(len(items)) + `</em></button><div class="fmenu-pop"><p class="fmenu-title">` + esc(tr(lang, "友情链接", "Friend links")) + `</p><div class="fmenu-grid">`)
+	for _, it := range items {
+		note := it.note
+		if note == "" {
+			if u, err := url.Parse(it.url); err == nil {
+				note = u.Host
+			}
+		}
+		b.WriteString(`<a class="flink" href="` + esc(it.url) + `" target="_blank" rel="noopener" title="` + esc(it.name) + `">` + it.logo + `<span class="fmeta"><b>` + esc(it.name) + `</b><i>` + esc(note) + `</i></span></a>`)
+	}
+	b.WriteString(`</div></div></div>`)
+	return b.String()
+}
+
+func siteTools(st Settings, fs []Friend, lang, path string) string {
+	nxt := urlq(path)
+	var langHTML string
+	if lang == "en" {
+		langHTML = `<a class="lang-pill" href="/lang/zh?next=` + nxt + `">中文</a><span class="lang-pill on">EN</span>`
+	} else {
+		langHTML = `<span class="lang-pill on">中文</span><a class="lang-pill" href="/lang/en?next=` + nxt + `">EN</a>`
+	}
+	return `<div class="site-tools">` + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + `</div>`
+}
+
+func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string) string {
+	title := st["site_title"]
+	if title == "" {
+		title = "IT 运维笔记"
+	}
+	sub := st["site_sub"]
+	if sub == "" {
+		sub = "系统 · 网络 · 容器 · 自动化"
+	}
+	mark := "IT"
+	runes := []rune(regexp.MustCompile(`[^\p{L}\p{N}]`).ReplaceAllString(title, ""))
+	if len(runes) > 0 {
+		mark = strings.ToUpper(string(runes[:min(2, len(runes))]))
+	}
+	logo := normLogo(st["site_logo"])
+	var brandMark string
+	if logo != "" {
+		brandMark = `<span class="dock-mark has-logo"><img src="` + esc(logo) + `" alt="` + esc(title) + `" loading="lazy"></span>`
+	} else {
+		brandMark = `<span class="dock-mark">` + esc(mark) + `</span>`
+	}
+	type navItem struct{ key, href, icon, label string }
+	nav := []navItem{{"home", "/", "⌂", tr(lang, "首页", "Home")}}
+	if st["guestbook_on"] == "1" {
+		nav = append(nav, navItem{"guestbook", "/guestbook", "💬", tr(lang, "留言板", "Guestbook")})
+	}
+	if st["link_apply_on"] == "1" {
+		nav = append(nav, navItem{"apply", "/apply-link", "🤝", tr(lang, "友链申请", "Link request")})
+	}
+	nav = append(nav, navItem{"manual", "/manual", "✎", tr(lang, "使用手册", "Manual")})
+	nav = append(nav, navItem{"feedback", "/feedback", "✉", tr(lang, "反馈建议", "Feedback")})
+	var navHTML strings.Builder
+	for _, n := range nav {
+		on := ""
+		if active == n.key {
+			on = " on"
+		}
+		navHTML.WriteString(`<a class="dock-nav-a` + on + `" href="` + n.href + `"><i>` + n.icon + `</i><span>` + esc(n.label) + `</span></a>`)
+	}
+	var catsHTML strings.Builder
+	for _, c := range sum.Cats {
+		on := ""
+		if cat == c.Name {
+			on = " on"
+		}
+		catsHTML.WriteString(`<a class="dock-cat` + on + `" href="/?cat=` + urlq(c.Name) + `"><span>` + esc(c.Name) + `</span><em>` + strconv.Itoa(c.Count) + `</em></a>`)
+	}
+	if catsHTML.Len() == 0 {
+		catsHTML.WriteString(`<p class="dock-empty">` + esc(tr(lang, "还没有分类", "No categories yet")) + `</p>`)
+	}
+	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
+		siteTools(st, fs, lang, path) + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
+		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
+		`<div class="dock-bottom">` + themeSwitch(st, lang) + `<p class="dock-note">` + esc(fmt.Sprintf(tr(lang, "共 %d 篇 · 更新于 %s", "%d posts · updated %s"), sum.Total, sum.Max)) + `</p></div></aside>`
+}
+
+func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string {
+	tagKeys := make([]string, 0, len(sum.Tags))
+	for k := range sum.Tags {
+		tagKeys = append(tagKeys, k)
+	}
+	sort.Slice(tagKeys, func(i, j int) bool {
+		if sum.Tags[tagKeys[i]] != sum.Tags[tagKeys[j]] {
+			return sum.Tags[tagKeys[i]] > sum.Tags[tagKeys[j]]
+		}
+		return tagKeys[i] < tagKeys[j]
+	})
+	if len(tagKeys) > 22 {
+		tagKeys = tagKeys[:22]
+	}
+	var tags strings.Builder
+	for i, k := range tagKeys {
+		tags.WriteString(`<a class="wtag wc` + strconv.Itoa(i%5) + `" href="/?tag=` + urlq(k) + `">` + esc(k) + `<em>` + strconv.Itoa(sum.Tags[k]) + `</em></a>`)
+	}
+	if tags.Len() == 0 {
+		tags.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无标签", "No tags yet")) + `</p>`)
+	}
+	var recent strings.Builder
+	for _, p := range sum.Recent {
+		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
+	}
+	if recent.Len() == 0 {
+		recent.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无文章", "No posts yet")) + `</p>`)
+	}
+	return `<aside class="rail">` + siteTools(st, fs, lang, path) +
+		`<section class="widget"><h3>` + esc(tr(lang, "博客信息", "Blog info")) + `</h3><div class="winfos">` +
+		`<div class="winfo"><span>` + esc(tr(lang, "文章数目", "Posts")) + `</span><em class="b">` + strconv.Itoa(sum.Total) + `</em></div>` +
+		`<div class="winfo"><span>` + esc(tr(lang, "分类数目", "Categories")) + `</span><em class="g">` + strconv.Itoa(sum.CatTotal) + `</em></div>` +
+		`<div class="winfo"><span>` + esc(tr(lang, "标签数目", "Tags")) + `</span><em class="o">` + strconv.Itoa(sum.TagTotal) + `</em></div>` +
+		`<div class="winfo"><span>` + esc(tr(lang, "运行天数", "Days online")) + `</span><em class="p">` + strconv.Itoa(sum.Days) + `</em></div>` +
+		`</div><p class="wnote">` + esc(fmt.Sprintf(tr(lang, "建于 %s · 最近更新 %s", "Since %s · updated %s"), sum.Start, sum.Max)) + `</p></section>` +
+		`<section class="widget"><h3>` + esc(tr(lang, "最近更新", "Recent posts")) + `</h3><div class="wposts">` + recent.String() + `</div></section>` +
+		`<section class="widget"><h3>` + esc(tr(lang, "时间进度", "Time progress")) + `</h3><div class="wprog">` +
+		`<div class="wrow"><span>` + esc(tr(lang, "今日", "Today")) + `</span><div class="wbar"><i data-w="day"></i></div><b data-p="day">--</b></div>` +
+		`<div class="wrow"><span>` + esc(tr(lang, "本周", "This week")) + `</span><div class="wbar"><i data-w="week"></i></div><b data-p="week">--</b></div>` +
+		`<div class="wrow"><span>` + esc(tr(lang, "本月", "This month")) + `</span><div class="wbar"><i data-w="month"></i></div><b data-p="month">--</b></div>` +
+		`<div class="wrow"><span>` + esc(tr(lang, "今年", "This year")) + `</span><div class="wbar"><i data-w="year"></i></div><b data-p="year">--</b></div>` +
+		`</div></section><section class="widget"><h3>` + esc(tr(lang, "标签云", "Tag cloud")) + `</h3><div class="wcloud">` + tags.String() + `</div></section></aside>`
+}
+
+func footHTML(st Settings, lang string) string {
+	var b strings.Builder
+	if email := strings.TrimSpace(st["contact_email"]); email != "" {
+		b.WriteString(`<a href="mailto:` + esc(email) + `">📮 ` + esc(email) + `</a>`)
+	}
+	if qq := strings.TrimSpace(st["contact_qq"]); qq != "" {
+		b.WriteString(`<span>QQ：` + esc(qq) + `</span>`)
+	}
+	if wx := strings.TrimSpace(st["contact_wechat"]); wx != "" {
+		b.WriteString(`<span>` + esc(tr(lang, "微信", "WeChat")) + `：` + esc(wx) + `</span>`)
+	}
+	if other := strings.TrimSpace(st["contact_other"]); other != "" {
+		b.WriteString(`<span>` + esc(other) + `</span>`)
+	}
+	if icp := strings.TrimSpace(st["icp_no"]); icp != "" {
+		u := normURL(st["icp_url"])
+		if u == "" {
+			u = "https://beian.miit.gov.cn/"
+		}
+		b.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener">` + esc(icp) + `</a>`)
+	}
+	if police := strings.TrimSpace(st["police_no"]); police != "" {
+		u := normURL(st["police_url"])
+		if u != "" {
+			b.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener">` + esc(police) + `</a>`)
+		} else {
+			b.WriteString(`<span>` + esc(police) + `</span>`)
+		}
+	}
+	if b.Len() == 0 {
+		b.WriteString(`<span>` + esc(tr(lang, "个人技术博客 · 精简、稳定、可迁移", "Personal tech blog · lean, stable, portable")) + `</span>`)
+	}
+	return b.String()
+}
+
+func feedbackTab(st Settings, lang string) string {
+	if st["feedback_on"] != "1" {
+		return ""
+	}
+	title := tr(lang, "反馈建议", "Feedback")
+	return `<a class="fb-tab" id="fbTab" href="/feedback" title="` + esc(title) + `"><span class="fb-ic">💬</span><span class="fb-txt">` + esc(title) + `</span></a>` +
+		`<div class="fb-mask" id="fbMask" hidden><div class="fb-card" role="dialog" aria-modal="true" aria-label="` + esc(title) + `"><button type="button" class="fb-x" id="fbClose" aria-label="关闭">×</button><h3>` + esc(title) + `</h3><p class="fb-sub">` + esc(tr(lang, "站点是个人维护的，每条我都会看。", "This site is run by one person. I read every message.")) + `</p><form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "") + `</form></div></div>`
+}
+
+func feedbackFields(lang, firstLabel string) string {
+	type kind struct{ k, cn, en string }
+	kinds := []kind{{"suggest", "功能建议", "Feature request"}, {"bug", "问题反馈", "Bug report"}, {"content", "内容纠错", "Content correction"}, {"other", "其他", "Other"}}
+	var b strings.Builder
+	b.WriteString(`<div class="fb-kinds">`)
+	for i, k := range kinds {
+		checked := ""
+		if i == 0 {
+			checked = " checked"
+		}
+		label := k.cn
+		if lang == "en" {
+			label = k.en
+		}
+		b.WriteString(`<label class="fbk"><input type="radio" name="kind" value="` + k.k + `"` + checked + `><span>` + esc(label) + `</span></label>`)
+	}
+	b.WriteString(`</div><textarea name="content" rows="5" maxlength="500" required placeholder="` + esc(tr(lang, "写下你的建议或遇到的问题，500 字以内", "Tell us your suggestion or the issue you hit (max 500 chars)")) + `"></textarea><input name="contact" maxlength="80" placeholder="` + esc(tr(lang, "联系方式（可选）", "Contact (optional)")) + `"><button class="btn" type="submit">` + esc(firstLabelOr(firstLabel, tr(lang, "提交反馈", "Submit feedback"))) + `</button><p class="fb-tip">` + esc(tr(lang, "提交后进入站长后台；联系方式不会公开展示。", "Goes straight to the owner; contact details are never shown publicly.")) + `</p>`)
+	return b.String()
+}
+
+func firstLabelOr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
+}
+
+func cutDate(s string) string {
+	if len(s) >= 10 {
+		return s[:10]
+	}
+	return s
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
+	if ctx.Theme == "" {
+		ctx.Theme = "dark"
+	}
+	if ctx.Lang == "" {
+		ctx.Lang = "zh"
+	}
+	if ctx.Title == "" {
+		ctx.Title = ctx.SiteTitle
+	}
+	if ctx.CSSVersion == "" {
+		ctx.CSSVersion = strconv.FormatInt(time.Now().Unix()/3600, 10)
+	}
+	return t.layout.Execute(w, ctx)
+}
+
+func adminNav(u *User, active string) string {
+	type item struct{ key, href, label string }
+	items := []item{
+		{"overview", "/admin", "概览"},
+		{"post", "/admin/post", "写文章"},
+		{"import", "/admin/import", "导入文章"},
+		{"cats", "/admin/cats", "分类"},
+		{"friends", "/admin/friends", "友链"},
+		{"guestbook", "/admin/guestbook", "留言"},
+		{"feedback", "/admin/feedback", "反馈"},
+		{"linkapps", "/admin/link-apps", "友链申请"},
+		{"users", "/admin/users", "用户"},
+		{"groups", "/admin/groups", "用户组"},
+		{"settings", "/admin/settings", "站点设置"},
+		{"access", "/admin/access", "访问统计"},
+		{"backup", "/admin/backup", "备份"},
+		{"manual", "/admin/manual", "部署手册"},
+	}
+	var b strings.Builder
+	b.WriteString(`<aside class="adm-side"><div class="adm-brand"><a href="/admin"><b>IT 运维笔记</b><i>` + esc(u.Username) + ` · ` + map[string]string{"admin": "管理员", "editor": "编辑"}[u.Role] + `</i></a><a class="adm-site" href="/" target="_blank">看前台</a></div><nav class="adm-nav">`)
+	for _, it := range items {
+		if u.Role != "admin" {
+			switch it.key {
+			case "users", "groups", "settings", "access", "manual":
+				continue
+			}
+		}
+		on := ""
+		if active == it.key {
+			on = " on"
+		}
+		b.WriteString(`<a class="adm-navitem` + on + `" href="` + it.href + `">` + esc(it.label) + `</a>`)
+	}
+	b.WriteString(`</nav><a class="adm-logout" href="/admin/logout">退出登录</a></aside>`)
+	return b.String()
+}
+
+func adminShell(t *Templates, u *User, title, sub, active string, body template.HTML, msg string, st Settings) template.HTML {
+	var b strings.Builder
+	b.WriteString(`<div class="adm">` + adminNav(u, active) + `<div class="adm-main"><div class="adm-head"><div><h1>` + esc(title) + `</h1>`)
+	if sub != "" {
+		b.WriteString(`<p class="adm-sub">` + esc(sub) + `</p>`)
+	}
+	b.WriteString(`</div><div class="adm-actions"><a class="btn ghost" href="/" target="_blank">看前台</a></div></div>`)
+	if msg != "" {
+		b.WriteString(`<div class="flash">` + esc(msg) + `</div>`)
+	}
+	b.WriteString(string(body) + `</div></div>`)
+	return template.HTML(b.String())
+}
+
+func pageLayout(t *Templates, w io.Writer, ctx PageCtx) error {
+	return renderPage(t, w, ctx)
+}
