@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -28,6 +29,10 @@ func (a *App) handlePost(w http.ResponseWriter, r *http.Request) {
 	case "/apply-link":
 		a.postApplyLink(w, r)
 	case "/admin/login":
+		if !sameOriginPost(r) {
+			http.Error(w, "403 跨站请求已拒绝", http.StatusForbidden)
+			return
+		}
 		_ = r.ParseForm()
 		target := a.Auth.login(w, r, r.FormValue("username"), r.FormValue("password"))
 		http.Redirect(w, r, target, http.StatusSeeOther)
@@ -132,8 +137,29 @@ func (a *App) postApplyLink(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/apply-link?ok=1", http.StatusSeeOther)
 }
 
+// sameOriginPost 为后台写操作补一层同源校验。
+// Cookie 已设置 SameSite=Lax；这里再拒绝带外站 Origin/Referer 的表单提交。
+func sameOriginPost(r *http.Request) bool {
+	src := r.Header.Get("Origin")
+	if src == "" {
+		src = r.Header.Get("Referer")
+	}
+	if src == "" {
+		return true
+	}
+	u, err := url.Parse(src)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Host, r.Host)
+}
+
 func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+	if !sameOriginPost(r) {
+		http.Error(w, "403 跨站请求已拒绝", http.StatusForbidden)
+		return
+	}
 	u, ok := requireLogin(a, w, r)
 	if !ok {
 		return
@@ -320,6 +346,7 @@ func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 			return
 		}
 		a.replaceLinks(id, r)
+		invalidateSiteSummary(a.DB)
 		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(id, 10)+"&msg="+urlq("已保存"), http.StatusSeeOther)
 		return
 	}
@@ -331,6 +358,7 @@ func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	nid, _ := res.LastInsertId()
 	a.replaceLinks(nid, r)
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(nid, 10)+"&msg="+urlq("已创建"), http.StatusSeeOther)
 }
 
@@ -395,18 +423,16 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		case "delete":
 			_, _ = a.DB.Exec("DELETE FROM posts WHERE id=?", id)
 			_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", id)
+			_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=?", id)
 		case "grant":
-			var exists int
-			_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms WHERE post_id=? AND user_id=?", id, grantUser).Scan(&exists)
-			if exists == 0 {
-				_, _ = a.DB.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
-			}
+			_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
 		}
 	}
 	msg := "批量操作完成"
 	if act == "grant" {
 		msg = "批量授权完成"
 	}
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq(msg), http.StatusSeeOther)
 }
 
@@ -421,6 +447,7 @@ func (a *App) reviewPost(w http.ResponseWriter, r *http.Request, u *User) {
 	} else {
 		_, _ = a.DB.Exec("UPDATE posts SET pending_review=0 WHERE id=?", id)
 	}
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq("审核状态已更新"), http.StatusSeeOther)
 }
 
@@ -433,6 +460,8 @@ func (a *App) deletePost(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	_, _ = a.DB.Exec("DELETE FROM posts WHERE id=?", id)
 	_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", id)
+	_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=?", id)
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq("已删除"), http.StatusSeeOther)
 }
 
@@ -449,11 +478,7 @@ func (a *App) grantPost(w http.ResponseWriter, r *http.Request, u *User) {
 			http.Redirect(w, r, "/admin/perms?msg="+urlq("已撤销授权"), http.StatusSeeOther)
 			return
 		}
-		var exists int
-		_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms WHERE post_id=? AND user_id=?", pid, uid).Scan(&exists)
-		if exists == 0 {
-			_, _ = a.DB.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
-		}
+		_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
 	}
 	http.Redirect(w, r, "/admin/perms?msg="+urlq("已授权"), http.StatusSeeOther)
 }
@@ -843,6 +868,7 @@ func (a *App) importPostsJSON(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("导入失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin/backup?msg="+urlq("导入完成"), http.StatusSeeOther)
 }
 
@@ -873,6 +899,7 @@ func (a *App) importURLs(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		n++
 	}
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq(fmt.Sprintf("已导入 %d 篇", n)), http.StatusSeeOther)
 }
 

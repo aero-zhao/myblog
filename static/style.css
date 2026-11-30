@@ -773,3 +773,32 @@ body.plain-mode .foot{display:none}
 .pager a.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .pager .pager-info{border:0;background:transparent;color:var(--muted);font-size:12px;min-width:0}
 @media(max-width:640px){.login-card,.plain-card{padding:20px 16px}.trend .bar{grid-template-columns:44px 1fr 36px}}
+
+/* ===== 2.2 体验优化：快捷入口、键盘焦点与批量操作可读性 ===== */
+.quick-panel{padding-bottom:16px}
+.quick-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding-bottom:10px;border-bottom:1px solid var(--line2);margin-bottom:12px}
+.quick-head h2{margin:0;padding:0;border:0}
+.quick-ver{font-size:11px;color:var(--muted);letter-spacing:.04em;white-space:nowrap}
+.quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.quick-card{display:flex;flex-direction:column;gap:4px;padding:11px 13px;border:1px solid var(--line2);
+  border-radius:10px;background:var(--panel2);color:var(--text);transition:border-color .15s,transform .15s}
+.quick-card:hover{border-color:var(--accent);text-decoration:none;transform:translateY(-1px)}
+.quick-card b{font-size:13.5px;color:var(--title);font-weight:700}
+.quick-card span{font-size:11.5px;line-height:1.45;color:var(--muted)}
+@media(max-width:900px){.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.quick-grid{grid-template-columns:minmax(0,1fr)}.quick-head{flex-wrap:wrap}}
+
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+.adm .tbl tbody tr:hover td{background:rgba(127,127,127,.06)}
+.adm-batch{position:sticky;bottom:8px;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  box-shadow:0 10px 28px rgba(0,0,0,.10)}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+.sec-warn{margin-bottom:14px;padding:12px 15px;border:1px solid #d9a441;border-radius:10px;
+  background:rgba(217,164,65,.10);color:var(--text);font-size:12.5px}
+.sec-warn b{display:block;margin-bottom:5px;color:#b47c16;font-size:12px;letter-spacing:.04em}
+.sec-warn ul{margin:0;padding-left:18px;line-height:1.7}

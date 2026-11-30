@@ -162,6 +162,12 @@ CREATE TABLE IF NOT EXISTS post_perms (id INTEGER PRIMARY KEY AUTOINCREMENT,post
 CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT,ip TEXT DEFAULT '',method TEXT DEFAULT '',path TEXT DEFAULT '',status INTEGER DEFAULT 0,referer TEXT DEFAULT '',ua TEXT DEFAULT '',note TEXT DEFAULT '',created_at TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_access_ip ON access_log(ip);
 CREATE INDEX IF NOT EXISTS idx_access_time ON access_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_posts_pub_time ON posts(published,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_posts_author ON posts(author_id,id DESC);
+CREATE INDEX IF NOT EXISTS idx_links_post ON links(post_id,enabled,sort);
+CREATE INDEX IF NOT EXISTS idx_post_perms_post ON post_perms(post_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_handled ON feedback(handled,id DESC);
+CREATE INDEX IF NOT EXISTS idx_link_apps_status ON link_apps(status,id DESC);
 CREATE TABLE IF NOT EXISTS ip_rules (id INTEGER PRIMARY KEY AUTOINCREMENT,ip TEXT NOT NULL,mode TEXT DEFAULT 'black',note TEXT DEFAULT '',enabled INTEGER DEFAULT 1,expires_at TEXT DEFAULT '',created_at TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT UNIQUE NOT NULL,password TEXT NOT NULL,realname TEXT DEFAULT '',role TEXT DEFAULT 'editor',enabled INTEGER DEFAULT 1,need_review INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,created_at TEXT DEFAULT '',last_login TEXT DEFAULT '',failed_count INTEGER DEFAULT 0,locked_until INTEGER DEFAULT 0);
@@ -219,6 +225,10 @@ type App struct {
 	Auth *AuthStore
 	mu   sync.Mutex
 	hits map[string]*hitBucket
+
+	logCh   chan accessLogRow
+	logStop chan struct{}
+	logWG   sync.WaitGroup
 }
 
 type hitBucket struct {
@@ -310,6 +320,13 @@ func migrateDB(db *sql.DB) error {
 		if _, err := db.Exec("ALTER TABLE links ADD COLUMN enabled INTEGER DEFAULT 1"); err != nil {
 			return err
 		}
+	}
+	// 旧库可能因早期批量授权产生重复关系；先保留最新一条，再加唯一索引。
+	if _, err := db.Exec("DELETE FROM post_perms WHERE id NOT IN (SELECT MAX(id) FROM post_perms GROUP BY post_id,user_id)"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_post_perms_unique ON post_perms(post_id,user_id)"); err != nil {
+		return err
 	}
 	return nil
 }
@@ -403,7 +420,31 @@ var seedPosts = [][5]string{
 	{"Docker 常用运维命令与故障排查", "容器生命周期、日志、网络、存储与常见故障的处理顺序。", "容器", "Docker,容器,排障", "## 常用命令\n\n```\ndocker ps -a\ndocker logs -f --tail=100 <name>\ndocker stats --no-stream\n```\n\n## 排查顺序\n\n1. 看容器状态与退出码\n2. 看日志\n3. 看网络与挂载\n4. 看资源限制"},
 }
 
+type cachedSettings struct {
+	data Settings
+	at   time.Time
+}
+
+var settingsCache sync.Map // *sql.DB -> cachedSettings
+
+func cloneSettings(in Settings) Settings {
+	out := make(Settings, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func invalidateSettingsCache(db *sql.DB) {
+	settingsCache.Delete(db)
+}
+
 func getSettings(db *sql.DB) Settings {
+	if raw, ok := settingsCache.Load(db); ok {
+		if c, ok := raw.(cachedSettings); ok && time.Since(c.at) < 15*time.Second {
+			return cloneSettings(c.data)
+		}
+	}
 	st := Settings{}
 	rows, err := db.Query("SELECT key,value FROM settings")
 	if err != nil {
@@ -421,11 +462,14 @@ func getSettings(db *sql.DB) Settings {
 			st[k] = v
 		}
 	}
+	settingsCache.Store(db, cachedSettings{data: cloneSettings(st), at: time.Now()})
 	return st
 }
 
 func setSetting(db *sql.DB, k, v string) error {
 	_, err := db.Exec("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", k, v)
+	invalidateSettingsCache(db)
+	invalidateSiteSummary(db)
 	return err
 }
 
@@ -559,7 +603,37 @@ type Summary struct {
 	Recent   []Post
 }
 
+type cachedSummary struct {
+	data Summary
+	at   time.Time
+}
+
+var summaryCache sync.Map // *sql.DB -> cachedSummary
+
+func invalidateSiteSummary(db *sql.DB) {
+	summaryCache.Delete(db)
+}
+
+func cloneSummary(in Summary) Summary {
+	out := in
+	out.Cats = append([]struct {
+		Name  string
+		Count int
+	}{}, in.Cats...)
+	out.Recent = append([]Post{}, in.Recent...)
+	out.Tags = make(map[string]int, len(in.Tags))
+	for k, v := range in.Tags {
+		out.Tags[k] = v
+	}
+	return out
+}
+
 func siteSummary(db *sql.DB, st Settings) Summary {
+	if raw, ok := summaryCache.Load(db); ok {
+		if c, ok := raw.(cachedSummary); ok && time.Since(c.at) < 30*time.Second {
+			return cloneSummary(c.data)
+		}
+	}
 	s := Summary{Start: st["site_start"], Tags: map[string]int{}}
 	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1").Scan(&s.Total)
 	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 GROUP BY category ORDER BY COUNT(*) DESC")
@@ -602,6 +676,7 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		rows3.Close()
 	}
 	s.Days = siteDays(st)
+	summaryCache.Store(db, cachedSummary{data: cloneSummary(s), at: time.Now()})
 	return s
 }
 

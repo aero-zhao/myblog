@@ -2,13 +2,9 @@ package main
 
 import (
 	"database/sql"
-	"fmt"
-	"html/template"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -29,13 +25,19 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		pg = 1
 	}
 	all, _ := a.allPosts()
+	needle := strings.ToLower(q)
 	var filtered []Post
+	visibleAll := 0
 	for _, p := range all {
 		if u.Role != "admin" && p.AuthorID != u.ID {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(p.Title+" "+p.Summary+" "+p.Tags), strings.ToLower(q)) {
-			continue
+		visibleAll++
+		if q != "" {
+			hay := strings.ToLower(p.Title + " " + p.Summary + " " + p.Tags + " " + p.Category + " " + p.Author + " " + p.Content + " " + p.ContentMD)
+			if !strings.Contains(hay, needle) {
+				continue
+			}
 		}
 		switch status {
 		case "published":
@@ -96,7 +98,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 			pending++
 		}
 	}
-	for _, x := range []sf{{"all", "全部", strconv.Itoa(len(all))}, {"published", "已发布", strconv.Itoa(pub)}, {"draft", "草稿", strconv.Itoa(draft)}, {"pending", "待审核", strconv.Itoa(pending)}} {
+	for _, x := range []sf{{"all", "全部", strconv.Itoa(visibleAll)}, {"published", "已发布", strconv.Itoa(pub)}, {"draft", "草稿", strconv.Itoa(draft)}, {"pending", "待审核", strconv.Itoa(pending)}} {
 		on := ""
 		if status == x.k {
 			on = " on"
@@ -110,10 +112,48 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 			grantOpts.WriteString(`<option value="` + strconv.FormatInt(x.ID, 10) + `">` + esc(userLabel(x)) + `</option>`)
 		}
 	}
-	body := `<div class="adm-stats"><a class="adm-stat" href="/admin?status=published"><span class="k">已发布</span><b>` + strconv.Itoa(pub) + `</b></a><a class="adm-stat" href="/admin?status=draft"><span class="k">草稿</span><b>` + strconv.Itoa(draft) + `</b></a><a class="adm-stat" href="/admin?status=pending"><span class="k">待审核</span><b>` + strconv.Itoa(pending) + `</b></a><a class="adm-stat" href="/admin/access"><span class="k">今日访问</span><b>` + strconv.Itoa(a.todayAccess()) + `</b></a></div>` +
+	mode := "Go 直连"
+	if a.Cfg.Mode == "nginx" {
+		mode = "Nginx 反代"
+	}
+	var quick strings.Builder
+	quick.WriteString(`<section class="panel quick-panel"><div class="quick-head"><h2>快捷操作</h2><span class="quick-ver">v` + appVersion + ` · ` + mode + `</span></div><div class="quick-grid">`)
+	for _, x := range []struct{ href, name, note string }{
+		{"/admin/post", "写文章", "Markdown / 标签 / 下载资源"},
+		{"/admin/settings", "站点设置", "主题、联系与安全策略"},
+		{"/admin/backup", "数据备份", "快照、JSON 导入导出"},
+		{"/admin/access", "访问统计", "来源、路径与趋势"},
+		{"/admin/manual", "使用手册", "后台操作说明"},
+	} {
+		quick.WriteString(`<a class="quick-card" href="` + x.href + `"><b>` + x.name + `</b><span>` + x.note + `</span></a>`)
+	}
+	if u.Role == "admin" {
+		quick.WriteString(`<a class="quick-card" href="/admin/perms"><b>权限总览</b><span>授权关系与账号统计</span></a><a class="quick-card" href="/admin/system"><b>系统服务</b><span>端口、重启、磁盘扩容</span></a><a class="quick-card" href="/admin/logs"><b>运行日志</b><span>日志级别与清理</span></a>`)
+	}
+	quick.WriteString(`</div></section>`)
+	var secWarn []string
+	if u.Role == "admin" {
+		if a.Cfg.Mode == "direct" {
+			secWarn = append(secWarn, "当前是 Go 直连模式，应用端口直接对外；公网部署建议改用 Nginx 反代并启用 HTTPS。")
+		}
+		var weak int
+		_ = a.DB.QueryRow("SELECT COUNT(*) FROM users WHERE role='admin' AND password=?", hashPW("Admin@12345")).Scan(&weak)
+		if weak > 0 {
+			secWarn = append(secWarn, "检测到管理员账号仍在使用初始密码，请尽快到“用户与权限”修改。")
+		}
+	}
+	var warnHTML strings.Builder
+	if len(secWarn) > 0 {
+		warnHTML.WriteString(`<section class="sec-warn"><b>安全提醒</b><ul>`)
+		for _, x := range secWarn {
+			warnHTML.WriteString(`<li>` + esc(x) + `</li>`)
+		}
+		warnHTML.WriteString(`</ul></section>`)
+	}
+	body := warnHTML.String() + quick.String() + `<div class="adm-stats"><a class="adm-stat" href="/admin?status=published"><span class="k">已发布</span><b>` + strconv.Itoa(pub) + `</b></a><a class="adm-stat" href="/admin?status=draft"><span class="k">草稿</span><b>` + strconv.Itoa(draft) + `</b></a><a class="adm-stat" href="/admin?status=pending"><span class="k">待审核</span><b>` + strconv.Itoa(pending) + `</b></a><a class="adm-stat" href="/admin/access"><span class="k">今日访问</span><b>` + strconv.Itoa(a.todayAccess()) + `</b></a></div>` +
 		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a><form method="post" action="/admin/autotag" style="display:inline;margin-left:6px" onsubmit="return confirm('给没有标签的文章按内容补标签？已有标签不会被覆盖。')"><button class="btn ghost" type="submit">自动补标签</button></form></h2>` +
 		`<div class="adm-status">` + statusHTML.String() + `</div>` +
-		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、标签"><button class="btn" type="submit">搜索</button></form>` +
+		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签"><button class="btn" type="submit">搜索</button></form>` +
 		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定删除选中的文章？')">删除</button>` + func() string {
 		if grantOpts.Len() > 0 {
 			return `<select name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" name="act" value="grant">批量授权</button>`
@@ -599,7 +639,6 @@ func (a *App) adminImport(w http.ResponseWriter, r *http.Request) {
 	}
 	body := `<section class="panel form"><h2>从 URL 导入文章</h2><form method="post" action="/admin/import"><label>文章 URL（每行一个）<textarea name="urls" rows="6" placeholder="https://example.com/post"></textarea></label><div class="formrow"><label>默认分类<select name="category">` + catOptions(a.DB, "系统") + `</select></label><label class="chk"><input type="checkbox" name="publish" value="1" checked>直接发布</label></div><button class="btn" type="submit">开始导入</button></form><p class="meta">抓取网页正文并转为 Markdown；复杂页面可能只保留主要段落。</p></section>`
 	a.renderAdmin(w, r, u, "导入文章", "从外部 URL 抓取", "import", body, r.URL.Query().Get("msg"))
-	_ = stValue(a, "x", "")
 }
 
 func catOptions(db *sql.DB, cur string) string {
@@ -629,8 +668,3 @@ func groupsAll(db *sql.DB) []Group {
 	}
 	return out
 }
-
-var _ = fmt.Sprintf
-var _ = template.HTML("")
-var _ = sort.Ints
-var _ = url.QueryEscape

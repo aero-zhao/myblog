@@ -187,10 +187,9 @@ func (a *App) runBulkGrant(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 			continue
 		}
-		var exists int
-		_ = tx.QueryRow("SELECT COUNT(*) FROM post_perms WHERE post_id=? AND user_id=?", pid, to).Scan(&exists)
-		if exists == 0 {
-			if _, err := tx.Exec("INSERT INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, to, u.ID, nowStr()); err == nil {
+		res, err := tx.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, to, u.ID, nowStr())
+		if err == nil {
+			if rows, _ := res.RowsAffected(); rows > 0 {
 				n++
 			}
 		}
@@ -199,6 +198,7 @@ func (a *App) runBulkGrant(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin/grant?msg="+urlq("提交失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
+	invalidateSiteSummary(a.DB)
 	action := "共享授权给"
 	if move {
 		action = "转移署名给"

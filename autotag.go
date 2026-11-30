@@ -185,6 +185,7 @@ func autoTagPosts(a *App, apply bool, target int) (int, int, string, error) {
 	if err := tx.Commit(); err != nil {
 		return 0, 0, "", err
 	}
+	invalidateSiteSummary(a.DB)
 	return len(changes), added, filepath.Base(snap), nil
 }
 

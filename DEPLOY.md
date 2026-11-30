@@ -1,4 +1,4 @@
-# 部署与运维手册（Go 2.1.0）
+# 部署与运维手册（Go 2.2.0）
 
 适用于 CentOS 7 / 2C2G 单机。2.1.0 起服务按 **root** 运行，同一个二进制支持两种部署形态：
 
@@ -67,6 +67,14 @@ sudo bash deploy/upgrade-2.1.sh
 ```
 
 脚本会先做 `data/logs/env` 和旧二进制的备份，替换二进制、安装 root 服务、补齐 `MYBLOG_MODE=nginx`、`MYBLOG_SERVICE_NAME`、`MYBLOG_NGINX_CONF` 等变量，然后重启并检查 `/healthz`。数据库不覆盖。
+
+### 3.3.1 已有 2.1 升级到 2.2
+
+```bash
+sudo bash deploy/upgrade-2.2.sh
+```
+
+只替换二进制与静态样式，保留数据库、`myblog.env`、systemd 和 Nginx 配置；首次启动会自动建索引并去重历史授权，无需手工迁移。脚本会打印回滚命令与备份路径。
 
 ### 3.4 从 Python 1.0 迁移
 

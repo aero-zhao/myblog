@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"fmt"
 	"html/template"
 	"log"
@@ -46,6 +47,7 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &App{Cfg: cfg, DB: db, Tpl: tpl, Auth: newAuth(db, cfg), hits: map[string]*hitBucket{}}
+	app.startAccessLogger()
 	// 清理过期会话与临时封禁
 	go app.cleanupLoop()
 	// 优雅退出
@@ -54,6 +56,7 @@ func main() {
 		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
 		<-c
 		log.Print("shutting down")
+		app.stopAccessLogger()
 		_ = db.Close()
 		os.Exit(0)
 	}()
@@ -111,10 +114,50 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !a.accessGate(sw, r, st) {
 		return
 	}
-	a.route(sw, r)
+	out := http.ResponseWriter(sw)
+	var gz *gzip.Writer
+	if shouldGzip(r) {
+		sw.Header().Set("Content-Encoding", "gzip")
+		sw.Header().Add("Vary", "Accept-Encoding")
+		sw.Header().Del("Content-Length")
+		gz = gzip.NewWriter(sw)
+		out = gzipRW{ResponseWriter: sw, gz: gz}
+	}
+	a.route(out, r)
+	if gz != nil {
+		_ = gz.Close()
+	}
 	if path != "/healthz" {
 		a.logAccess(r, sw.status, st)
 	}
+}
+
+type gzipRW struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g gzipRW) Write(b []byte) (int, error) { return g.gz.Write(b) }
+
+func (g gzipRW) Flush() {
+	_ = g.gz.Flush()
+	if f, ok := g.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func shouldGzip(r *http.Request) bool {
+	if r.Method == http.MethodHead || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		return false
+	}
+	p := r.URL.Path
+	if strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/favicon.ico" {
+		return false
+	}
+	if strings.HasPrefix(p, "/admin/backup/download") || strings.Contains(p, "/export/") || p == "/admin/backup/posts" {
+		return false
+	}
+	return true
 }
 
 func (a *App) route(w http.ResponseWriter, r *http.Request) {
@@ -211,7 +254,7 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 	case path == "/admin/export/posts" || path == "/admin/backup/posts":
 		a.adminExportPosts(w, r)
 	case path == "/admin/import-posts":
-		http.Redirect(w, r, "/admin?tab=backup", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/backup", http.StatusSeeOther)
 	case path == "/admin/manual":
 		a.adminManual(w, r)
 	case path == "/admin/grant":
@@ -231,6 +274,8 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	if strings.HasSuffix(name, ".css") {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
+	} else if strings.HasPrefix(name, "uploads/") {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
 	full := filepath.Join(a.Cfg.StaticDir, filepath.FromSlash(name))
 	if fi, err := os.Stat(full); err != nil || fi.IsDir() {
@@ -363,10 +408,112 @@ func (a *App) addTempBan(ip string, minutes int, note string) {
 	_, _ = a.DB.Exec("INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at) VALUES(?,?,?,1,?,?)", ip, "black", note, exp, nowStr())
 }
 
-func (a *App) logAccess(r *http.Request, status int, st Settings) {
-	ip := clientIP(a.Cfg, r, st)
+type accessLogRow struct {
+	ip        string
+	method    string
+	path      string
+	status    int
+	referer   string
+	ua        string
+	createdAt string
+}
+
+func (a *App) startAccessLogger() {
+	if a.DB == nil {
+		return
+	}
+	a.logCh = make(chan accessLogRow, 1024)
+	a.logStop = make(chan struct{})
+	a.logWG.Add(1)
+	go func() {
+		defer a.logWG.Done()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		batch := make([]accessLogRow, 0, 64)
+		flush := func() {
+			if len(batch) == 0 {
+				return
+			}
+			tx, err := a.DB.Begin()
+			if err != nil {
+				log.Printf("access log begin: %v", err)
+				batch = batch[:0]
+				return
+			}
+			stmt, err := tx.Prepare("INSERT INTO access_log(ip,method,path,status,referer,ua,created_at) VALUES(?,?,?,?,?,?,?)")
+			if err != nil {
+				_ = tx.Rollback()
+				log.Printf("access log prepare: %v", err)
+				batch = batch[:0]
+				return
+			}
+			for _, row := range batch {
+				_, _ = stmt.Exec(row.ip, row.method, row.path, row.status, row.referer, row.ua, row.createdAt)
+			}
+			_ = stmt.Close()
+			if err := tx.Commit(); err != nil {
+				log.Printf("access log commit: %v", err)
+			}
+			batch = batch[:0]
+		}
+		for {
+			select {
+			case row := <-a.logCh:
+				batch = append(batch, row)
+				if len(batch) >= 50 {
+					flush()
+				}
+			case <-ticker.C:
+				flush()
+			case <-a.logStop:
+				for {
+					select {
+					case row := <-a.logCh:
+						batch = append(batch, row)
+					default:
+						flush()
+						return
+					}
+				}
+			}
+		}
+	}()
+}
+
+func (a *App) stopAccessLogger() {
+	if a.logStop == nil {
+		return
+	}
+	close(a.logStop)
+	a.logWG.Wait()
+	a.logStop = nil
+}
+
+func (a *App) insertAccessRow(row accessLogRow) {
 	_, _ = a.DB.Exec("INSERT INTO access_log(ip,method,path,status,referer,ua,created_at) VALUES(?,?,?,?,?,?,?)",
-		ip, r.Method, truncate(r.URL.Path, 300), status, truncate(r.Referer(), 300), truncate(r.UserAgent(), 200), nowStr())
+		row.ip, row.method, row.path, row.status, row.referer, row.ua, row.createdAt)
+}
+
+func (a *App) logAccess(r *http.Request, status int, st Settings) {
+	row := accessLogRow{
+		ip:        clientIP(a.Cfg, r, st),
+		method:    r.Method,
+		path:      truncate(r.URL.Path, 300),
+		status:    status,
+		referer:   truncate(r.Referer(), 300),
+		ua:        truncate(r.UserAgent(), 200),
+		createdAt: nowStr(),
+	}
+	if a.logCh == nil {
+		a.insertAccessRow(row)
+		return
+	}
+	select {
+	case a.logCh <- row:
+	default:
+		// 队列满时退化为同步写入，宁可慢也不丢访问记录。
+		a.insertAccessRow(row)
+	}
 }
 
 func (a *App) forbidden(w http.ResponseWriter, msg string) {

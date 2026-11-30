@@ -277,8 +277,6 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	links := postLinks(a.DB, id, true)
-	allLinks := postLinks(a.DB, id, false)
-	_ = allLinks
 	var dl strings.Builder
 	if len(links) > 0 {
 		dl.WriteString(`<section class="dls"><h3>资源下载 <span class="dls-count">共 ` + strconv.Itoa(len(links)) + ` 个</span></h3>`)
@@ -298,12 +296,12 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 	rel := relatedPosts(a.DB, p, 6)
 	if len(rel) > 0 {
 		related.WriteString(`<section class="related"><div class="rel-head"><h3>相关文章</h3><span>按标签关联 · 共 ` + strconv.Itoa(len(rel)) + ` 篇</span></div><div class="rel-grid">`)
+		own := map[string]bool{}
+		for _, t := range tagList(p.Tags) {
+			own[tagNorm(t)] = true
+		}
 		for _, x := range rel {
 			var shared []string
-			own := map[string]bool{}
-			for _, t := range tagList(p.Tags) {
-				own[tagNorm(t)] = true
-			}
 			for _, t := range tagList(x.Tags) {
 				if own[tagNorm(t)] {
 					shared = append(shared, t)
