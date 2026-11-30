@@ -33,6 +33,10 @@ if [[ "$REPO" != "$DIR" ]]; then
   install -m 644 "$REPO/README.md" "$DIR/README.md"
 fi
 
+# 从 1.0（root 运行）升级时，已有数据库/日志/资源通常是 root 属主；不改会导致 Go 进程无写权限。
+chown -R myblog:myblog "$DIR/data" "$DIR/logs" "$DIR/backup" "$DIR/static" 2>/dev/null || true
+chown myblog:myblog "$DIR/MANUAL.md" "$DIR/DEPLOY.md" "$DIR/README.md" 2>/dev/null || true
+
 if [[ ! -f "$DIR/myblog.env" ]]; then
   cat > "$DIR/myblog.env" <<EOF
 MYBLOG_ADDR=127.0.0.1:8080

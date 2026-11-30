@@ -1,6 +1,6 @@
-# 部署与运维手册（Go 版）
+# 部署与运维手册（Go 2.0）
 
-适用于 CentOS 7 / 2C2G 单机。目标：Go 单二进制 + SQLite + Nginx + Let's Encrypt，公网只允许指定域名访问。
+适用于 CentOS 7 / 2C2G 单机。目标：Go 单二进制 + SQLite + Nginx + Let's Encrypt，公网只允许指定域名访问。Python 1.0 的部署方式已归档到 `legacy/`，不再作为线上主路径。
 
 ## 1. 部署前检查
 
@@ -27,6 +27,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 ## 3. 安装
 
+新服务器：
+
 ```bash
 sudo DOMAIN=blog.example.com bash deploy/install-go.sh
 ```
@@ -36,6 +38,14 @@ sudo DOMAIN=blog.example.com bash deploy/install-go.sh
 ```bash
 sudo MYBLOG_DIR=/data/myblog DOMAIN=blog.example.com bash deploy/install-go.sh
 ```
+
+已有 Python 1.0（`/opt/myblog/app.py`）升级到 Go 2.0：
+
+```bash
+sudo DOMAIN=blog.example.com bash deploy/migrate-1.0-to-2.0.sh
+```
+
+迁移脚本会先备份数据库和旧 `app.py`，停旧服务，安装 Go 二进制，把 Python 入口移到 `legacy/`，修正 `myblog` 用户对 `data/logs/backup/static` 的权限，再启动并做健康检查。**必须带 `DOMAIN`**，否则切 Go 后公网 IP 会被 Host 白名单拒绝。
 
 脚本动作：
 

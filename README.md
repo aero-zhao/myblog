@@ -1,8 +1,16 @@
 # IT 运维笔记（个人博客）
 
+版本：**2.0.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+
 轻量个人技术博客，**Go 1.24+** 实现，单二进制部署，内嵌 HTML 模板与静态资源，SQLite 存储。包含文章、网盘资源、后台管理、访问统计、友链、留言、反馈、整站备份与文章导入导出。
 
 > 仓库只保留代码、部署脚本和文档，不包含 `data/blog.db`、文章导出、运行日志、上传文件和历史备份。默认管理员口令仅用于新装环境，部署后请立即修改。
+
+## 版本
+
+- `1.0.0`：Python 3 标准库版本，代码与部署脚本在 `legacy/`
+- `2.0.0`：Go 重写版，当前主版本；部署方式为 Go 单二进制 + Nginx + Let's Encrypt
+- 变更记录见 [CHANGELOG.md](CHANGELOG.md)
 
 ## 技术栈
 
@@ -70,11 +78,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 # 1. 上传仓库与 Linux 二进制到服务器
 # 2. 备份旧库
 cp -a /opt/myblog/data/blog.db /opt/myblog/backup/blog-$(date +%F-%H%M).db
-# 3. 安装
+# 3. 新装
 sudo DOMAIN=blog.example.com bash deploy/install-go.sh
+# 或：已有 Python 1.0 原地升级
+sudo DOMAIN=blog.example.com bash deploy/migrate-1.0-to-2.0.sh
 ```
 
-安装脚本会创建 `myblog` 系统用户、`/opt/myblog/{data,logs,backup,static/uploads}`，写 `myblog.env`，注册并启动 `myblog.service`。应用默认监听 `127.0.0.1:8080`。
+安装脚本会创建 `myblog` 系统用户、`/opt/myblog/{data,logs,backup,static/uploads}`，写 `myblog.env`，注册并启动 `myblog.service`。应用默认监听 `127.0.0.1:8080`。已有 Python 版升级时，迁移脚本会先备份、停旧服务、归档 `app.py`、修正属主，再做健康检查。
 
 常用：
 
