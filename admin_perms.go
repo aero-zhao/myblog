@@ -51,11 +51,11 @@ func (a *App) adminPerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var totalPosts, sharedPosts, grants, editors int
-	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts").Scan(&totalPosts)
-	_ = a.DB.QueryRow("SELECT COUNT(DISTINCT post_id) FROM post_perms").Scan(&sharedPosts)
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE deleted_at=''").Scan(&totalPosts)
+	_ = a.DB.QueryRow("SELECT COUNT(DISTINCT pp.post_id) FROM post_perms pp JOIN posts p ON p.id=pp.post_id WHERE p.deleted_at=''").Scan(&sharedPosts)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms").Scan(&grants)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM users WHERE role='editor' AND enabled=1").Scan(&editors)
-	rows, err := a.DB.Query(`SELECT pp.post_id,pp.user_id,COALESCE(pp.created_at,''),COALESCE(p.title,''),COALESCE(p.author,''),COALESCE(u.username,''),COALESCE(u.realname,''),COALESCE(b.username,'') FROM post_perms pp LEFT JOIN posts p ON p.id=pp.post_id LEFT JOIN users u ON u.id=pp.user_id LEFT JOIN users b ON b.id=pp.granted_by ORDER BY pp.created_at DESC,pp.id DESC LIMIT 300`)
+	rows, err := a.DB.Query(`SELECT pp.post_id,pp.user_id,COALESCE(pp.created_at,''),COALESCE(p.title,''),COALESCE(p.author,''),COALESCE(u.username,''),COALESCE(u.realname,''),COALESCE(b.username,'') FROM post_perms pp LEFT JOIN posts p ON p.id=pp.post_id LEFT JOIN users u ON u.id=pp.user_id LEFT JOIN users b ON b.id=pp.granted_by WHERE COALESCE(p.deleted_at,'')='' ORDER BY pp.created_at DESC,pp.id DESC LIMIT 300`)
 	var trs strings.Builder
 	if err == nil {
 		defer rows.Close()
@@ -87,7 +87,7 @@ func (a *App) adminPerms(w http.ResponseWriter, r *http.Request) {
 	var urows strings.Builder
 	for _, x := range users {
 		var own, shared int
-		_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE author_id=?", x.ID).Scan(&own)
+		_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE author_id=? AND deleted_at=''", x.ID).Scan(&own)
 		_ = a.DB.QueryRow("SELECT COUNT(*) FROM post_perms WHERE user_id=?", x.ID).Scan(&shared)
 		urows.WriteString(`<tr><td>` + esc(userLabel(x)) + `</td><td>` + esc(roleCN(x.Role)) + `</td><td>` + strconv.Itoa(own) + `</td><td>` + strconv.Itoa(shared) + `</td></tr>`)
 	}
@@ -107,7 +107,7 @@ func (a *App) adminGrant(w http.ResponseWriter, r *http.Request) {
 	users := allUsers(a.DB)
 	cnt := map[int64]int{}
 	gc := map[int64]int{}
-	if rows, err := a.DB.Query("SELECT author_id,COUNT(*) FROM posts GROUP BY author_id"); err == nil {
+	if rows, err := a.DB.Query("SELECT author_id,COUNT(*) FROM posts WHERE deleted_at='' GROUP BY author_id"); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var id int64
@@ -160,7 +160,7 @@ func (a *App) runBulkGrant(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	toName = firstNonEmpty(toReal, toUser)
 	move := r.FormValue("move_author") == "1"
-	rows, err := a.DB.Query("SELECT id FROM posts WHERE author_id=?", from)
+	rows, err := a.DB.Query("SELECT id FROM posts WHERE author_id=? AND deleted_at=''", from)
 	if err != nil {
 		http.Redirect(w, r, "/admin/grant?msg="+urlq("读取文章失败"), http.StatusSeeOther)
 		return

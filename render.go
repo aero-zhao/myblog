@@ -486,6 +486,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 			{"post", "/admin/post", "写文章", 0},
 			{"import", "/admin/import", "导入文章", 0},
 			{"cats", "/admin/cats", "分类管理", 0},
+			{"trash", "/admin/trash", "回收站", counts["trash"]},
 		}},
 		{"账号", []item{
 			{"users", "/admin/users", "用户管理", 0},
@@ -509,7 +510,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 			{"manual", "/admin/manual", "部署手册", 0},
 		}},
 	}
-	adminOnly := map[string]bool{"users": true, "groups": true, "perms": true, "settings": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
+	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
 	logo := ""
 	if v := normLogo(st["site_logo"]); v != "" {
 		logo = `<span class="adm-logo"><img src="` + esc(v) + `" alt=""></span>`

@@ -178,6 +178,12 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.reviewPost(w, r, u)
 	case "/admin/post/delete":
 		a.deletePost(w, r, u)
+	case "/admin/trash/restore":
+		a.adminTrashRestore(w, r, u)
+	case "/admin/trash/delete":
+		a.adminTrashDelete(w, r, u)
+	case "/admin/trash/empty":
+		a.adminTrashEmpty(w, r, u)
 	case "/admin/post/grant":
 		a.grantPost(w, r, u)
 	case "/admin/system/port":
@@ -254,7 +260,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -271,6 +277,16 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		if k == "dl_providers" {
 			v = normalizeProviderList(v)
+		}
+		if k == "trash_keep_days" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				n = 30
+			}
+			if n > 3650 {
+				n = 3650
+			}
+			v = strconv.Itoa(n)
 		}
 		if k == "review_mode" {
 			if v == "some" {
@@ -430,9 +446,7 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		case "draft":
 			_, _ = a.DB.Exec("UPDATE posts SET published=0 WHERE id=?", id)
 		case "delete":
-			_, _ = a.DB.Exec("DELETE FROM posts WHERE id=?", id)
-			_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", id)
-			_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=?", id)
+			a.softDeletePost(id)
 		case "grant":
 			_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
 		}
@@ -440,6 +454,9 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 	msg := "批量操作完成"
 	if act == "grant" {
 		msg = "批量授权完成"
+	}
+	if act == "delete" {
+		msg = "已移入回收站"
 	}
 	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq(msg), http.StatusSeeOther)
@@ -467,11 +484,100 @@ func (a *App) deletePost(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("无权删除"), http.StatusSeeOther)
 		return
 	}
-	_, _ = a.DB.Exec("DELETE FROM posts WHERE id=?", id)
+	a.softDeletePost(id)
+	invalidateSiteSummary(a.DB)
+	http.Redirect(w, r, "/admin?msg="+urlq("已移入回收站"), http.StatusSeeOther)
+}
+
+func (a *App) softDeletePost(id int64) {
+	now := nowStr()
+	_, _ = a.DB.Exec("UPDATE posts SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at=''", now, now, id)
+}
+
+func (a *App) restorePost(id int64) {
+	_, _ = a.DB.Exec("UPDATE posts SET deleted_at='', updated_at=? WHERE id=? AND deleted_at<>''", nowStr(), id)
+}
+
+func (a *App) purgePost(id int64) {
 	_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", id)
 	_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=?", id)
+	_, _ = a.DB.Exec("DELETE FROM posts WHERE id=? AND deleted_at<>''", id)
+}
+
+func (a *App) purgeExpiredTrash() int {
+	days := trashKeepDays(getSettings(a.DB))
+	if days <= 0 {
+		return 0
+	}
+	cutoff := time.Now().AddDate(0, 0, -days).Format("2006-01-02 15:04")
+	rows, err := a.DB.Query("SELECT id FROM posts WHERE deleted_at<>'' AND deleted_at<?", cutoff)
+	if err != nil {
+		return 0
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		a.purgePost(id)
+	}
+	if len(ids) > 0 {
+		invalidateSiteSummary(a.DB)
+	}
+	return len(ids)
+}
+
+func (a *App) adminTrashRestore(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if id > 0 {
+		a.restorePost(id)
+		invalidateSiteSummary(a.DB)
+	}
+	http.Redirect(w, r, "/admin/trash?msg="+urlq("已恢复到文章列表"), http.StatusSeeOther)
+}
+
+func (a *App) adminTrashDelete(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if id > 0 {
+		a.purgePost(id)
+		invalidateSiteSummary(a.DB)
+	}
+	http.Redirect(w, r, "/admin/trash?msg="+urlq("已永久删除"), http.StatusSeeOther)
+}
+
+func (a *App) adminTrashEmpty(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	rows, err := a.DB.Query("SELECT id FROM posts WHERE deleted_at<>''")
+	var ids []int64
+	if err == nil {
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+	}
+	for _, id := range ids {
+		a.purgePost(id)
+	}
 	invalidateSiteSummary(a.DB)
-	http.Redirect(w, r, "/admin?msg="+urlq("已删除"), http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/trash?msg="+urlq("回收站已清空"), http.StatusSeeOther)
 }
 
 func (a *App) grantPost(w http.ResponseWriter, r *http.Request, u *User) {

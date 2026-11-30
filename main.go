@@ -66,6 +66,7 @@ func main() {
 }
 
 func (a *App) cleanupLoop() {
+	a.purgeExpiredTrash()
 	t := time.NewTicker(30 * time.Minute)
 	defer t.Stop()
 	for range t.C {
@@ -74,6 +75,7 @@ func (a *App) cleanupLoop() {
 		if keep, _ := strconv.Atoi(st["access_keep_days"]); keep > 0 {
 			_, _ = a.DB.Exec("DELETE FROM access_log WHERE created_at < ?", time.Now().AddDate(0, 0, -keep).Format("2006-01-02 15:04"))
 		}
+		a.purgeExpiredTrash()
 	}
 }
 
@@ -221,6 +223,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminOverview(w, r)
 	case path == "/admin/post":
 		a.adminPostEdit(w, r)
+	case path == "/admin/trash":
+		a.adminTrash(w, r)
 	case path == "/admin/links":
 		a.adminLinks(w, r)
 	case path == "/admin/cats":
@@ -570,11 +574,12 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title, sub, active, body, msg string) {
 	st := getSettings(a.DB)
 	counts := map[string]int{}
-	var pend, fb, la int
-	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE pending_review=1").Scan(&pend)
+	var pend, fb, la, trash int
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE pending_review=1 AND deleted_at=''").Scan(&pend)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM feedback WHERE handled=0").Scan(&fb)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM link_apps WHERE status='pending'").Scan(&la)
-	counts["pend"], counts["fb"], counts["la"] = pend, fb, la
+	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE deleted_at<>''").Scan(&trash)
+	counts["pend"], counts["fb"], counts["la"], counts["trash"] = pend, fb, la, trash
 	ctx := PageCtx{
 		Title:      title,
 		Body:       adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts),

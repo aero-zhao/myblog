@@ -150,7 +150,8 @@ CREATE TABLE IF NOT EXISTS posts (
  created_at TEXT DEFAULT '',
  updated_at TEXT DEFAULT '',
  author_id INTEGER DEFAULT 0,
- author TEXT DEFAULT ''
+ author TEXT DEFAULT '',
+ deleted_at TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS cats (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,desc TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS links (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,name TEXT NOT NULL,provider TEXT DEFAULT '',url TEXT DEFAULT '',code TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
@@ -207,6 +208,7 @@ UC网盘
 蓝奏云
 直链下载
 其他`,
+	"trash_keep_days":    "30",
 	"icp_no":             "",
 	"icp_url":            "https://beian.miit.gov.cn/",
 	"police_no":          "",
@@ -263,6 +265,24 @@ func providerNames(st Settings) []string {
 		raw = defaultSettings["dl_providers"]
 	}
 	return splitProviderNames(raw)
+}
+
+func trashKeepDays(st Settings) int {
+	v := strings.TrimSpace(st["trash_keep_days"])
+	if v == "" {
+		v = defaultSettings["trash_keep_days"]
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		n = 30
+	}
+	if n < 0 {
+		n = 30
+	}
+	if n > 3650 {
+		n = 3650
+	}
+	return n
 }
 
 type App struct {
@@ -346,6 +366,11 @@ func migrateDB(db *sql.DB) error {
 	}
 	if !cols["content_format"] {
 		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN content_format TEXT DEFAULT 'md'"); err != nil {
+			return err
+		}
+	}
+	if !cols["deleted_at"] {
+		if _, err := db.Exec("ALTER TABLE posts ADD COLUMN deleted_at TEXT DEFAULT ''"); err != nil {
 			return err
 		}
 	}
@@ -584,7 +609,7 @@ func catNames(db *sql.DB, enabledOnly bool) []string {
 
 func findPost(db *sql.DB, id int64) (*Post, error) {
 	var p Post
-	err := db.QueryRow(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE id=?`, id).
+	err := db.QueryRow(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE id=? AND deleted_at=''`, id).
 		Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.AuthorID, &p.Author)
 	if err != nil {
 		return nil, err
@@ -682,8 +707,8 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		}
 	}
 	s := Summary{Start: st["site_start"], Tags: map[string]int{}}
-	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1").Scan(&s.Total)
-	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 GROUP BY category ORDER BY COUNT(*) DESC")
+	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1 AND deleted_at=''").Scan(&s.Total)
+	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 AND deleted_at='' GROUP BY category ORDER BY COUNT(*) DESC")
 	if rows != nil {
 		for rows.Next() {
 			var name string
@@ -698,7 +723,7 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		rows.Close()
 	}
 	s.CatTotal = len(s.Cats)
-	rows2, _ := db.Query("SELECT tags FROM posts WHERE published=1")
+	rows2, _ := db.Query("SELECT tags FROM posts WHERE published=1 AND deleted_at=''")
 	if rows2 != nil {
 		for rows2.Next() {
 			var raw string
@@ -711,8 +736,8 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		rows2.Close()
 	}
 	s.TagTotal = len(s.Tags)
-	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1").Scan(&s.Min, &s.Max)
-	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 ORDER BY created_at DESC,id DESC LIMIT 5")
+	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1 AND deleted_at=''").Scan(&s.Min, &s.Max)
+	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 5")
 	if rows3 != nil {
 		for rows3.Next() {
 			var p Post
@@ -750,7 +775,7 @@ func relatedPosts(db *sql.DB, p *Post, limit int) []Post {
 	for _, t := range tagList(p.Tags) {
 		own[tagNorm(t)] = true
 	}
-	rows, err := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND id<>? ORDER BY created_at DESC,id DESC LIMIT 80", p.ID)
+	rows, err := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND deleted_at='' AND id<>? ORDER BY created_at DESC,id DESC LIMIT 80", p.ID)
 	if err != nil {
 		return nil
 	}

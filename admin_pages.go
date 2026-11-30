@@ -154,7 +154,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a><form method="post" action="/admin/autotag" style="display:inline;margin-left:6px" onsubmit="return confirm('给没有标签的文章按内容补标签？已有标签不会被覆盖。')"><button class="btn ghost" type="submit">自动补标签</button></form></h2>` +
 		`<div class="adm-status">` + statusHTML.String() + `</div>` +
 		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签"><button class="btn" type="submit">搜索</button></form>` +
-		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定删除选中的文章？')">删除</button>` + func() string {
+		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定将选中的文章移入回收站？')">移入回收站</button>` + func() string {
 		if grantOpts.Len() > 0 {
 			return `<select name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" name="act" value="grant">批量授权</button>`
 		}
@@ -164,8 +164,64 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
 }
 
+func trashRemainText(deletedAt string, days int) string {
+	if days <= 0 {
+		return "不自动清理"
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04", deletedAt, time.Local)
+	if err != nil {
+		return "-"
+	}
+	expire := t.AddDate(0, 0, days)
+	left := time.Until(expire)
+	if left <= 0 {
+		return "已到期"
+	}
+	d := int(left.Hours() / 24)
+	if d < 1 {
+		return "今天"
+	}
+	return strconv.Itoa(d) + " 天"
+}
+
+func (a *App) adminTrash(w http.ResponseWriter, r *http.Request) {
+	u, ok := requireAdmin(a, w, r)
+	if !ok {
+		return
+	}
+	st := getSettings(a.DB)
+	days := trashKeepDays(st)
+	rows, err := a.DB.Query(`SELECT id,title,COALESCE(category,''),COALESCE(author,''),COALESCE(deleted_at,'') FROM posts WHERE deleted_at<>'' ORDER BY deleted_at DESC,id DESC`)
+	var trs strings.Builder
+	n := 0
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var title, category, author, deleted string
+			if rows.Scan(&id, &title, &category, &author, &deleted) != nil {
+				continue
+			}
+			n++
+			trs.WriteString(`<tr><td>` + strconv.FormatInt(id, 10) + `</td><td>` + esc(title) + `</td><td>` + esc(category) + `</td><td>` + esc(author) + `</td><td>` + esc(deleted) + `</td><td>` + esc(trashRemainText(deleted, days)) + `</td><td class="ops"><form method="post" action="/admin/trash/restore"><input type="hidden" name="id" value="` + strconv.FormatInt(id, 10) + `"><button class="mini" type="submit">恢复</button></form><form method="post" action="/admin/trash/delete" onsubmit="return confirm('永久删除后无法恢复，确定？')"><input type="hidden" name="id" value="` + strconv.FormatInt(id, 10) + `"><button class="mini danger" type="submit">永久删除</button></form></td></tr>`)
+		}
+	}
+	if n == 0 {
+		trs.WriteString(`<tr><td colspan="7" class="meta">回收站是空的</td></tr>`)
+	}
+	keepText := "不自动清理"
+	if days > 0 {
+		keepText = strconv.Itoa(days) + " 天后自动永久删除"
+	}
+	body := `<div class="adm-stats sm"><div class="adm-stat"><span>回收站文章</span><b>` + strconv.Itoa(n) + `</b></div><div class="adm-stat"><span>保留策略</span><b style="font-size:15px">` + esc(keepText) + `</b></div></div>` +
+		`<section class="panel"><h2>回收站 <span class="adm-hint">删除文章先进入这里，可恢复</span></h2><p class="meta">保留天数在「站点设置 → 回收站保留天数」中调整，设为 0 表示不自动清理。到期任务由后台每 30 分钟检查一次。</p>` +
+		`<div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>删除时间</th><th>剩余</th><th>操作</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` +
+		`<form method="post" action="/admin/trash/empty" onsubmit="return confirm('确定永久清空回收站？此操作无法恢复。')" style="margin-top:12px"><button class="btn danger" type="submit">清空回收站</button></form></section>`
+	a.renderAdmin(w, r, u, "回收站", "已删除文章可恢复；到期自动清理", "trash", body, r.URL.Query().Get("msg"))
+}
+
 func (a *App) allPosts() ([]Post, error) {
-	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts ORDER BY created_at DESC,id DESC`)
+	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE deleted_at='' ORDER BY created_at DESC,id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -539,6 +595,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +
 		`<label>右上角友链补充（每行 名称 | 链接）<textarea name="friend_links" rows="4">` + esc(st["friend_links"]) + `</textarea></label>` +
 		`<label>下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）<textarea name="dl_providers" rows="6">` + esc(st["dl_providers"]) + `</textarea></label>` +
+		`<label>回收站保留天数（0 表示不自动清理，默认 30 天）<input name="trash_keep_days" type="number" min="0" max="3650" value="` + esc(st["trash_keep_days"]) + `"></label>` +
 		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +

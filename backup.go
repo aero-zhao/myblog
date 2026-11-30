@@ -39,7 +39,7 @@ type exportDoc struct {
 }
 
 func exportPosts(db *sql.DB) ([]byte, error) {
-	rows, err := db.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author,'admin') FROM posts ORDER BY id`)
+	rows, err := db.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author,'admin') FROM posts WHERE deleted_at='' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func importPostsData(db *sql.DB, data []byte, uid int64, author string) error {
 			continue
 		}
 		var exists int
-		_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE title=? AND created_at=?", p.Title, p.CreatedAt).Scan(&exists)
+		_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE title=? AND created_at=? AND deleted_at=''", p.Title, p.CreatedAt).Scan(&exists)
 		if exists > 0 {
 			continue
 		}

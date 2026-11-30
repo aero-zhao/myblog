@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -71,6 +72,51 @@ func TestSiteToolsGitHubSetting(t *testing.T) {
 	page = siteTools(st, nil, "zh", "/", "rail-tools")
 	if strings.Contains(page, "gh-link") {
 		t.Fatalf("empty setting should hide GitHub link: %s", page)
+	}
+}
+
+func TestTrashSoftDeleteRestoreAndPurge(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "trash-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db}
+	p, err := findPost(db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO links(post_id,name) VALUES(?,?)", p.ID, "测试资源"); err != nil {
+		t.Fatal(err)
+	}
+	a.softDeletePost(p.ID)
+	if _, err := findPost(db, p.ID); err == nil {
+		t.Fatal("soft-deleted post should be hidden from findPost")
+	}
+	a.restorePost(p.ID)
+	if _, err := findPost(db, p.ID); err != nil {
+		t.Fatalf("restored post should be visible: %v", err)
+	}
+	a.softDeletePost(p.ID)
+	if _, err := db.Exec("UPDATE posts SET deleted_at=? WHERE id=?", "2000-01-01 00:00", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := setSetting(db, "trash_keep_days", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if n := a.purgeExpiredTrash(); n != 1 {
+		t.Fatalf("purge count = %d, want 1", n)
+	}
+	if _, err := findPost(db, p.ID); err == nil {
+		t.Fatal("expired trash post should be purged")
+	}
+	var links int
+	_ = db.QueryRow("SELECT COUNT(*) FROM links WHERE post_id=?", p.ID).Scan(&links)
+	if links != 0 {
+		t.Fatalf("links not cleaned: %d", links)
 	}
 }
 

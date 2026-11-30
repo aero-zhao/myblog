@@ -132,7 +132,7 @@ func suggestTags(title, summary, content, category string, limit int) []string {
 }
 
 func autoTagPosts(a *App, apply bool, target int) (int, int, string, error) {
-	rows, err := a.DB.Query("SELECT id,title,COALESCE(summary,''),COALESCE(content,''),COALESCE(category,''),COALESCE(tags,'') FROM posts ORDER BY id")
+	rows, err := a.DB.Query("SELECT id,title,COALESCE(summary,''),COALESCE(content,''),COALESCE(category,''),COALESCE(tags,'') FROM posts WHERE deleted_at='' ORDER BY id")
 	if err != nil {
 		return 0, 0, "", err
 	}
