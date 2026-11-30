@@ -117,7 +117,7 @@ var themeList = [][3]string{
 
 func themeSwitch(st Settings, lang string) string {
 	var b strings.Builder
-	b.WriteString(`<label class="theme-switch"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select id="themeSel" aria-label="主题">`)
+	b.WriteString(`<label class="theme-switch" title="` + esc(tr(lang, "切换主题", "Switch theme")) + `"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select class="theme-sel" aria-label="主题">`)
 	for _, t := range themeList {
 		sel := ""
 		if st["default_theme"] == t[0] {
@@ -261,7 +261,7 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	if ghURL := normURL(st["site_github"]); ghURL != "" {
 		ghLink = `<a class="tool-link gh-link" href="` + esc(ghURL) + `" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><span class="gh-text">GitHub</span></a>`
 	}
-	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + `</div>`
+	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
 }
 
 func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string) string {
@@ -317,7 +317,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
-		`<div class="dock-bottom">` + themeSwitch(st, lang) + `<p class="dock-note">` + esc(fmt.Sprintf(tr(lang, "共 %d 篇 · 更新于 %s", "%d posts · updated %s"), sum.Total, sum.Max)) + `</p></div></aside>`
+		`<div class="dock-bottom"><p class="dock-note">` + esc(fmt.Sprintf(tr(lang, "共 %d 篇 · 更新于 %s", "%d posts · updated %s"), sum.Total, sum.Max)) + `</p></div></aside>`
 }
 
 func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string {
