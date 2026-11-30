@@ -246,7 +246,9 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		editID = strconv.FormatInt(p.ID, 10)
 	}
 	editFormat := p.ContentFormat
-	if editFormat != "md" {
+	if p.ID == 0 {
+		editFormat = "md"
+	} else if editFormat != "md" {
 		editFormat = "html"
 	}
 	editContent := p.Content
