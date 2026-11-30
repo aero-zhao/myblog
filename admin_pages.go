@@ -27,6 +27,19 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	if pg < 1 {
 		pg = 1
 	}
+	ps := adminListSize(r)
+	if raw := strings.TrimSpace(r.URL.Query().Get("ps")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && validAdminPageSize(n) {
+			http.SetCookie(w, &http.Cookie{
+				Name:     "myblog_admin_ps",
+				Value:    strconv.Itoa(n),
+				Path:     "/admin",
+				MaxAge:   365 * 24 * 60 * 60,
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+			})
+		}
+	}
 	all, _ := a.allPosts()
 	needle := strings.ToLower(q)
 	var filtered []Post
@@ -58,7 +71,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, p)
 	}
-	size := 20
+	size := ps
 	pages := (len(filtered) + size - 1) / size
 	if pages < 1 {
 		pages = 1
@@ -106,7 +119,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		if status == x.k {
 			on = " on"
 		}
-		statusHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="/admin?status=` + x.k + `&q=` + urlq(q) + `">` + x.label + ` <b>` + x.count + `</b></a>`)
+		statusHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="` + adminListURL("/admin", x.k, q, ps, 1) + `">` + x.label + ` <b>` + x.count + `</b></a>`)
 	}
 	var grantOpts strings.Builder
 	if u.Role == "admin" {
@@ -114,6 +127,10 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		for _, x := range allUsers(a.DB) {
 			grantOpts.WriteString(`<option value="` + strconv.FormatInt(x.ID, 10) + `">` + esc(userLabel(x)) + `</option>`)
 		}
+	}
+	var pageSizeOpts strings.Builder
+	for _, n := range adminPageSizes {
+		pageSizeOpts.WriteString(`<option value="` + strconv.Itoa(n) + `"` + selected(ps == n) + `>` + strconv.Itoa(n) + `</option>`)
 	}
 	mode := "Go 直连"
 	if a.Cfg.Mode == "nginx" {
@@ -156,14 +173,15 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	body := warnHTML.String() + quick.String() + `<div class="adm-stats"><a class="adm-stat" href="/admin?status=published"><span class="k">已发布</span><b>` + strconv.Itoa(pub) + `</b></a><a class="adm-stat" href="/admin?status=draft"><span class="k">草稿</span><b>` + strconv.Itoa(draft) + `</b></a><a class="adm-stat" href="/admin?status=pending"><span class="k">待审核</span><b>` + strconv.Itoa(pending) + `</b></a><a class="adm-stat" href="/admin/access"><span class="k">今日访问</span><b>` + strconv.Itoa(a.todayAccess()) + `</b></a></div>` +
 		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a><form method="post" action="/admin/autotag" style="display:inline;margin-left:6px" onsubmit="return confirm('给没有标签的文章按内容补标签？已有标签不会被覆盖。')"><button class="btn ghost" type="submit">自动补标签</button></form></h2>` +
 		`<div class="adm-status">` + statusHTML.String() + `</div>` +
-		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签"><button class="btn" type="submit">搜索</button></form>` +
-		`<form method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div><div class="adm-batch"><label class="chk"><input type="checkbox" onclick="var c=this;document.querySelectorAll('input[name=ids]').forEach(function(x){x.checked=c.checked})">全选</label><button class="btn ghost" name="act" value="publish">批量发布</button><button class="btn ghost" name="act" value="draft">批量下架</button><button class="btn ghost" name="act" value="delete" onclick="return confirm('确定将选中的文章移入回收站？')">移入回收站</button>` + func() string {
+		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="ps" value="` + strconv.Itoa(ps) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签"><button class="btn" type="submit">搜索</button></form>` +
+		`<div class="adm-listbar"><div class="adm-bulk"><label class="chk"><input type="checkbox" id="bulkAll">全选</label><button class="btn ghost" type="submit" form="postsBatch" name="act" value="publish">批量发布</button><button class="btn ghost" type="submit" form="postsBatch" name="act" value="draft">批量下架</button><button class="btn ghost" type="submit" form="postsBatch" name="act" value="delete" onclick="return confirm('确定将选中的文章移入回收站？')">移入回收站</button>` + func() string {
 		if grantOpts.Len() > 0 {
-			return `<select name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" name="act" value="grant">批量授权</button>`
+			return `<select class="grant-pick" form="postsBatch" name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" type="submit" form="postsBatch" name="act" value="grant">批量授权</button>`
 		}
 		return ""
-	}() + `</div></form>` +
-		adminPager("/admin", pg, pages, len(filtered), q, status) + `</section>`
+	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></form>` +
+		`<script>(function(){var a=document.getElementById('bulkAll');if(!a)return;var b=function(){return document.querySelectorAll('input[name=ids]')};var s=function(){var x=b(),n=0;x.forEach(function(e){if(e.checked)n++});a.checked=x.length>0&&n===x.length;a.indeterminate=n>0&&n<x.length};a.addEventListener('change',function(){b().forEach(function(e){e.checked=a.checked});s()});b().forEach(function(e){e.addEventListener('change',s)});s()})();</script>` +
+		adminPager("/admin", pg, pages, len(filtered), q, status, ps) + `</section>`
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
 }
 
@@ -239,9 +257,9 @@ func (a *App) allPosts() ([]Post, error) {
 	return out, nil
 }
 
-func adminPager(base string, page, pages, total int, q, status string) string {
+func adminPager(base string, page, pages, total int, q, status string, ps int) string {
 	if pages <= 1 {
-		return `<p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇</p>`
+		return `<p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇 · 每页 ` + strconv.Itoa(ps) + ` 篇</p>`
 	}
 	var b strings.Builder
 	b.WriteString(`<nav class="adm-pager">`)
@@ -255,11 +273,49 @@ func adminPager(base string, page, pages, total int, q, status string) string {
 		if p == page {
 			b.WriteString(`<span class="adm-page-cur">` + strconv.Itoa(p) + `</span>`)
 		} else {
-			b.WriteString(`<a href="` + base + `?status=` + urlq(status) + `&q=` + urlq(q) + `&pg=` + strconv.Itoa(p) + `">` + strconv.Itoa(p) + `</a>`)
+			b.WriteString(`<a href="` + adminListURL(base, status, q, ps, p) + `">` + strconv.Itoa(p) + `</a>`)
 		}
 	}
-	b.WriteString(`</nav><p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇</p>`)
+	b.WriteString(`</nav><p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇 · 每页 ` + strconv.Itoa(ps) + ` 篇</p>`)
 	return b.String()
+}
+
+var adminPageSizes = []int{10, 20, 50, 100}
+
+func validAdminPageSize(n int) bool {
+	for _, x := range adminPageSizes {
+		if x == n {
+			return true
+		}
+	}
+	return false
+}
+
+func adminListSize(r *http.Request) int {
+	if raw := strings.TrimSpace(r.URL.Query().Get("ps")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && validAdminPageSize(n) {
+			return n
+		}
+	}
+	if c, err := r.Cookie("myblog_admin_ps"); err == nil {
+		if n, err := strconv.Atoi(c.Value); err == nil && validAdminPageSize(n) {
+			return n
+		}
+	}
+	return 20
+}
+
+func adminListURL(base, status, q string, ps, page int) string {
+	v := url.Values{}
+	v.Set("status", status)
+	if q != "" {
+		v.Set("q", q)
+	}
+	v.Set("ps", strconv.Itoa(ps))
+	if page > 1 {
+		v.Set("pg", strconv.Itoa(page))
+	}
+	return base + "?" + v.Encode()
 }
 
 func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {

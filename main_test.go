@@ -318,3 +318,31 @@ func TestValidIPPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminListSizeAndURL(t *testing.T) {
+	cases := []struct {
+		url    string
+		cookie string
+		want   int
+	}{
+		{"/admin", "", 20},
+		{"/admin?ps=50", "", 50},
+		{"/admin?ps=100", "myblog_admin_ps=10", 100},
+		{"/admin?ps=7", "myblog_admin_ps=50", 50},
+		{"/admin", "myblog_admin_ps=abc", 20},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("GET", c.url, nil)
+		if c.cookie != "" {
+			r.Header.Set("Cookie", c.cookie)
+		}
+		if got := adminListSize(r); got != c.want {
+			t.Fatalf("adminListSize(%s, %s) = %d, want %d", c.url, c.cookie, got, c.want)
+		}
+	}
+	got := adminListURL("/admin", "draft", "go lang", 50, 3)
+	want := "/admin?pg=3&ps=50&q=go+lang&status=draft"
+	if got != want {
+		t.Fatalf("adminListURL = %q, want %q", got, want)
+	}
+}

@@ -47,14 +47,14 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 推荐直接用仓库脚本生成带文档的完整包：
 
 ```bash
-bash deploy/package-linux.sh 2.2.13-build
+bash deploy/package-linux.sh 2.2.14-build
 ```
 
 产物：
 
 ```text
-2.2.13-build/
-  myblog-2.2.13-linux.tar.gz
+2.2.14-build/
+  myblog-2.2.14-linux.tar.gz
   myblog-linux-amd64
 ```
 
@@ -118,11 +118,11 @@ cp -a /opt/myblog/static /opt/myblog/backup/$TS/static
 cp -a /opt/myblog/MANUAL.md /opt/myblog/backup/$TS/MANUAL.md
 cp -a /opt/myblog/DEPLOY.md /opt/myblog/backup/$TS/DEPLOY.md
 cp -a /opt/myblog/VERSION /opt/myblog/backup/$TS/VERSION
-cp -a /tmp/myblog-2.2.13-stage/myblog-linux-amd64 /opt/myblog/myblog
-cp -a /tmp/myblog-2.2.13-stage/static/. /opt/myblog/static/
-cp -a /tmp/myblog-2.2.13-stage/MANUAL.md /opt/myblog/MANUAL.md
-cp -a /tmp/myblog-2.2.13-stage/DEPLOY.md /opt/myblog/DEPLOY.md
-cp -a /tmp/myblog-2.2.13-stage/VERSION /opt/myblog/VERSION
+cp -a /tmp/myblog-2.2.14-stage/myblog-linux-amd64 /opt/myblog/myblog
+cp -a /tmp/myblog-2.2.14-stage/static/. /opt/myblog/static/
+cp -a /tmp/myblog-2.2.14-stage/MANUAL.md /opt/myblog/MANUAL.md
+cp -a /tmp/myblog-2.2.14-stage/DEPLOY.md /opt/myblog/DEPLOY.md
+cp -a /tmp/myblog-2.2.14-stage/VERSION /opt/myblog/VERSION
 systemctl start myblog
 curl -fsS http://127.0.0.1:8080/healthz
 ```
