@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "2.2.19"
+const appVersion = "2.2.20"
 
 var processStart = time.Now()
 
@@ -365,13 +365,13 @@ func (a *App) adminSystem(w http.ResponseWriter, r *http.Request) {
 		map[bool]string{true: "保存后需点重启服务生效；改端口后还要放行云安全组 / 防火墙。", false: "当前由 Nginx 管理对外端口；保存后会自动改 listen 并 reload，应用本身仍监听 " + a.Cfg.Addr + "。"}[a.Cfg.Mode == "direct"] + `</p>`
 	logsTotal := logTotalSize(a.Cfg.LogDir)
 	logCfg := readLogSettings(a.DB)
-	body := `<div class="adm-stats sm">` +
-		`<div class="adm-stat"><span>运行模式</span><b>` + esc(modeCN) + `</b></div>` +
-		`<div class="adm-stat"><span>对外地址</span><b class="urlcell">` + esc(pubURL) + `</b></div>` +
-		`<div class="adm-stat"><span>应用监听</span><b>` + esc(a.Cfg.Addr) + `</b></div>` +
-		`<div class="adm-stat"><span>进程 PID</span><b>` + strconv.Itoa(os.Getpid()) + `</b></div>` +
-		`<div class="adm-stat"><span>内存 RSS</span><b>` + processRSS() + `</b></div>` +
-		`<div class="adm-stat"><span>已运行</span><b>` + humanDuration(time.Since(processStart)) + `</b></div>` +
+	body := `<div class="sys-facts">` +
+		`<div class="sys-fact"><span>运行模式</span><b>` + esc(modeCN) + `</b><i>对外端口 ` + strconv.Itoa(pubPort) + `</i></div>` +
+		`<div class="sys-fact"><span>对外地址</span><b class="mono"><a href="` + esc(pubURL) + `" target="_blank" rel="noopener">` + esc(pubURL) + `</a></b><i>点击在新窗口打开</i></div>` +
+		`<div class="sys-fact"><span>应用监听</span><b class="mono">` + esc(a.Cfg.Addr) + `</b><i>仅本机 / Nginx 转发</i></div>` +
+		`<div class="sys-fact"><span>进程 PID</span><b>` + strconv.Itoa(os.Getpid()) + `</b></div>` +
+		`<div class="sys-fact"><span>内存 RSS</span><b>` + processRSS() + `</b></div>` +
+		`<div class="sys-fact"><span>已运行</span><b>` + humanDuration(time.Since(processStart)) + `</b></div>` +
 		`</div>` +
 		`<section class="panel"><h2>服务状态</h2><p class="meta">systemd：<b>` + esc(a.Cfg.ServiceName) + `</b> ｜ 状态：<b>` + esc(sysActive) + `</b> ｜ 版本：<b>` + appVersion + `</b></p>` +
 		`<p class="meta">数据库：` + esc(a.Cfg.DBPath) + `（` + humanSize(dbSize) + `） ｜ 日志：` + esc(a.Cfg.LogDir) + `（` + humanSize(logsTotal) + `，保留 ` + strconv.Itoa(logCfg.KeepDays) + ` 天）</p>` +

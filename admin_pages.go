@@ -235,7 +235,9 @@ func (a *App) adminTrash(w http.ResponseWriter, r *http.Request) {
 		keepText = strconv.Itoa(days) + " 天后自动永久删除"
 	}
 	body := `<div class="adm-stats sm"><div class="adm-stat"><span>回收站文章</span><b>` + strconv.Itoa(n) + `</b></div><div class="adm-stat"><span>保留策略</span><b style="font-size:15px">` + esc(keepText) + `</b></div></div>` +
-		`<section class="panel"><h2>回收站 <span class="adm-hint">删除文章先进入这里，可恢复</span></h2><p class="meta">保留天数在「站点设置 → 回收站保留天数」中调整，设为 0 表示不自动清理。到期任务由后台每 30 分钟检查一次。</p>` +
+		`<section class="panel"><h2>回收站 <span class="adm-hint">删除文章先进入这里，可恢复</span></h2>` +
+		`<form method="post" action="/admin/trash/keep" class="form trash-keep"><div class="formrow"><label>自定义保留天数（0 表示永久保留，最多 3650 天）<input name="keep_days" type="number" min="0" max="3650" value="` + strconv.Itoa(days) + `" required></label><button class="btn" type="submit">保存保留策略</button></div></form>` +
+		`<p class="meta">删除后先进入回收站；到期任务每 30 分钟检查一次，超过保留天数的文章自动永久删除。修改策略不会立即删除现有文章，只影响后续到期判断。</p>` +
 		`<div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>删除时间</th><th>剩余</th><th>操作</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` +
 		`<form method="post" action="/admin/trash/empty" onsubmit="return confirm('确定永久清空回收站？此操作无法恢复。')" style="margin-top:12px"><button class="btn danger" type="submit">清空回收站</button></form></section>`
 	a.renderAdmin(w, r, u, "回收站", "已删除文章可恢复；到期自动清理", "trash", body, r.URL.Query().Get("msg"))

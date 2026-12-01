@@ -182,6 +182,8 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminTrashRestore(w, r, u)
 	case "/admin/trash/delete":
 		a.adminTrashDelete(w, r, u)
+	case "/admin/trash/keep":
+		a.adminTrashKeep(w, r, u)
 	case "/admin/trash/empty":
 		a.adminTrashEmpty(w, r, u)
 	case "/admin/post/grant":
@@ -565,6 +567,24 @@ func (a *App) adminTrashDelete(w http.ResponseWriter, r *http.Request, u *User) 
 		invalidateSiteSummary(a.DB)
 	}
 	http.Redirect(w, r, "/admin/trash?msg="+urlq("已永久删除"), http.StatusSeeOther)
+}
+
+func (a *App) adminTrashKeep(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin/trash?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	raw := strings.TrimSpace(r.FormValue("keep_days"))
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 || n > 3650 {
+		http.Redirect(w, r, "/admin/trash?msg="+urlq("保留天数需为 0–3650 的整数"), http.StatusSeeOther)
+		return
+	}
+	if err := setSetting(a.DB, "trash_keep_days", strconv.Itoa(n)); err != nil {
+		http.Redirect(w, r, "/admin/trash?msg="+urlq("保存失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/trash?msg="+urlq("回收站保留策略已更新"), http.StatusSeeOther)
 }
 
 func (a *App) adminTrashEmpty(w http.ResponseWriter, r *http.Request, u *User) {

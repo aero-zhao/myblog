@@ -347,6 +347,37 @@ func TestAdminListSizeAndURL(t *testing.T) {
 	}
 }
 
+func TestAdminTrashKeepCustomDays(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "trash-keep-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db}
+	u := &User{ID: 1, Role: "admin"}
+	post := func(v string) {
+		form := url.Values{"keep_days": {v}}
+		r := httptest.NewRequest("POST", "http://example.com/admin/trash/keep", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		a.adminTrashKeep(httptest.NewRecorder(), r, u)
+	}
+	post("45")
+	if got := getSettings(db)["trash_keep_days"]; got != "45" {
+		t.Fatalf("custom keep days = %q, want 45", got)
+	}
+	post("0")
+	if got := getSettings(db)["trash_keep_days"]; got != "0" {
+		t.Fatalf("permanent keep days = %q, want 0", got)
+	}
+	post("9999")
+	if got := getSettings(db)["trash_keep_days"]; got != "0" {
+		t.Fatalf("invalid value should not change setting: %q", got)
+	}
+}
+
 func TestAdminPagerPrevNext(t *testing.T) {
 	first := adminPager("/admin", 1, 12, 224, "", "all", 20)
 	if !strings.Contains(first, `adm-page-step dis">← 上一页`) {
