@@ -606,7 +606,6 @@ body.plain-mode .foot{display:none}
 .winfo em.g{color:#2f7a5c;background:rgba(47,122,92,.12);border-color:rgba(47,122,92,.3)}
 .winfo em.o{color:#a05a3c;background:rgba(160,90,60,.12);border-color:rgba(160,90,60,.3)}
 .winfo em.p{color:#7a5aa0;background:rgba(122,90,160,.12);border-color:rgba(122,90,160,.3)}
-.wnote{margin:10px 0 0;font-size:11px;color:var(--muted);line-height:1.7}
 .wposts{display:flex;flex-direction:column}
 .wpost{display:block;padding:7px 0;border-bottom:1px dashed var(--line2);color:var(--text)}
 .wpost:last-child{border-bottom:0}

@@ -372,7 +372,7 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string 
 		`<div class="winfo"><span>` + esc(tr(lang, "分类数目", "Categories")) + `</span><em class="g">` + strconv.Itoa(sum.CatTotal) + `</em></div>` +
 		`<div class="winfo"><span>` + esc(tr(lang, "标签数目", "Tags")) + `</span><em class="o">` + strconv.Itoa(sum.TagTotal) + `</em></div>` +
 		`<div class="winfo"><span>` + esc(tr(lang, "运行天数", "Days online")) + `</span><em class="p">` + strconv.Itoa(sum.Days) + `</em></div>` +
-		`</div><p class="wnote">` + esc(fmt.Sprintf(tr(lang, "建于 %s · 最近更新 %s", "Since %s · updated %s"), sum.Start, sum.Max)) + `</p></section>` +
+		`</div></section>` +
 		`<section class="widget"><h3>` + esc(tr(lang, "最近更新", "Recent posts")) + `</h3><div class="wposts">` + recent.String() + `</div></section>` +
 		`<section class="widget"><h3>` + esc(tr(lang, "时间进度", "Time progress")) + `</h3><div class="wprog">` +
 		`<div class="wrow"><span>` + esc(tr(lang, "今日", "Today")) + `</span><div class="wbar"><i data-w="day"></i></div><b data-p="day">--</b></div>` +
