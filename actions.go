@@ -171,6 +171,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if path == "/admin/ipdb/upload" {
+		a.uploadIPDB(w, r, u)
+		return
+	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		_ = r.ParseForm()
 	}
@@ -201,6 +205,16 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminSystemRestart(w, r, u)
 	case "/admin/system/expand":
 		a.adminSystemExpand(w, r, u)
+	case "/admin/ipdb/save":
+		a.saveIPDBConfig(w, r, u)
+	case "/admin/ipdb/update":
+		a.updateIPDBAction(w, r, u)
+	case "/admin/ipdb/rollback":
+		a.rollbackIPDBAction(w, r, u)
+	case "/admin/ipdb/reset":
+		a.resetIPDBAction(w, r, u)
+	case "/admin/ipdb/backfill":
+		a.backfillIPDBAction(w, r, u)
 	case "/admin/logs/save":
 		a.saveLogConfig(w, r, u)
 	case "/admin/logs/clean":

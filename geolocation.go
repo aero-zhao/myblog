@@ -5,8 +5,6 @@ import (
 	"log"
 	"net"
 	"strings"
-
-	"github.com/lionsoul2014/ip2region/binding/golang/xdb"
 )
 
 // ip2region v4 离线库，数据来源：
@@ -30,16 +28,11 @@ func lookupIPRegion(raw string) string {
 		// 当前只内置 IPv4 库，IPv6 不猜测位置。
 		return ""
 	}
-	searcher, err := xdb.NewWithBuffer(xdb.IPv4, ip2regionV4Data)
-	if err != nil {
+	region, ok := lookupIPDB(ip.String())
+	if !ok {
 		return ""
 	}
-	defer searcher.Close()
-	region, err := searcher.Search(ip.String())
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(region)
+	return region
 }
 
 func parseClientIP(raw string) net.IP {

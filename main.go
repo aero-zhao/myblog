@@ -48,8 +48,12 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &App{Cfg: cfg, DB: db, Tpl: tpl, Auth: newAuth(db, cfg), hits: map[string]*hitBucket{}}
+	if err := app.initIPDB(); err != nil {
+		log.Printf("IP 地址库初始化失败，继续使用内置库: %v", err)
+	}
 	app.backfillGuestbookRegions()
 	app.startAccessLogger()
+	app.startIPDBUpdater()
 	// 清理过期会话与临时封禁
 	go app.cleanupLoop()
 	// 优雅退出
@@ -259,6 +263,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminSettings(w, r)
 	case path == "/admin/system":
 		a.adminSystem(w, r)
+	case path == "/admin/ipdb":
+		a.adminIPDB(w, r)
 	case path == "/admin/logs":
 		a.adminLogs(w, r)
 	case path == "/admin/access":

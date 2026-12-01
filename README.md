@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.2.26（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.2.27（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 轻量个人技术博客，**Go 1.24+** 实现，单二进制部署，内嵌 HTML 模板与静态资源，SQLite 存储。包含文章、网盘资源、完整后台管理、访问统计、全国访问地图、友链、留言、反馈、整站备份与文章导入导出。
 
@@ -20,6 +20,7 @@
 - `2.2.24`：左侧栏新增全国访问地图，按省份展示近 30 天公开页面访问次数，支持热力着色、Top 5、已访问地区明细和移动端折叠
 - `2.2.25`：修复正文 Markdown 表格被安全过滤清洗的问题；左栏移除热门文章，只保留访问地图，并新增 `/visit-map` 独立大屏页面，列出全部 34 个省级地区访问次数
 - `2.2.26`：独立访问地图页恢复左侧小地图预览，标记“当前页”且不再重复跳转；移动端完整页仍隐藏小地图，避免同一屏出现两份地图
+- `2.2.27`：离线 IP 库支持后台配置更新源、定期检查、在线替换、上传、回滚与恢复内置库；外部库优先加载，损坏自动回退内置库，更新无需重新编译发布
 - 变更记录见 [CHANGELOG.md](CHANGELOG.md)
 
 ## 两种部署形态
@@ -51,10 +52,13 @@ myblog-repo/
 ├── front.go             # 前台页面、robots/sitemap/rss
 ├── markdown.go          # GFM 渲染与摘要
 ├── admin_pages.go       # 后台页面
+├── ipdb.go              # IP 库加载、校验、下载、备份、热替换与定期更新
+├── admin_ipdb.go        # 后台 IP 地址库页面与更新/上传/回滚操作
 ├── actions.go           # 前后台写操作、上传、抓取、整站 tar.gz 备份
 ├── backup.go            # 文章 JSON 导入导出
 ├── templates/           # HTML 外壳（Go html/template）
 ├── static/              # style.css / themes.css / uploads
+├── data/                # 内置 IP 库、省级地图数据；运行时外部库在 data/ipdb/
 ├── deploy/
 │   ├── install-go.sh    # 旧版合并安装入口
 │   ├── install-direct.sh # 纯 Go 直连安装
@@ -100,7 +104,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 ```bash
 # 1. 生成带两份手册的 Linux 发布包
-bash deploy/package-linux.sh 2.2.26-build
+bash deploy/package-linux.sh 2.2.27-build
 
 # 2. 新装（二选一）
 sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh

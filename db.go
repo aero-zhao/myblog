@@ -252,6 +252,20 @@ UC网盘
 	"pwd_req_special":    "1",
 	"pwd_forbid_name":    "1",
 	"pwd_forbid_common":  "1",
+	"ipdb_source_url":    ipdbDefaultSourceURL,
+	"ipdb_auto_enabled":  "1",
+	"ipdb_check_hours":   "24",
+	"ipdb_last_check":    "",
+	"ipdb_last_result":   "",
+	"ipdb_source":        "内置库",
+	"ipdb_sha256":        "",
+	"ipdb_size":          "0",
+	"ipdb_loaded_at":     "",
+	"ipdb_data_date":     ipdbEmbeddedDate,
+	"ipdb_commit":        ipdbEmbeddedCommit,
+	"ipdb_etag":          "",
+	"ipdb_etag_url":      "",
+	"ipdb_last_modified": "",
 }
 
 func splitProviderNames(raw string) []string {
@@ -320,6 +334,8 @@ type App struct {
 	visitMapMu    sync.Mutex
 	visitMapAt    time.Time
 	visitMapCache visitMapData
+
+	ipdbUpdateMu sync.Mutex
 }
 
 type hitBucket struct {

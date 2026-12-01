@@ -47,14 +47,14 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 推荐直接用仓库脚本生成带文档的完整包：
 
 ```bash
-bash deploy/package-linux.sh 2.2.26-build
+bash deploy/package-linux.sh 2.2.27-build
 ```
 
 产物：
 
 ```text
-2.2.26-build/
-  myblog-2.2.26-linux.tar.gz
+2.2.27-build/
+  myblog-2.2.27-linux.tar.gz
   myblog-linux-amd64
 ```
 
@@ -238,6 +238,34 @@ firewall-cmd --reload
 `/admin/logs` 提供日志级别、单文件上限、轮转份数、保留天数、清理间隔、文件列表与最近 300 行。
 
 > 日志级别目前只保存配置，标准库 `log` 输出仍会全部写盘；按级别过滤尚未接入。
+
+### 8.1 IP 地址库更新
+
+2.2.27 起 IP 库支持后台热更新，线上路径：
+
+| 用途 | 路径 |
+|---|---|
+| 外部库（优先加载） | `/opt/myblog/data/ipdb/ip2region_v4.xdb` |
+| 替换前备份 | `/opt/myblog/data/ipdb/backup/`，最多 8 份 |
+| 内置兜底库 | 编进二进制，不落盘；后台「恢复内置库」会删除外部库并切回 |
+
+后台「站点 → IP 地址库」可以配置 HTTPS 更新源、启用定期检查、立即检查、上传 `.xdb`、回滚和恢复内置库。默认 24 小时检查一次，进程启动 1 分钟后首查；在线更新会先下载到临时文件，校验可解析并试查 IPv4，再备份旧库并原子重命名，最后热切换查询器，不需要重启服务。
+
+检查命令：
+
+```bash
+ls -lh /opt/myblog/data/ipdb /opt/myblog/data/ipdb/backup
+curl -s http://127.0.0.1:8080/healthz
+journalctl -u myblog -n 50 --no-pager | grep -i ipdb
+```
+
+注意事项：
+
+- 更新源只允许 HTTPS，不能带 URL 账号密码，不能填本机/内网 IP 字面地址；域名解析结果不做拦截，避免代理或 CDN 环境误杀。
+- 在线下载失败、校验失败或磁盘写入失败时保留旧库，线上查询不中断；失败原因显示在后台「最近结果」。
+- 外部库和备份目录需要对服务进程可写；以 root 运行时 `data/ipdb` 会自动创建。
+- 发布包仍内置 `data/ip2region_v4.xdb` 作为兜底，不要从仓库删除；首次安装不需要额外下载。
+- 手工替换也可以先停服务，把新库放到 `data/ipdb/ip2region_v4.xdb`，再启动并检查 `/admin/ipdb` 的来源、SHA256 和「测试 IP」；不建议直接覆盖正在使用的文件，避免读到半包。
 
 ## 9. 备份与恢复
 

@@ -4,6 +4,7 @@ data/*.db-*
 data/*.sqlite
 data/*.sqlite3
 data/port.conf
+data/ipdb/
 logs/*
 !logs/.gitkeep
 backup/*
@@ -22,6 +23,9 @@ venv/
 myblog
 myblog.exe
 myblog-test.exe
+myblog-ipdb-test.exe
+myblog-ipdb-test.exe~
+ipdb-test.*.log
 myblog-linux-amd64
 myblog-linux-arm64
 *.test

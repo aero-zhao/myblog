@@ -91,6 +91,7 @@ textarea{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-hei
 .tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:8px 6px}
 .tbl td{border-bottom:1px solid var(--line2);padding:8px 6px;vertical-align:middle}
+.tbl .breakall{word-break:break-all}
 .tbl .ops{white-space:nowrap}
 .tbl .ops form{display:inline}
 .urlcell{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
