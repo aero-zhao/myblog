@@ -108,8 +108,8 @@ func (a *App) postGuestbook(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/guestbook?err="+urlq("昵称必填，内容 3–500 字"), http.StatusSeeOther)
 		return
 	}
-	_, err := a.DB.Exec("INSERT INTO guestbook(name,contact,content,ip,ua,created_at,visible) VALUES(?,?,?,?,?,?,1)",
-		truncate(name, 30), truncate(r.FormValue("contact"), 80), content, ip, truncate(r.UserAgent(), 300), nowStr())
+	_, err := a.DB.Exec("INSERT INTO guestbook(name,contact,content,ip,ua,ip_region,created_at,visible) VALUES(?,?,?,?,?,?,?,1)",
+		truncate(name, 30), truncate(r.FormValue("contact"), 80), content, ip, truncate(r.UserAgent(), 300), lookupIPRegion(ip), nowStr())
 	if err != nil {
 		http.Redirect(w, r, "/guestbook?err="+urlq("保存失败"), http.StatusSeeOther)
 		return
@@ -329,7 +329,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"

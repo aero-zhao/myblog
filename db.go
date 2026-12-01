@@ -92,6 +92,7 @@ type Guestbook struct {
 	Contact   string
 	Content   string
 	IP        string
+	IPRegion  string
 	UA        string
 	CreatedAt string
 	Visible   int
@@ -161,7 +162,7 @@ CREATE TABLE IF NOT EXISTS posts (
 CREATE TABLE IF NOT EXISTS cats (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,desc TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS links (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,name TEXT NOT NULL,provider TEXT DEFAULT '',url TEXT DEFAULT '',code TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS friends (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
-CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',contact TEXT DEFAULT '',content TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',visible INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',contact TEXT DEFAULT '',content TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',ip_region TEXT DEFAULT '',created_at TEXT DEFAULT '',visible INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS link_apps (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',contact TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',status TEXT DEFAULT 'pending');
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT DEFAULT 'suggest',content TEXT NOT NULL,contact TEXT DEFAULT '',page TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',handled INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS post_perms (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,user_id INTEGER NOT NULL,granted_by INTEGER DEFAULT 0,created_at TEXT DEFAULT '');
@@ -225,6 +226,7 @@ UC网盘
 	"list_cols":          "2",
 	"feedback_on":        "1",
 	"guestbook_on":       "1",
+	"guestbook_show_loc": "1",
 	"link_apply_on":      "1",
 	"form_back_sec":      "5",
 	"guestbook_intro":    "写下问题、建议或想说的话。昵称会公开展示，联系方式只给站长看。",
@@ -449,6 +451,12 @@ func migrateDB(db *sql.DB) error {
 	lcols := tableCols(db, "links")
 	if !lcols["enabled"] {
 		if _, err := db.Exec("ALTER TABLE links ADD COLUMN enabled INTEGER DEFAULT 1"); err != nil {
+			return err
+		}
+	}
+	gcols := tableCols(db, "guestbook")
+	if !gcols["ip_region"] {
+		if _, err := db.Exec("ALTER TABLE guestbook ADD COLUMN ip_region TEXT DEFAULT ''"); err != nil {
 			return err
 		}
 	}

@@ -383,14 +383,20 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var count int
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM guestbook WHERE visible=1").Scan(&count)
-	rows, _ := a.DB.Query("SELECT id,name,contact,content,created_at FROM guestbook WHERE visible=1 ORDER BY id DESC LIMIT 200")
+	rows, _ := a.DB.Query("SELECT id,name,contact,content,ip_region,created_at FROM guestbook WHERE visible=1 ORDER BY id DESC LIMIT 200")
 	var list strings.Builder
 	if rows != nil {
 		for rows.Next() {
 			var id int64
-			var name, contact, content, created string
-			if rows.Scan(&id, &name, &contact, &content, &created) == nil {
-				list.WriteString(`<div class="gb-item"><span class="gb-ava">` + esc(firstGlyph(name)) + `</span><div class="gb-main"><div class="gb-top"><b>` + esc(name) + `</b><time>` + esc(created) + `</time></div><p class="gb-text">` + esc(content) + `</p></div></div>`)
+			var name, contact, content, region, created string
+			if rows.Scan(&id, &name, &contact, &content, &region, &created) == nil {
+				meta := `<time>` + esc(created) + `</time>`
+				if st["guestbook_show_loc"] == "1" {
+					if loc := publicIPRegion(region); loc != "" {
+						meta = `<span class="gb-loc">📍 ` + esc(loc) + `</span>` + meta
+					}
+				}
+				list.WriteString(`<div class="gb-item"><span class="gb-ava">` + esc(firstGlyph(name)) + `</span><div class="gb-main"><div class="gb-top"><b>` + esc(name) + `</b><div class="gb-meta">` + meta + `</div></div><p class="gb-text">` + esc(content) + `</p></div></div>`)
 			}
 		}
 		rows.Close()
@@ -405,6 +411,10 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 	if e := r.URL.Query().Get("err"); e != "" {
 		msg = `<p class="form-flash bad">` + esc(e) + `</p>`
 	}
+	locTip := ""
+	if st["guestbook_show_loc"] == "1" {
+		locTip = `<li>属地只显示到省份或国家，完整 IP 仅站长可见。</li>`
+	}
 	body := `<section class="page-hero">` +
 		`<span class="page-hero-icon">💬</span>` +
 		`<div class="page-hero-main"><p class="eyebrow">GUESTBOOK</p><h1>留言板</h1><p class="page-hero-sub">` + esc(st["guestbook_intro"]) + `</p></div>` +
@@ -415,7 +425,7 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 		`<div class="field-grid"><label class="field"><span>昵称 <em>必填</em></span><input name="name" maxlength="30" required placeholder="怎么称呼你"></label><label class="field"><span>联系方式 <em>可选</em></span><input name="contact" maxlength="80" placeholder="邮箱 / QQ（仅站长可见）"></label></div>` +
 		`<label class="field"><span>留言内容 <em>必填</em></span><textarea name="content" rows="6" maxlength="500" required placeholder="写下问题、建议或想说的话，3–500 字"></textarea></label>` +
 		`<div class="form-foot"><span class="form-hint">请勿发布广告、攻击性内容；站长可隐藏不合规留言。</span><button class="btn" type="submit">提交留言</button></div></form></section>` +
-		`<aside class="plain-card interact-side"><h3>留言须知</h3><ul class="tip-list"><li>昵称和留言内容会公开展示。</li><li>联系方式只给站长看，不会出现在留言列表。</li><li>同一 IP 60 秒内只能提交一次。</li><li>提交成功后会自动返回首页。</li></ul><div class="side-callout"><b>想私下联系？</b><span>可以走 <a href="/feedback">反馈建议</a>，留下联系方式。</span></div></aside></div>` +
+		`<aside class="plain-card interact-side"><h3>留言须知</h3><ul class="tip-list"><li>昵称和留言内容会公开展示。</li>` + locTip + `<li>联系方式只给站长看，不会出现在留言列表。</li><li>同一 IP 60 秒内只能提交一次。</li><li>提交成功后会自动返回首页。</li></ul><div class="side-callout"><b>想私下联系？</b><span>可以走 <a href="/feedback">反馈建议</a>，留下联系方式。</span></div></aside></div>` +
 		`<section class="plain-card interact-card"><div class="card-head"><div><h2>最近留言</h2><p class="meta">按时间倒序，最多显示 200 条。</p></div><span class="card-badge">共 ` + strconv.Itoa(count) + ` 条</span></div><div class="gb-list">` + list.String() + `</div></section>`
 	a.renderFront(w, r, "留言板", body, st, lang, "guestbook", "", "", false)
 }

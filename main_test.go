@@ -677,3 +677,74 @@ func TestRequireLoginEnforcesPasswordAndTwoFA(t *testing.T) {
 		t.Fatalf("password change must stay reachable under 2FA policy, got %s", w.Header().Get("Location"))
 	}
 }
+
+func TestIPRegionFormatting(t *testing.T) {
+	cases := []struct {
+		raw        string
+		wantPublic string
+		wantAdmin  string
+	}{
+		{"中国|北京|北京市|中国联通|CN", "北京", "北京 · 中国联通"},
+		{"中国|广东省|深圳市|电信|CN", "广东", "广东 · 深圳 · 电信"},
+		{"美国|加利福尼亚州|洛杉矶|Comcast|US", "美国", "美国 · 加利福尼亚州 · 洛杉矶 · Comcast"},
+		{"中国|0|北京市|北京市|联通", "北京", "北京 · 联通"},
+		{"内网", "内网", "内网"},
+		{"", "", "未知"},
+	}
+	for _, c := range cases {
+		if got := publicIPRegion(c.raw); got != c.wantPublic {
+			t.Fatalf("publicIPRegion(%q) = %q, want %q", c.raw, got, c.wantPublic)
+		}
+		if got := adminIPRegion(c.raw); got != c.wantAdmin {
+			t.Fatalf("adminIPRegion(%q) = %q, want %q", c.raw, got, c.wantAdmin)
+		}
+	}
+}
+
+func TestIPRegionLookup(t *testing.T) {
+	cases := []string{"114.114.114.114", "223.5.5.5", "8.8.8.8", "127.0.0.1", "::1"}
+	for _, ip := range cases {
+		raw := lookupIPRegion(ip)
+		t.Logf("%s -> raw=%q public=%q admin=%q", ip, raw, publicIPRegion(raw), adminIPRegion(raw))
+		if ip == "127.0.0.1" || ip == "::1" {
+			if raw != "内网" {
+				t.Fatalf("%s: private/loopback region = %q", ip, raw)
+			}
+		}
+	}
+}
+
+func TestGuestbookStoresIPRegion(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "guestbook-geo-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := setSetting(db, "trust_proxy", "1"); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{Cfg: Config{BehindProxy: true}, DB: db, hits: map[string]*hitBucket{}}
+	form := url.Values{"name": {"测试访客"}, "content": {"这条留言用于验证 IP 属地。"}}
+	r := httptest.NewRequest("POST", "http://example.com/guestbook", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("X-Forwarded-For", "114.114.114.114")
+	r.RemoteAddr = "127.0.0.1:12345"
+	w := httptest.NewRecorder()
+	app.postGuestbook(w, r)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
+	}
+	var ip, region string
+	if err := db.QueryRow("SELECT ip,ip_region FROM guestbook ORDER BY id DESC LIMIT 1").Scan(&ip, &region); err != nil {
+		t.Fatal(err)
+	}
+	if ip != "114.114.114.114" {
+		t.Fatalf("stored ip = %q", ip)
+	}
+	if !strings.Contains(region, "江苏省") || publicIPRegion(region) != "江苏" {
+		t.Fatalf("stored region = %q, public = %q", region, publicIPRegion(region))
+	}
+}

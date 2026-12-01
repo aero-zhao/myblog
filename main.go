@@ -48,6 +48,7 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &App{Cfg: cfg, DB: db, Tpl: tpl, Auth: newAuth(db, cfg), hits: map[string]*hitBucket{}}
+	app.backfillGuestbookRegions()
 	app.startAccessLogger()
 	// 清理过期会话与临时封禁
 	go app.cleanupLoop()

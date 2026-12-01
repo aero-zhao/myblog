@@ -571,8 +571,11 @@ body.plain-mode .foot{display:none}
   justify-content:center;background:var(--tag-bg);color:var(--accent);font-weight:700;font-size:13px}
 .gb-main{min-width:0;flex:1}
 .gb-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.gb-top b{font-size:13px;color:var(--title)}
+.gb-top b{font-size:13px;color:var(--title);min-width:0;overflow-wrap:anywhere}
 .gb-top time{font-size:11px;color:var(--muted);white-space:nowrap}
+.gb-meta{display:flex;align-items:baseline;gap:8px;margin-left:auto;flex-shrink:0}
+.gb-loc{font-size:11px;color:var(--muted);white-space:nowrap}
+.region-cell{font-size:12px;color:var(--muted);white-space:nowrap}
 .gb-text{margin:5px 0 0;white-space:pre-wrap;word-break:break-word;line-height:1.7;font-size:13.5px;color:var(--text)}
 @media(max-width:640px){
   .home-interact{grid-template-columns:minmax(0,1fr)}

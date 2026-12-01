@@ -586,7 +586,7 @@ func (a *App) adminGuestbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	only := r.URL.Query().Get("only")
-	q := "SELECT id,name,contact,content,ip,ua,created_at,visible FROM guestbook"
+	q := "SELECT id,name,contact,content,ip,ip_region,ua,created_at,visible FROM guestbook"
 	if only == "hidden" {
 		q += " WHERE visible=0"
 	}
@@ -596,13 +596,13 @@ func (a *App) adminGuestbook(w http.ResponseWriter, r *http.Request) {
 	if rows != nil {
 		for rows.Next() {
 			var x Guestbook
-			if rows.Scan(&x.ID, &x.Name, &x.Contact, &x.Content, &x.IP, &x.UA, &x.CreatedAt, &x.Visible) == nil {
-				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="fbcell">` + esc(x.Content) + `</td><td>` + esc(x.Contact) + `</td><td>` + esc(x.IP) + `</td><td>` + esc(cutDate(x.CreatedAt)) + `</td><td>` + map[bool]string{true: "显示", false: "隐藏"}[x.Visible == 1] + `</td><td class="ops"><form method="post" action="/admin/guestbook/toggle"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini">切换</button></form><form method="post" action="/admin/guestbook/delete"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini danger" onclick="return confirm('删除？')">删除</button></form></td></tr>`)
+			if rows.Scan(&x.ID, &x.Name, &x.Contact, &x.Content, &x.IP, &x.IPRegion, &x.UA, &x.CreatedAt, &x.Visible) == nil {
+				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="fbcell">` + esc(x.Content) + `</td><td>` + esc(x.Contact) + `</td><td>` + esc(x.IP) + `</td><td class="region-cell">` + esc(adminIPRegion(x.IPRegion)) + `</td><td>` + esc(cutDate(x.CreatedAt)) + `</td><td>` + map[bool]string{true: "显示", false: "隐藏"}[x.Visible == 1] + `</td><td class="ops"><form method="post" action="/admin/guestbook/toggle"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini">切换</button></form><form method="post" action="/admin/guestbook/delete"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini danger" onclick="return confirm('删除？')">删除</button></form></td></tr>`)
 			}
 		}
 		rows.Close()
 	}
-	body := `<section class="panel"><h2>留言板</h2><div class="adm-status"><a href="/admin/guestbook" class="` + map[bool]string{true: "on", false: ""}[only == ""] + `">全部</a><a href="/admin/guestbook?only=hidden" class="` + map[bool]string{true: "on", false: ""}[only == "hidden"] + `">已隐藏</a></div><div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>昵称</th><th>内容</th><th>联系方式</th><th>IP</th><th>时间</th><th>状态</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>`
+	body := `<section class="panel"><h2>留言板</h2><div class="adm-status"><a href="/admin/guestbook" class="` + map[bool]string{true: "on", false: ""}[only == ""] + `">全部</a><a href="/admin/guestbook?only=hidden" class="` + map[bool]string{true: "on", false: ""}[only == "hidden"] + `">已隐藏</a></div><div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>昵称</th><th>内容</th><th>联系方式</th><th>IP</th><th>属地</th><th>时间</th><th>状态</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>`
 	a.renderAdmin(w, r, u, "留言板", "访客留言与联系方式", "guestbook", body, r.URL.Query().Get("msg"))
 }
 
@@ -796,7 +796,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<label>下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）<textarea name="dl_providers" rows="6">` + esc(st["dl_providers"]) + `</textarea></label>` +
 		`<label>回收站保留天数（0 表示不自动清理，默认 30 天）<input name="trash_keep_days" type="number" min="0" max="3650" value="` + esc(st["trash_keep_days"]) + `"></label>` +
 		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
-		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="guestbook_show_loc" value="1"` + checked(st["guestbook_show_loc"] == "1") + `>留言显示属地</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label>提交成功后返回首页（秒，0 表示不自动返回）<input name="form_back_sec" type="number" min="0" max="120" value="` + esc(st["form_back_sec"]) + `"></label></div>` +
 		`<label>留言板说明<textarea name="guestbook_intro" rows="2">` + esc(st["guestbook_intro"]) + `</textarea></label>` +
 		`<label>友链申请说明<textarea name="apply_intro" rows="2">` + esc(st["apply_intro"]) + `</textarea></label>` +
