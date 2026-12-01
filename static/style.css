@@ -142,24 +142,32 @@ textarea{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-hei
 .fmenu-btn em{font-style:normal;font-size:11px;background:var(--chip-bg);border:1px solid var(--chip-bd);
   color:var(--accent);border-radius:999px;padding:0 6px}
 .fmenu-ic{font-size:12px}
-.fmenu-pop{position:absolute;right:0;top:calc(100% + 10px);width:340px;max-width:86vw;background:var(--panel);
-  border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 38px rgba(0,0,0,.35);padding:14px;display:none;z-index:60}
+.fmenu-pop{position:absolute;right:0;top:calc(100% + 10px);width:420px;max-width:min(86vw,420px);background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 38px rgba(0,0,0,.35);padding:14px;display:none;z-index:60;
+  max-height:min(72vh,560px);overflow-y:auto;overscroll-behavior:contain}
 .fmenu.open .fmenu-pop{display:block}
-.fmenu-title{margin:0 0 10px;font-size:12px;color:var(--muted);letter-spacing:.12em}
-.fmenu-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.topbar nav .flink{display:flex;align-items:center;gap:9px;margin:0;padding:7px 8px;border-radius:9px;
-  border:1px solid transparent;font-size:13px;color:var(--text)}
-.topbar nav .flink:hover{background:var(--panel2);border-color:var(--line);text-decoration:none}
-.flogo{position:relative;flex:0 0 30px;width:30px;height:30px}
+.fmenu-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.fmenu-title{margin:0;font-size:12px;color:var(--muted);letter-spacing:.12em}
+.fmenu-count{flex:0 0 auto;font-size:11px;color:var(--muted);background:var(--panel2);
+  border:1px solid var(--line2);border-radius:999px;padding:1px 8px}
+.fmenu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.fmenu .flink{display:flex;align-items:center;gap:9px;min-width:0;margin:0;padding:8px 9px;border-radius:9px;
+  border:1px solid transparent;font-size:13px;color:var(--text);text-decoration:none}
+.fmenu .flink:hover{background:var(--panel2);border-color:var(--line);text-decoration:none}
+.flogo{position:relative;display:block;flex:0 0 30px;width:30px;height:30px}
 .flogo em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:8px;
-  color:#fff;font-style:normal;font-weight:700;font-size:13px;text-transform:uppercase}
+  color:#fff;font-style:normal;font-weight:700;font-size:13px;text-transform:uppercase;line-height:1}
 .flogo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:8px;background:var(--panel2)}
-.fmeta{min-width:0;display:flex;flex-direction:column;line-height:1.35}
-.fmeta b{font-size:13px;color:var(--title);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmeta i{font-style:normal;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmeta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.fmeta b{font-size:12.5px;color:var(--title);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmeta i{font-style:normal;font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmenu-foot{margin-top:10px;padding-top:9px;border-top:1px solid var(--line2);display:flex;justify-content:flex-end}
+.fmenu-foot a{font-size:11.5px;color:var(--accent);text-decoration:none}
+.fmenu-foot a:hover{text-decoration:underline}
 @media(max-width:720px){
   .fmenu{margin-left:10px}
-  .fmenu-pop{position:fixed;left:12px;right:12px;top:60px;width:auto;max-width:none}
+  .fmenu-pop{position:fixed;left:12px;right:12px;top:60px;width:auto;max-width:none;
+    max-height:calc(100vh - 78px);padding:12px}
   .fmenu-grid{grid-template-columns:1fr}
 }
 
@@ -787,6 +795,26 @@ body.plain-mode .foot{display:none}
 .trend .bar i{display:block;height:8px;border-radius:6px;background:var(--accent);min-width:1px}
 .trend .bar b{text-align:right;color:var(--title);font-variant-numeric:tabular-nums}
 .code-editor{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-height:1.65;min-height:420px}
+.editor-guide{margin:4px 0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);overflow:hidden}
+.editor-guide summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 13px;color:var(--title)}
+.editor-guide summary::-webkit-details-marker{display:none}
+.editor-guide summary span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.editor-guide summary b{font-size:13px;font-weight:600}
+.editor-guide summary i{font-style:normal;font-size:11px;color:var(--muted)}
+.editor-guide summary u{text-decoration:none;font-size:11px;color:var(--accent);white-space:nowrap}
+.editor-guide[open] summary{border-bottom:1px solid var(--line2)}
+.editor-guide-body{padding:12px 13px 13px;display:grid;grid-template-columns:1.12fr .88fr;gap:14px}
+.guide-card b{display:block;font-size:12px;color:var(--title);margin-bottom:8px}
+.guide-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 9px;margin:0;font-size:12px}
+.guide-list dt{color:var(--muted);white-space:nowrap}
+.guide-list dd{margin:0;min-width:0}
+.guide-list code,.guide-card li code{font-family:"JetBrains Mono",Consolas,monospace;font-size:11px;line-height:1.55;
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px;word-break:break-all}
+.guide-path{margin:0 0 8px;font-size:11.5px;color:var(--accent2);line-height:1.6}
+.guide-card ul{margin:0;padding-left:16px;color:var(--muted);font-size:11.5px;line-height:1.75}
+.guide-card li{margin-bottom:3px}
+@media(max-width:720px){.editor-guide-body{grid-template-columns:1fr}.editor-guide summary u{display:none}}
 .pager a,.pager span{display:inline-block;min-width:34px;text-align:center;font-size:13px;border:1px solid var(--line);border-radius:7px;padding:4px 10px;background:var(--panel);color:var(--muted)}
 .pager a:hover{color:var(--title);border-color:var(--accent);text-decoration:none}
 .pager a.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}

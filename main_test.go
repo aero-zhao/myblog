@@ -346,3 +346,40 @@ func TestAdminListSizeAndURL(t *testing.T) {
 		t.Fatalf("adminListURL = %q, want %q", got, want)
 	}
 }
+
+func TestFriendMenuLayoutAndApplyLink(t *testing.T) {
+	st := Settings{"friend_links": "", "link_apply_on": "1"}
+	page := friendMenu(st, []Friend{{Name: "筏然的小窝", URL: "jf.xiaoranj.com", Note: "技术笔记"}}, "zh")
+	for _, want := range []string{
+		`<div class="fmenu-head">`,
+		`<span class="fmenu-count">1 个友站</span>`,
+		`<span class="flogo">`,
+		`<span class="fmeta"><b>筏然的小窝</b><i>技术笔记</i></span>`,
+		`/apply-link`,
+		`申请友链`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("friend menu missing %q: %s", want, page)
+		}
+	}
+	st["link_apply_on"] = "0"
+	if page := friendMenu(st, nil, "zh"); strings.Contains(page, "/apply-link") {
+		t.Fatalf("apply link should be hidden: %s", page)
+	}
+}
+
+func TestNewPostTemplateAndGuide(t *testing.T) {
+	for _, want := range []string{"## 背景", "## 操作步骤", "## 配置示例", "## 验证结果", "## 注意事项", "```bash"} {
+		if !strings.Contains(defaultPostTemplate, want) {
+			t.Fatalf("default template missing %q", want)
+		}
+	}
+	for _, want := range []string{"## 小节标题", "systemctl status nginx", "/static/uploads/", "&lt;script&gt;"} {
+		if !strings.Contains(postEditorGuide, want) {
+			t.Fatalf("editor guide missing %q", want)
+		}
+	}
+	if strings.Contains(postEditorGuide, "<script>") {
+		t.Fatal("editor guide must not contain a literal script tag")
+	}
+}

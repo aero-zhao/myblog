@@ -318,6 +318,40 @@ func adminListURL(base, status, q string, ps, page int) string {
 	return base + "?" + v.Encode()
 }
 
+const defaultPostTemplate = "## 背景\n\n" +
+	"说明为什么要做这件事，以及涉及的环境、版本或现象。\n\n" +
+	"## 操作步骤\n\n" +
+	"1. 第一步：...\n" +
+	"2. 第二步：...\n\n" +
+	"## 配置示例\n\n" +
+	"```bash\n" +
+	"# 在这里粘贴命令\n" +
+	"```\n\n" +
+	"## 验证结果\n\n" +
+	"- 执行的命令：`...`\n" +
+	"- 预期结果：...\n\n" +
+	"## 注意事项\n\n" +
+	"- ...\n"
+
+const postEditorGuide = `<div class="editor-guide-body">` +
+	`<div class="guide-card"><b>Markdown 常用写法</b><dl class="guide-list">` +
+	`<dt>标题</dt><dd><code>## 小节标题</code></dd>` +
+	`<dt>步骤</dt><dd><code>1. 第一步</code></dd>` +
+	`<dt>列表</dt><dd><code>- 要点</code></dd>` +
+	`<dt>加粗</dt><dd><code>**重点内容**</code></dd>` +
+	`<dt>行内代码</dt><dd><code>&#96;命令&#96;</code></dd>` +
+	`<dt>代码块</dt><dd><code>&#96;&#96;&#96;bash<br>systemctl status nginx<br>&#96;&#96;&#96;</code></dd>` +
+	`<dt>链接</dt><dd><code>[说明](https://example.com)</code></dd>` +
+	`<dt>图片</dt><dd><code>![图片说明](/static/uploads/xxx.png)</code></dd>` +
+	`</dl></div>` +
+	`<div class="guide-card"><b>推荐正文结构</b><p class="guide-path">背景 → 操作步骤 → 配置示例 → 验证结果 → 注意事项</p><ul>` +
+	`<li>标题从 <code>##</code> 开始，页面标题已由上方「标题」字段生成。</li>` +
+	`<li>命令行、配置和报错放进代码块，并标明语言（bash、yaml、json 等）。</li>` +
+	`<li>图片先上传到本站，再用 <code>![说明](/static/uploads/文件名)</code> 引用。</li>` +
+	`<li>切换到 HTML 时只粘贴可信内容，不要包含 <code>&lt;script&gt;</code>。</li>` +
+	`</ul></div>` +
+	`</div>`
+
 func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 	u, ok := requireLogin(a, w, r)
 	if !ok {
@@ -371,19 +405,31 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 	if editFormat == "md" {
 		editContent = p.ContentMD
 	}
+	if p.ID == 0 && strings.TrimSpace(editContent) == "" {
+		editContent = defaultPostTemplate
+	}
+	guideOpen := ""
+	if p.ID == 0 {
+		guideOpen = " open"
+	}
 	body := `<form method="post" action="/admin/post/save" class="panel form"><input type="hidden" name="id" value="` + editID + `">` +
 		`<div class="formrow"><label>标题<input name="title" value="` + esc(p.Title) + `" required maxlength="200"></label><label>分类<select name="category">` + catOpts.String() + `</select></label><label>发布日期<input name="created_at" value="` + esc(p.CreatedAt) + `" placeholder="2026-11-30 10:00"></label></div>` +
 		`<label>摘要<textarea name="summary" rows="2" maxlength="300">` + esc(p.Summary) + `</textarea></label>` +
 		`<label>标签<input name="tags" value="` + esc(p.Tags) + `" placeholder="用逗号分隔"></label>` +
 		`<label>正文格式<select name="content_format"><option value="md"` + selIf(editFormat == "md") + `>Markdown（推荐）</option><option value="html"` + selIf(editFormat == "html") + `>HTML</option></select></label>` +
-		`<label>正文<textarea name="content" rows="22" class="code-editor">` + esc(editContent) + `</textarea></label>` +
+		`<details class="editor-guide"` + guideOpen + `><summary><span><b>正文格式规范</b><i>Markdown 常用写法与推荐结构</i></span><u>展开 / 收起</u></summary>` + postEditorGuide + `</details>` +
+		`<label>正文<textarea name="content" rows="22" class="code-editor" placeholder="Markdown：## 标题、1. 步骤、代码块、- 列表；新文章已填入默认模板，可直接替换。">` + esc(editContent) + `</textarea></label>` +
 		`<div class="chk"><label><input type="checkbox" name="published" value="1"` + checked(p.Published == 1) + `>发布</label></div>` +
 		`<h3>下载资源</h3><div id="dlRows">` + dlRows.String() + `</div><button type="button" class="mini" id="dlAdd">+ 添加下载项</button>` +
 		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a></div></form>` +
 		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
 	_ = p
 	_ = id
-	a.renderAdmin(w, r, u, "编辑文章", "支持 Markdown、标签与多条下载资源", "post", body, r.URL.Query().Get("msg"))
+	pageTitle, pageSub := "编辑文章", "支持 Markdown、标签与多条下载资源"
+	if p.ID == 0 {
+		pageTitle, pageSub = "写新文章", "正文已填入默认模板，按格式规范替换即可"
+	}
+	a.renderAdmin(w, r, u, pageTitle, pageSub, "post", body, r.URL.Query().Get("msg"))
 }
 
 func dlProviderSelect(st Settings, current string) string {

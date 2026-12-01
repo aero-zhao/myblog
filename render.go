@@ -234,7 +234,7 @@ func friendMenu(st Settings, fs []Friend, lang string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(`<div class="fmenu"><button type="button" class="fmenu-btn" aria-expanded="false"><span class="fmenu-ic">🔗</span>` + esc(tr(lang, "友链", "Friends")) + `<em>` + strconv.Itoa(len(items)) + `</em></button><div class="fmenu-pop"><p class="fmenu-title">` + esc(tr(lang, "友情链接", "Friend links")) + `</p><div class="fmenu-grid">`)
+	b.WriteString(`<div class="fmenu"><button type="button" class="fmenu-btn" aria-expanded="false"><span class="fmenu-ic">🔗</span>` + esc(tr(lang, "友链", "Friends")) + `<em>` + strconv.Itoa(len(items)) + `</em></button><div class="fmenu-pop"><div class="fmenu-head"><p class="fmenu-title">` + esc(tr(lang, "友情链接", "Friend links")) + `</p><span class="fmenu-count">` + strconv.Itoa(len(items)) + ` ` + esc(tr(lang, "个友站", "sites")) + `</span></div><div class="fmenu-grid">`)
 	for _, it := range items {
 		note := it.note
 		if note == "" {
@@ -244,7 +244,11 @@ func friendMenu(st Settings, fs []Friend, lang string) string {
 		}
 		b.WriteString(`<a class="flink" href="` + esc(it.url) + `" target="_blank" rel="noopener" title="` + esc(it.name) + `">` + it.logo + `<span class="fmeta"><b>` + esc(it.name) + `</b><i>` + esc(note) + `</i></span></a>`)
 	}
-	b.WriteString(`</div></div></div>`)
+	b.WriteString(`</div>`)
+	if st["link_apply_on"] == "1" {
+		b.WriteString(`<div class="fmenu-foot"><a href="/apply-link">` + esc(tr(lang, "申请友链 →", "Apply for a link →")) + `</a></div>`)
+	}
+	b.WriteString(`</div></div>`)
 	return b.String()
 }
 
