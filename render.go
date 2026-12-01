@@ -2,7 +2,6 @@ package main
 
 import (
 	"embed"
-	"fmt"
 	"html"
 	"html/template"
 	"io"
@@ -269,31 +268,37 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
 }
 
-func visitMapHTML(vm visitMapData, lang string) string {
+func visitMapMax(vm visitMapData) int {
 	maxN := 0
 	for _, n := range vm.Provinces {
 		if n > maxN {
 			maxN = n
 		}
 	}
-	level := func(n int) int {
-		if n <= 0 || maxN <= 0 {
-			return 0
-		}
-		r := math.Log1p(float64(n)) / math.Log1p(float64(maxN))
-		switch {
-		case r >= 0.88:
-			return 4
-		case r >= 0.68:
-			return 3
-		case r >= 0.42:
-			return 2
-		default:
-			return 1
-		}
+	return maxN
+}
+
+func visitMapLevel(n, maxN int) int {
+	if n <= 0 || maxN <= 0 {
+		return 0
 	}
+	r := math.Log1p(float64(n)) / math.Log1p(float64(maxN))
+	switch {
+	case r >= 0.88:
+		return 4
+	case r >= 0.68:
+		return 3
+	case r >= 0.42:
+		return 2
+	default:
+		return 1
+	}
+}
+
+func visitMapSVG(vm visitMapData, lang, class string) string {
+	maxN := visitMapMax(vm)
 	var svg strings.Builder
-	svg.WriteString(`<svg class="vm-svg" viewBox="` + chinaMapViewBox + `" role="img" aria-label="` + esc(tr(lang, "中国各地访问分布地图", "China visitor distribution map")) + `" preserveAspectRatio="xMidYMid meet">`)
+	svg.WriteString(`<svg class="vm-svg ` + class + `" viewBox="` + chinaMapViewBox + `" role="img" aria-label="` + esc(tr(lang, "中国各地访问分布地图", "China visitor distribution map")) + `" preserveAspectRatio="xMidYMid meet">`)
 	for _, s := range chinaMapShapes {
 		if s.Line {
 			svg.WriteString(`<path class="vm-line" d="` + s.Path + `"></path>`)
@@ -301,28 +306,50 @@ func visitMapHTML(vm visitMapData, lang string) string {
 		}
 		n := vm.Provinces[s.Name]
 		title := s.Name + "：" + strconv.Itoa(n) + " " + tr(lang, "次", "views")
-		svg.WriteString(`<path class="vm-p vm-l` + strconv.Itoa(level(n)) + `" d="` + s.Path + `" data-region="` + esc(s.Name) + `" aria-label="` + esc(title) + `"><title>` + esc(title) + `</title></path>`)
+		svg.WriteString(`<path class="vm-p vm-l` + strconv.Itoa(visitMapLevel(n, maxN)) + `" d="` + s.Path + `" data-region="` + esc(s.Name) + `" aria-label="` + esc(title) + `"><title>` + esc(title) + `</title></path>`)
 	}
 	svg.WriteString(`</svg>`)
+	return svg.String()
+}
 
+func visitMapRankList(vm visitMapData, lang string, limit int) string {
+	maxN := visitMapMax(vm)
 	var top strings.Builder
-	if len(vm.Top) > 0 {
-		limit := len(vm.Top)
-		if limit > 5 {
-			limit = 5
-		}
-		for i := 0; i < limit; i++ {
-			item := vm.Top[i]
-			width := 100
-			if maxN > 0 {
-				width = item.Count * 100 / maxN
-				if width < 3 {
-					width = 3
-				}
-			}
-			top.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
-		}
+	if limit <= 0 || limit > len(vm.Top) {
+		limit = len(vm.Top)
 	}
+	for i := 0; i < limit; i++ {
+		item := vm.Top[i]
+		width := 100
+		if maxN > 0 {
+			width = item.Count * 100 / maxN
+			if width < 3 {
+				width = 3
+			}
+		}
+		top.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+	}
+	return top.String()
+}
+
+func visitMapExtra(vm visitMapData, lang string) string {
+	var extra []string
+	if vm.Overseas > 0 {
+		extra = append(extra, esc(tr(lang, "境外", "Overseas"))+" "+strconv.Itoa(vm.Overseas))
+	}
+	if vm.Internal > 0 {
+		extra = append(extra, esc(tr(lang, "内网", "Internal"))+" "+strconv.Itoa(vm.Internal))
+	}
+	if vm.Unknown > 0 {
+		extra = append(extra, esc(tr(lang, "未知", "Unknown"))+" "+strconv.Itoa(vm.Unknown))
+	}
+	if len(extra) == 0 {
+		return ""
+	}
+	return `<p class="vm-extra">` + strings.Join(extra, " · ") + `</p>`
+}
+
+func visitMapHTML(vm visitMapData, lang string) string {
 	var all strings.Builder
 	if len(vm.Top) > 5 {
 		all.WriteString(`<details class="vm-all"><summary>` + esc(tr(lang, "查看已访问地区", "All visited regions")) + `<em>` + strconv.Itoa(len(vm.Top)) + `</em></summary><div class="vm-all-list">`)
@@ -331,26 +358,88 @@ func visitMapHTML(vm visitMapData, lang string) string {
 		}
 		all.WriteString(`</div></details>`)
 	}
-	var extra []string
-	if vm.Overseas > 0 {
-		extra = append(extra, esc(tr(lang, "境外", "Overseas"))+" "+strconv.Itoa(vm.Overseas))
-	}
-	if vm.Internal > 0 {
-		extra = append(extra, esc(tr(lang, "内网", "Internal"))+" "+strconv.Itoa(vm.Internal))
-	}
-	extraHTML := ""
-	if len(extra) > 0 {
-		extraHTML = `<p class="vm-extra">` + strings.Join(extra, " · ") + `</p>`
-	}
-	body := `<div class="vm-canvas">` + svg.String()
+	canvas := `<div class="vm-canvas">` + visitMapSVG(vm, lang, "")
 	if vm.Total == 0 {
-		body += `<p class="vm-empty">` + esc(tr(lang, "暂无访问数据", "No visits yet")) + `</p>`
+		canvas += `<p class="vm-empty">` + esc(tr(lang, "暂无访问数据", "No visits yet")) + `</p>`
 	}
-	body += `</div>` +
+	canvas += `</div>`
+	body := canvas +
 		`<div class="vm-sum"><span>` + esc(tr(lang, "近 30 天访问", "Views in 30 days")) + `</span><b>` + strconv.Itoa(vm.Total) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
-		top.String() + all.String() + extraHTML
-	mobileTitle := `<summary><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + strconv.Itoa(vm.Total) + ` ` + esc(tr(lang, "次", "views")) + ` · ` + esc(tr(lang, "近 30 天", "30 days")) + `</b></summary>`
+		visitMapRankList(vm, lang, 5) + all.String() + visitMapExtra(vm, lang) +
+		`<a class="vm-open" href="/visit-map"><span>` + esc(tr(lang, "查看完整地图", "Open full map")) + `</span><i>→</i></a>`
+	mobileTitle := `<summary><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + strconv.Itoa(vm.Total) + ` ` + esc(tr(lang, "次", "views")) + ` · ` + esc(tr(lang, "近 30 天", "30 days")) + `</b><a class="vm-sum-link" href="/visit-map">` + esc(tr(lang, "完整页", "Full page")) + ` →</a></summary>`
 	return `<details class="vm-fold" open>` + mobileTitle + `<div class="vm-card">` + body + `</div></details>`
+}
+
+func visitMapPageHTML(vm visitMapData, lang string) string {
+	maxN := visitMapMax(vm)
+	latest := vm.Updated.Format("15:04")
+	hero := `<section class="page-hero vm-page-hero">` +
+		`<span class="page-hero-icon">◎</span>` +
+		`<div class="page-hero-main"><p class="eyebrow">VISITOR MAP</p><h1>` + esc(tr(lang, "全国访问地图", "Visitor map")) + `</h1><p class="page-hero-sub">` + esc(tr(lang, "近 30 天公开页面访问分布。只展示省份汇总，不展示访客 IP、城市或运营商。", "Public page views in the last 30 days. Only provincial totals are shown; visitor IPs, cities and ISPs stay private.")) + `</p></div>` +
+		`<div class="page-hero-stat"><b>` + strconv.Itoa(vm.Total) + `</b><span>` + esc(tr(lang, "近 30 天访问", "Views in 30 days")) + `</span></div>` +
+		`</section>`
+
+	kpis := `<div class="vm-kpis">` +
+		`<div class="vm-kpi"><span>` + esc(tr(lang, "覆盖地区", "Regions")) + `</span><b>` + strconv.Itoa(vm.Covered) + `<small>/ 34</small></b></div>` +
+		`<div class="vm-kpi"><span>` + esc(tr(lang, "国内访问", "Domestic")) + `</span><b>` + strconv.Itoa(vm.Domestic) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
+		`<div class="vm-kpi"><span>` + esc(tr(lang, "境外", "Overseas")) + `</span><b>` + strconv.Itoa(vm.Overseas) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
+		`<div class="vm-kpi"><span>` + esc(tr(lang, "内网", "Internal")) + `</span><b>` + strconv.Itoa(vm.Internal) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
+		`</div>`
+
+	regions := `<section class="plain-card vm-regions"><div class="vm-regions-head"><div><h2>` + esc(tr(lang, "各地访问次数", "Views by region")) + `</h2><p class="meta">` + esc(tr(lang, "全部 34 个省级地区，未访问地区保留 0 次。", "All 34 provincial regions; unvisited regions stay at 0.")) + `</p></div><span class="vm-updated">` + esc(tr(lang, "更新于", "Updated")) + ` ` + latest + `</span></div>`
+
+	names := make([]string, 0, len(chinaMapShapes))
+	for _, s := range chinaMapShapes {
+		if !s.Line {
+			names = append(names, s.Name)
+		}
+	}
+	order := make([]int, len(names))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := names[order[i]], names[order[j]]
+		na, nb := vm.Provinces[a], vm.Provinces[b]
+		if na != nb {
+			return na > nb
+		}
+		return order[i] < order[j]
+	})
+	var rows strings.Builder
+	for _, idx := range order {
+		name := names[idx]
+		n := vm.Provinces[name]
+		width := 0
+		if maxN > 0 && n > 0 {
+			width = n * 100 / maxN
+			if width < 4 {
+				width = 4
+			}
+		}
+		zero := ""
+		if n == 0 {
+			zero = " is-zero"
+		}
+		rows.WriteString(`<div class="vm-region` + zero + `"><span>` + esc(name) + `</span><div class="vm-region-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(n) + `</b></div>`)
+	}
+	regions += `<div class="vm-region-grid">` + rows.String() + `</div>` + visitMapExtra(vm, lang) + `</section>`
+
+	mapCanvas := `<div class="vm-page-canvas">` + visitMapSVG(vm, lang, "vm-svg-page")
+	if vm.Total == 0 {
+		mapCanvas += `<p class="vm-empty">` + esc(tr(lang, "暂无访问数据", "No visits yet")) + `</p>`
+	}
+	mapCanvas += `</div>`
+	mapCard := `<section class="plain-card vm-page-map"><div class="vm-page-map-head"><div><h2>` + esc(tr(lang, "访问分布", "Distribution")) + `</h2><p class="meta">` + esc(tr(lang, "颜色越亮，近 30 天访问越多；悬停可看省份和次数。", "Brighter colors mean more views in the last 30 days; hover a region for its total.")) + `</p></div><div class="vm-scale"><span>` + esc(tr(lang, "少", "Less")) + `</span><i class="vm-l0"></i><i class="vm-l1"></i><i class="vm-l2"></i><i class="vm-l3"></i><i class="vm-l4"></i><span>` + esc(tr(lang, "多", "More")) + `</span></div></div>` + mapCanvas + `</section>`
+
+	rankBody := visitMapRankList(vm, lang, 10)
+	if len(vm.Top) == 0 {
+		rankBody = `<p class="vm-rank-empty">` + esc(tr(lang, "暂无国内访问记录", "No domestic visits yet")) + `</p>`
+	}
+	ranking := `<section class="plain-card vm-page-top"><div class="vm-regions-head"><div><h2>` + esc(tr(lang, "访问最多的地区", "Top regions")) + `</h2><p class="meta">` + esc(tr(lang, "按近 30 天访问次数排序。", "Ranked by views in the last 30 days.")) + `</p></div><a href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a></div>` + rankBody + `</section>`
+
+	return hero + mapCard + kpis + ranking + regions
 }
 
 func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string, vm visitMapData) string {
@@ -375,7 +464,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		brandMark = `<span class="dock-mark">` + esc(mark) + `</span>`
 	}
 	type navItem struct{ key, href, icon, label string }
-	nav := []navItem{{"home", "/", "⌂", tr(lang, "首页", "Home")}}
+	nav := []navItem{{"home", "/", "⌂", tr(lang, "首页", "Home")}, {"visitmap", "/visit-map", "◎", tr(lang, "访问地图", "Visitor map")}}
 	if st["guestbook_on"] == "1" {
 		nav = append(nav, navItem{"guestbook", "/guestbook", "💬", tr(lang, "留言板", "Guestbook")})
 	}
@@ -403,25 +492,14 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	if catsHTML.Len() == 0 {
 		catsHTML.WriteString(`<p class="dock-empty">` + esc(tr(lang, "还没有分类", "No categories yet")) + `</p>`)
 	}
-	var hotHTML strings.Builder
-	for i, p := range sum.Popular {
-		meta := p.Category
-		if p.Views > 0 {
-			meta += " · " + fmt.Sprintf(tr(lang, "%d 次阅读", "%d views"), p.Views)
-		} else {
-			meta += " · " + cutDate(p.CreatedAt)
-		}
-		hotHTML.WriteString(`<a class="dock-hot" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><span class="dock-hot-no">` + fmt.Sprintf("%02d", i+1) + `</span><span class="dock-hot-text"><b>` + esc(p.Title) + `</b><i>` + esc(meta) + `</i></span></a>`)
-	}
-	hotTitle, hotMeta := tr(lang, "热门文章", "Popular posts"), tr(lang, "近 30 天", "30 days")
-	if len(sum.Popular) > 0 && sum.Popular[0].Views == 0 {
-		hotTitle, hotMeta = tr(lang, "最新文章", "Latest posts"), tr(lang, "最近发布", "Newest")
+	mapSection := `<div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><a class="dock-sec-link" href="/visit-map">` + esc(tr(lang, "近 30 天 · 完整页", "30 days · Full page")) + ` →</a></div>` + visitMapHTML(vm, lang)
+	if active == "visitmap" {
+		mapSection = ""
 	}
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
-		`<div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + esc(tr(lang, "近 30 天", "30 days")) + `</b></div>` + visitMapHTML(vm, lang) +
-		`<div class="dock-sec"><span>` + esc(hotTitle) + `</span><b>` + esc(hotMeta) + `</b></div><div class="dock-hot-list">` + hotHTML.String() + `</div></aside>`
+		mapSection + `</aside>`
 }
 
 func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string {

@@ -26,6 +26,8 @@ func mdToHTML(src string) string {
 			goldmark.WithRendererOptions(html.WithHardWraps(), html.WithUnsafe()),
 		)
 		mdSan = bluemonday.UGCPolicy()
+		mdSan.AllowTables()
+		mdSan.AllowAttrs("class").Matching(regexp.MustCompile(`^mdtable$`)).OnElements("table")
 		mdSan.AllowAttrs("class").OnElements("code", "pre")
 		mdSan.AllowAttrs("target").OnElements("a")
 	})
@@ -33,7 +35,8 @@ func mdToHTML(src string) string {
 	if err := mdEng.Convert([]byte(src), &buf); err != nil {
 		return `<p>` + esc(src) + `</p>`
 	}
-	return mdSan.Sanitize(buf.String())
+	html := strings.ReplaceAll(buf.String(), "<table>", `<table class="mdtable">`)
+	return mdSan.Sanitize(html)
 }
 
 func postBodyHTML(p *Post) string {

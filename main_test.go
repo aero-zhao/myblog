@@ -501,28 +501,57 @@ func TestPostEditorFieldsFallbackContent(t *testing.T) {
 	}
 }
 
-func TestDockPopularPostsReplaceFooter(t *testing.T) {
-	st := Settings{"site_title": "IT 运维笔记", "site_sub": "系统 · 网络 · 容器", "default_theme": "dark"}
-	sum := Summary{
-		Total: 224, Max: "2026-11-26 14:54", CatTotal: 10,
-		Popular: []RankedPost{
-			{ID: 18, Title: "GPU 选型与显存估算", Category: "AI", Views: 18},
-			{ID: 13, Title: "Nginx 反代与 HTTPS", Category: "网络", Views: 5},
-		},
+func TestMarkdownTableRenders(t *testing.T) {
+	html := mdToHTML("| 字段 | 说明 |\n| --- | --- |\n| wssa | sas |")
+	for _, want := range []string{`<table class="mdtable">`, `<thead>`, `<th>字段</th>`, `<td>wssa</td>`, `<td>sas</td>`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("markdown table missing %q: %s", want, html)
+		}
 	}
-	page := frontSidebar(st, sum, nil, "zh", "home", "", "/", visitMapData{Days: 30})
-	for _, want := range []string{`热门文章`, `近 30 天`, `/post/18`, `18 次阅读`, `/post/13`, `5 次阅读`} {
+	if strings.Contains(html, "| wssa") {
+		t.Fatalf("table source should not leak as plain text: %s", html)
+	}
+	html = mdToHTML("| 名称 | 内容 |\n| --- | --- |\n| 测试 | <script>alert(1)</script> |")
+	if strings.Contains(html, "<script") {
+		t.Fatalf("table cell script must be sanitized: %s", html)
+	}
+}
+
+func TestDockOnlyVisitMapAndFullPageLink(t *testing.T) {
+	st := Settings{"site_title": "IT 运维笔记", "site_sub": "系统 · 网络 · 容器", "default_theme": "dark"}
+	sum := Summary{Total: 224, Max: "2026-11-26 14:54", CatTotal: 10}
+	vm := visitMapData{
+		Days: 30, Total: 12, Domestic: 12, Covered: 1,
+		Provinces: map[string]int{"北京": 12},
+		Top:       []visitMapRank{{Name: "北京", Count: 12}},
+	}
+	page := frontSidebar(st, sum, nil, "zh", "home", "", "/", vm)
+	for _, want := range []string{`访问地图`, `北京`, `/visit-map`, `查看完整地图`, `完整页`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("dock missing %q: %s", want, page)
 		}
 	}
-	if strings.Contains(page, "共 224 篇 · 更新于") {
-		t.Fatalf("old dock footer should be removed: %s", page)
+	for _, bad := range []string{`热门文章`, `最新文章`, `dock-hot-list`, `/post/18`} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("popular posts should be removed, found %q: %s", bad, page)
+		}
 	}
-	sum.Popular = []RankedPost{{ID: 1, Title: "MySQL 慢查询", Category: "系统", CreatedAt: "2026-11-20"}}
-	page = frontSidebar(st, sum, nil, "zh", "home", "", "/", visitMapData{Days: 30})
-	if !strings.Contains(page, "最新文章") || !strings.Contains(page, "MySQL 慢查询") {
-		t.Fatalf("empty-view fallback should use latest posts: %s", page)
+}
+
+func TestVisitMapFullPageListsAllProvinces(t *testing.T) {
+	vm := visitMapData{
+		Days: 30, Total: 20, Domestic: 20, Covered: 2, Updated: time.Now(),
+		Provinces: map[string]int{"北京": 15, "广东": 5},
+		Top:       []visitMapRank{{Name: "北京", Count: 15}, {Name: "广东", Count: 5}},
+	}
+	page := visitMapPageHTML(vm, "zh")
+	for _, want := range []string{`全国访问地图`, `各地访问次数`, `全部 34 个省级地区`, `北京`, `广东`, `台湾`, `新疆`, `>0<`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("full map page missing %q: %s", want, page)
+		}
+	}
+	if n := strings.Count(page, `<div class="vm-region"`) + strings.Count(page, `<div class="vm-region is-zero"`); n != 34 {
+		t.Fatalf("full map page should list 34 provinces, got %d", n)
 	}
 }
 

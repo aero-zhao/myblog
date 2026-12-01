@@ -208,6 +208,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.home(w, r)
 	case path == "/manual":
 		a.manual(w, r)
+	case path == "/visit-map":
+		a.visitMapPage(w, r)
 	case path == "/feedback":
 		a.feedbackPage(w, r)
 	case path == "/submitted":

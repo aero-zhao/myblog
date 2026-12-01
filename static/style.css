@@ -558,6 +558,57 @@ body.plain-mode .foot{display:none}
   color:var(--dock-muted)}
 .vm-all-list b{font-weight:500;color:var(--dock-text);font-variant-numeric:tabular-nums}
 .vm-extra{margin:4px 4px 0;font-size:10px;color:var(--dock-muted);line-height:1.5}
+.dock-sec-link{font-weight:500;letter-spacing:0;color:var(--dock-muted);text-decoration:none}
+.dock-sec-link:hover{color:var(--dock-text);text-decoration:none}
+.vm-open{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 2px 0;
+  padding:6px 8px;border:1px solid var(--dock-line);border-radius:7px;background:rgba(255,255,255,.02);
+  font-size:10.5px;color:var(--dock-text);text-decoration:none}
+.vm-open:hover{border-color:var(--accent);color:#fff;text-decoration:none}
+.vm-open i{font-style:normal;color:var(--accent)}
+.vm-page-hero .page-hero-icon{background:rgba(78,161,255,.12)}
+.vm-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.vm-kpi{padding:15px 17px;border:1px solid var(--line);border-radius:13px;background:var(--panel);
+  box-shadow:0 10px 30px rgba(0,0,0,.1)}
+.vm-kpi span{display:block;margin-bottom:5px;font-size:11px;color:var(--muted);letter-spacing:.05em}
+.vm-kpi b{display:flex;align-items:baseline;gap:4px;font-size:25px;line-height:1.15;color:var(--title);
+  font-variant-numeric:tabular-nums}
+.vm-kpi small{font-size:11px;font-weight:400;color:var(--muted)}
+.vm-page-map{padding:18px 20px 20px}
+.vm-page-map-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.vm-page-map-head h2{margin:0 0 4px;font-size:17px;color:var(--title)}
+.vm-page-map-head .meta{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+.vm-scale{display:flex;align-items:center;gap:4px;flex:0 0 auto;font-size:10.5px;color:var(--muted)}
+.vm-scale i{display:block;width:17px;height:8px;border-radius:2px}
+.vm-scale .vm-l0{background:#dce8ff;opacity:.2}
+.vm-scale .vm-l1{background:var(--accent);opacity:.32}
+.vm-scale .vm-l2{background:var(--accent);opacity:.5}
+.vm-scale .vm-l3{background:var(--accent);opacity:.72}
+.vm-scale .vm-l4{background:var(--accent2);opacity:.9}
+.vm-page-canvas{position:relative;max-width:960px;margin:8px auto 0;border-radius:12px;
+  background:radial-gradient(circle at 50% 45%,rgba(78,161,255,.09),transparent 66%)}
+.vm-page-canvas .vm-svg{width:100%;height:auto}
+.vm-page-top{padding:20px 22px}
+.vm-page-top .vm-regions-head{margin-bottom:8px}
+.vm-page-top .vm-rank{grid-template-columns:66px minmax(0,1fr) 42px;padding:4px 2px}
+.vm-page-top .vm-rank span,.vm-page-top .vm-rank b{font-size:12px}
+.vm-page-top .vm-bar{height:5px}
+.vm-rank-empty{margin:8px 2px 2px;padding:14px;border:1px dashed var(--line);border-radius:9px;
+  text-align:center;font-size:12px;color:var(--muted)}
+.vm-regions{padding:22px 24px}
+.vm-regions-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.vm-regions-head h2{margin:0 0 4px;font-size:17px;color:var(--title)}
+.vm-regions-head .meta{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+.vm-regions-head a{font-size:12px;color:var(--accent);text-decoration:none;white-space:nowrap}
+.vm-updated{flex:0 0 auto;font-size:11px;color:var(--muted)}
+.vm-region-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 20px;margin-top:15px}
+.vm-region{display:grid;grid-template-columns:52px minmax(0,1fr) 34px;align-items:center;gap:7px}
+.vm-region span{font-size:11.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vm-region b{font-size:11px;font-weight:500;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.vm-region-bar{height:4px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.055)}
+.vm-region-bar i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.vm-region.is-zero{opacity:.42}
+.vm-region.is-zero b{color:var(--muted)}
 .dock .theme-switch{display:flex;align-items:center;justify-content:space-between;
   width:100%;margin:0 0 10px;gap:8px}
 .dock .theme-switch > span{font-size:12px;color:var(--dock-muted)}
@@ -791,15 +842,24 @@ body.plain-mode .foot{display:none}
   .vm-fold > summary{display:flex;align-items:center;gap:6px;padding:8px 11px;font-size:11px;
     color:var(--dock-text);list-style:none;cursor:pointer}
   .vm-fold > summary::-webkit-details-marker{display:none}
-  .vm-fold > summary::after{content:"⌄";margin-left:auto;color:var(--dock-muted);transition:transform .15s ease}
+  .vm-fold > summary::after{content:"⌄";margin-left:6px;color:var(--dock-muted);transition:transform .15s ease}
   .vm-fold[open] > summary::after{transform:rotate(180deg)}
   .vm-fold > summary b{font-size:10px;font-weight:400;color:var(--dock-muted)}
+  .vm-fold > summary .vm-sum-link{margin-left:auto;font-size:10px;color:var(--accent);white-space:nowrap;text-decoration:none}
   .vm-fold .vm-card{max-width:280px;margin:0 auto;padding:4px 9px 8px;border:0;border-radius:0}
-  .dock-hot-list{display:none}
   .dock-cats{flex-direction:row;overflow-x:auto;gap:6px;padding:4px 0 2px}
   .dock-cat{white-space:nowrap;background:var(--dock-panel);border-radius:999px;padding:3px 10px;font-size:12px}
   .dock-cat em{background:transparent;padding:0}
   .dock .theme-switch{width:auto;margin:0}
+  .vm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .vm-region-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .vm-page-map,.vm-regions{padding:16px 14px}
+  .vm-page-map-head{flex-wrap:wrap}
+  .vm-scale{display:none}
+  .vm-regions-head{flex-wrap:wrap}
+  .vm-page-top{padding:17px 15px}
+  .vm-page-top .vm-rank{grid-template-columns:56px minmax(0,1fr) 38px}
+  .vm-page-canvas{margin-top:4px}
   .site-main{padding:16px 0 20px}
   .feed-head{padding:14px 6px 22px}
   .feed-head h1{font-size:26px}
@@ -821,6 +881,9 @@ body.plain-mode .foot{display:none}
   .rel-grid{grid-template-columns:minmax(0,1fr)}
   .tag-search{justify-content:stretch}
   .tag-search input{width:100%;flex:1 1 100%}
+  .vm-region-grid{grid-template-columns:minmax(0,1fr)}
+  .vm-kpi b{font-size:22px}
+  .vm-regions{padding:16px 14px}
 }
 
 /* 细节修正：移动端不溢出、dock 副标题两行；悬浮页签仅在窄屏隐藏 */

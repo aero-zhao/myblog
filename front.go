@@ -347,6 +347,13 @@ func (a *App) manual(w http.ResponseWriter, r *http.Request) {
 	a.renderFront(w, r, "使用手册", body, st, lang, "manual", "", "", false)
 }
 
+func (a *App) visitMapPage(w http.ResponseWriter, r *http.Request) {
+	st := getSettings(a.DB)
+	lang := langFromRequest(r)
+	body := visitMapPageHTML(a.visitMapSnapshot(), lang)
+	a.renderFront(w, r, tr(lang, "全国访问地图", "Visitor map"), body, st, lang, "visitmap", "", "", false)
+}
+
 func (a *App) feedbackPage(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)

@@ -730,14 +730,6 @@ func friendsAll(db *sql.DB, onlyEnabled bool) []Friend {
 	return out
 }
 
-type RankedPost struct {
-	ID        int64
-	Title     string
-	Category  string
-	CreatedAt string
-	Views     int
-}
-
 type Summary struct {
 	Total int
 	Cats  []struct {
@@ -752,7 +744,6 @@ type Summary struct {
 	Min      string
 	Max      string
 	Recent   []Post
-	Popular  []RankedPost
 }
 
 type cachedSummary struct {
@@ -773,7 +764,6 @@ func cloneSummary(in Summary) Summary {
 		Count int
 	}{}, in.Cats...)
 	out.Recent = append([]Post{}, in.Recent...)
-	out.Popular = append([]RankedPost{}, in.Popular...)
 	out.Tags = make(map[string]int, len(in.Tags))
 	for k, v := range in.Tags {
 		out.Tags[k] = v
@@ -827,25 +817,6 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 			}
 		}
 		rows3.Close()
-	}
-	popularSince := time.Now().AddDate(0, 0, -30).Format("2006-01-02 15:04")
-	rows4, _ := db.Query(`SELECT p.id,p.title,p.category,p.created_at,COUNT(a.id) AS views
-		FROM access_log a JOIN posts p ON a.path='/post/'||p.id
-		WHERE a.status=200 AND a.created_at>=? AND p.published=1 AND p.deleted_at=''
-		GROUP BY p.id ORDER BY views DESC,p.created_at DESC LIMIT 3`, popularSince)
-	if rows4 != nil {
-		for rows4.Next() {
-			var p RankedPost
-			if rows4.Scan(&p.ID, &p.Title, &p.Category, &p.CreatedAt, &p.Views) == nil {
-				s.Popular = append(s.Popular, p)
-			}
-		}
-		rows4.Close()
-	}
-	if len(s.Popular) == 0 {
-		for _, p := range s.Recent {
-			s.Popular = append(s.Popular, RankedPost{ID: p.ID, Title: p.Title, Category: p.Category, CreatedAt: p.CreatedAt})
-		}
 	}
 	s.Days = siteDays(st)
 	summaryCache.Store(db, cachedSummary{data: cloneSummary(s), at: time.Now()})
