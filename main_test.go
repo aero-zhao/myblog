@@ -79,6 +79,80 @@ func TestSiteToolsGitHubSetting(t *testing.T) {
 	}
 }
 
+func TestVisitMapAggregation(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "visit-map-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	ts := nowStr()
+	insert := func(ip, method, path string, status int) {
+		t.Helper()
+		if _, err := db.Exec("INSERT INTO access_log(ip,method,path,status,created_at) VALUES(?,?,?,?,?)", ip, method, path, status, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("114.114.114.114", "GET", "/", 200)
+	insert("114.114.114.114", "GET", "/post/1", 200)
+	insert("223.5.5.5", "GET", "/guestbook", 200)
+	insert("8.8.8.8", "GET", "/", 200)
+	insert("127.0.0.1", "GET", "/", 200)
+	insert("8.8.8.8", "GET", "/admin", 200)
+	insert("8.8.8.8", "GET", "/admin/settings", 200)
+	insert("114.114.114.114", "POST", "/guestbook", 200)
+
+	vm := (&App{DB: db}).buildVisitMap()
+	if vm.Total != 5 || vm.Domestic != 3 || vm.Overseas != 1 || vm.Internal != 1 || vm.Unknown != 0 {
+		t.Fatalf("unexpected totals: %+v", vm)
+	}
+	if vm.Covered != 2 || vm.Provinces["江苏"] != 2 || vm.Provinces["浙江"] != 1 {
+		t.Fatalf("unexpected provinces: %+v", vm.Provinces)
+	}
+	if len(vm.Top) != 2 || vm.Top[0].Name != "江苏" || vm.Top[0].Count != 2 {
+		t.Fatalf("unexpected top: %+v", vm.Top)
+	}
+	html := visitMapHTML(vm, "zh")
+	for _, want := range []string{`中国各地访问分布地图`, `data-region="江苏"`, `江苏：2 次`, `近 30 天访问`, `境外 1`, `内网 1`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("map html missing %q", want)
+		}
+	}
+}
+
+func TestChinaMapCoversAllProvinces(t *testing.T) {
+	seen := map[string]bool{}
+	for _, s := range chinaMapShapes {
+		seen[s.Name] = true
+	}
+	for name := range visitMapProvinceSet {
+		if !seen[name] {
+			t.Fatalf("map path missing province %q", name)
+		}
+	}
+	if !seen["南海诸岛"] {
+		t.Fatalf("map path missing South China Sea feature")
+	}
+}
+
+func TestChinaProvinceName(t *testing.T) {
+	cases := map[string]string{
+		"中国|江苏省|南京市|南京新锋信息|CN":                      "江苏",
+		"中国|北京市|北京市|联通|CN":                          "北京",
+		"中国|广西壮族自治区|南宁市|电信|CN":                      "广西",
+		"中国|香港|香港|HKT|CN":                           "香港",
+		"美国|California|Mountain View|Google LLC|US": "",
+		"内网": "",
+	}
+	for raw, want := range cases {
+		if got := chinaProvinceName(raw); got != want {
+			t.Fatalf("chinaProvinceName(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestFeedbackRedirectsToSubmittedPage(t *testing.T) {
 	db, err := openDB(filepath.Join(t.TempDir(), "feedback-test.db"))
 	if err != nil {
@@ -436,7 +510,7 @@ func TestDockPopularPostsReplaceFooter(t *testing.T) {
 			{ID: 13, Title: "Nginx 反代与 HTTPS", Category: "网络", Views: 5},
 		},
 	}
-	page := frontSidebar(st, sum, nil, "zh", "home", "", "/")
+	page := frontSidebar(st, sum, nil, "zh", "home", "", "/", visitMapData{Days: 30})
 	for _, want := range []string{`热门文章`, `近 30 天`, `/post/18`, `18 次阅读`, `/post/13`, `5 次阅读`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("dock missing %q: %s", want, page)
@@ -446,7 +520,7 @@ func TestDockPopularPostsReplaceFooter(t *testing.T) {
 		t.Fatalf("old dock footer should be removed: %s", page)
 	}
 	sum.Popular = []RankedPost{{ID: 1, Title: "MySQL 慢查询", Category: "系统", CreatedAt: "2026-11-20"}}
-	page = frontSidebar(st, sum, nil, "zh", "home", "", "/")
+	page = frontSidebar(st, sum, nil, "zh", "home", "", "/", visitMapData{Days: 30})
 	if !strings.Contains(page, "最新文章") || !strings.Contains(page, "MySQL 慢查询") {
 		t.Fatalf("empty-view fallback should use latest posts: %s", page)
 	}

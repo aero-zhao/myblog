@@ -316,6 +316,10 @@ type App struct {
 	logCh   chan accessLogRow
 	logStop chan struct{}
 	logWG   sync.WaitGroup
+
+	visitMapMu    sync.Mutex
+	visitMapAt    time.Time
+	visitMapCache visitMapData
 }
 
 type hitBucket struct {

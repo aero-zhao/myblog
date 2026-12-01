@@ -622,7 +622,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		ctx.MainClass = "plain-main"
 		ctx.BodyClass = "plain-mode"
 	} else {
-		ctx.Sidebar = template.HTML(frontSidebar(st, sum, fs, lang, active, cat, r.URL.RequestURI()))
+		ctx.Sidebar = template.HTML(frontSidebar(st, sum, fs, lang, active, cat, r.URL.RequestURI(), a.visitMapSnapshot()))
 		ctx.Rail = template.HTML(frontRail(st, sum, fs, lang, r.URL.RequestURI()))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

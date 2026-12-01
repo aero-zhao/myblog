@@ -6,6 +6,7 @@ import (
 	"html"
 	"html/template"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -268,7 +269,91 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
 }
 
-func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string) string {
+func visitMapHTML(vm visitMapData, lang string) string {
+	maxN := 0
+	for _, n := range vm.Provinces {
+		if n > maxN {
+			maxN = n
+		}
+	}
+	level := func(n int) int {
+		if n <= 0 || maxN <= 0 {
+			return 0
+		}
+		r := math.Log1p(float64(n)) / math.Log1p(float64(maxN))
+		switch {
+		case r >= 0.88:
+			return 4
+		case r >= 0.68:
+			return 3
+		case r >= 0.42:
+			return 2
+		default:
+			return 1
+		}
+	}
+	var svg strings.Builder
+	svg.WriteString(`<svg class="vm-svg" viewBox="` + chinaMapViewBox + `" role="img" aria-label="` + esc(tr(lang, "中国各地访问分布地图", "China visitor distribution map")) + `" preserveAspectRatio="xMidYMid meet">`)
+	for _, s := range chinaMapShapes {
+		if s.Line {
+			svg.WriteString(`<path class="vm-line" d="` + s.Path + `"></path>`)
+			continue
+		}
+		n := vm.Provinces[s.Name]
+		title := s.Name + "：" + strconv.Itoa(n) + " " + tr(lang, "次", "views")
+		svg.WriteString(`<path class="vm-p vm-l` + strconv.Itoa(level(n)) + `" d="` + s.Path + `" data-region="` + esc(s.Name) + `" aria-label="` + esc(title) + `"><title>` + esc(title) + `</title></path>`)
+	}
+	svg.WriteString(`</svg>`)
+
+	var top strings.Builder
+	if len(vm.Top) > 0 {
+		limit := len(vm.Top)
+		if limit > 5 {
+			limit = 5
+		}
+		for i := 0; i < limit; i++ {
+			item := vm.Top[i]
+			width := 100
+			if maxN > 0 {
+				width = item.Count * 100 / maxN
+				if width < 3 {
+					width = 3
+				}
+			}
+			top.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+		}
+	}
+	var all strings.Builder
+	if len(vm.Top) > 5 {
+		all.WriteString(`<details class="vm-all"><summary>` + esc(tr(lang, "查看已访问地区", "All visited regions")) + `<em>` + strconv.Itoa(len(vm.Top)) + `</em></summary><div class="vm-all-list">`)
+		for _, item := range vm.Top {
+			all.WriteString(`<div><span>` + esc(item.Name) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+		}
+		all.WriteString(`</div></details>`)
+	}
+	var extra []string
+	if vm.Overseas > 0 {
+		extra = append(extra, esc(tr(lang, "境外", "Overseas"))+" "+strconv.Itoa(vm.Overseas))
+	}
+	if vm.Internal > 0 {
+		extra = append(extra, esc(tr(lang, "内网", "Internal"))+" "+strconv.Itoa(vm.Internal))
+	}
+	extraHTML := ""
+	if len(extra) > 0 {
+		extraHTML = `<p class="vm-extra">` + strings.Join(extra, " · ") + `</p>`
+	}
+	body := `<div class="vm-canvas">` + svg.String()
+	if vm.Total == 0 {
+		body += `<p class="vm-empty">` + esc(tr(lang, "暂无访问数据", "No visits yet")) + `</p>`
+	}
+	body += `</div>` +
+		`<div class="vm-sum"><span>` + esc(tr(lang, "近 30 天访问", "Views in 30 days")) + `</span><b>` + strconv.Itoa(vm.Total) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
+		top.String() + all.String() + extraHTML
+	mobileTitle := `<summary><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + strconv.Itoa(vm.Total) + ` ` + esc(tr(lang, "次", "views")) + ` · ` + esc(tr(lang, "近 30 天", "30 days")) + `</b></summary>`
+	return `<details class="vm-fold" open>` + mobileTitle + `<div class="vm-card">` + body + `</div></details>`
+}
+
+func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string, vm visitMapData) string {
 	title := st["site_title"]
 	if title == "" {
 		title = "IT 运维笔记"
@@ -335,6 +420,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
+		`<div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + esc(tr(lang, "近 30 天", "30 days")) + `</b></div>` + visitMapHTML(vm, lang) +
 		`<div class="dock-sec"><span>` + esc(hotTitle) + `</span><b>` + esc(hotMeta) + `</b></div><div class="dock-hot-list">` + hotHTML.String() + `</div></aside>`
 }
 
