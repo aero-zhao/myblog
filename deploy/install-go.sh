@@ -2,9 +2,14 @@
 set -euo pipefail
 
 # 2.1.0 起安装入口按模式分流，保留旧文件名兼容已有文档。
-#   sudo MODE=direct PUBLIC_PORT=80 bash deploy/install-go.sh
-#   sudo MODE=nginx  PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-go.sh
-MODE="${MODE:-nginx}"
+#   cp .env.example .env && vi .env && sudo bash deploy/install-go.sh
+#   sudo MODE=direct bash deploy/install-go.sh
+REPO="$(cd "$(dirname "$0")" && pwd)/.."
+# shellcheck source=env.sh
+source "$REPO/deploy/env.sh"
+load_env_file "${MYBLOG_LOCAL_ENV:-$REPO/.env}"
+
+MODE="${MYBLOG_INSTALL_MODE:-${MODE:-nginx}}"
 
 case "$MODE" in
   direct)

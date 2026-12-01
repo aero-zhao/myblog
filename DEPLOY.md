@@ -37,25 +37,35 @@ ss -lntp | grep -E ':80|:443|:8080'
 
 ## 2. 构建发布包
 
-在开发机交叉编译，服务器不装 Go：
+在开发机交叉编译，服务器不装 Go。推荐先把部署参数集中到仓库根目录 `.env`：
 
 ```bash
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -ldflags "-s -w" -o myblog-linux-amd64 .
+cp .env.example .env
+vi .env
 ```
 
-推荐直接用仓库脚本生成带文档的完整包：
+`.env` 同时保存 GitHub 仓库、服务器地址、SSH 私钥和运行时配置。它已被 `.gitignore` 忽略，不要提交。
+
+直接构建并发布到 GitHub Release：
 
 ```bash
-bash deploy/package-linux.sh 2.2.28-build
+bash deploy/publish-release.sh
+```
+
+脚本会读取 `.env` 和 `VERSION`，生成 Linux 包、`.sha256` 校验文件，并创建/更新对应 tag 的 Release。推送 `v*` tag 时，GitHub Actions 也会自动执行同样的构建和上传，见 `.github/workflows/release.yml`。
+
+只构建本地包：
+
+```bash
+bash deploy/package-linux.sh dist
 ```
 
 产物：
 
 ```text
-2.2.28-build/
-  myblog-2.2.28-linux.tar.gz
-  myblog-linux-amd64
+dist/
+  myblog-2.3.0-linux.tar.gz
+  myblog-2.3.0-linux.tar.gz.sha256
 ```
 
 压缩包内固定包含：
@@ -68,31 +78,54 @@ static/uploads/.gitkeep
 MANUAL.md
 DEPLOY.md
 VERSION
+.env.example
+deploy/env.sh
+deploy/install-go.sh
+deploy/install-nginx.sh
+deploy/install-direct.sh
+deploy/upgrade-2.2.sh
+deploy/myblog.service
 ```
 
 `MANUAL.md` 是前台 `/manual`；`DEPLOY.md` 是后台 `/admin/manual`。发布包必须同时带这两个文件，否则线上海报/部署手册会停留在旧版本。
 
-如果手工打包，确认 `VERSION` 与二进制内的 `appVersion` 一致；不要只替换二进制而漏掉 `static/themes.css` 和两个手册文件。
-
 ## 3. 首次安装
+
+先在仓库根目录准备 `.env`，安装脚本会自动读取，不再需要把参数逐个写在命令行：
+
+```bash
+cp .env.example .env
+vi .env
+sudo bash deploy/install-nginx.sh
+```
+
+关键变量：
+
+| 变量 | 说明 |
+|---|---|
+| `MYBLOG_DIR` | 安装目录，默认 `/opt/myblog` |
+| `MYBLOG_DOMAIN` | 对外域名或 IP，写入 Host 白名单 |
+| `MYBLOG_PUBLIC_PORT` | Nginx 或直连版对外端口 |
+| `MYBLOG_APP_PORT` | Nginx 版 Go 监听端口 |
+| `MYBLOG_MODE` / `MYBLOG_INSTALL_MODE` | `nginx` 或 `direct` |
 
 ### 3.1 纯 Go 直连版
 
 ```bash
-sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
+sudo bash deploy/install-direct.sh
 ```
 
-脚本动作：安装 `/opt/myblog/myblog`、静态资源、两份手册和 `VERSION`；生成 `MYBLOG_MODE=direct` 的环境文件；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用，释放端口；最后启动并打印状态。
+脚本动作：安装 `/opt/myblog/myblog`、静态资源、两份手册和 `VERSION`；生成 `/opt/myblog/.env`；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用，释放端口；最后启动并打印状态。
 
 后台「系统与服务」可直接修改 Go 监听端口，写入 `data/port.conf`，重启后生效。
 
 ### 3.2 Nginx 反代版
 
 ```bash
-sudo DOMAIN=blog.example.com PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-nginx.sh
+sudo bash deploy/install-nginx.sh
 ```
 
-脚本动作：安装二进制、静态资源、手册；生成 `MYBLOG_MODE=nginx` 的环境文件；安装/配置 Nginx（备份已有 `/etc/nginx/conf.d/myblog.conf`）；Go 只监听 `127.0.0.1:8080`；安装 root 的 systemd 单元并启动。
+脚本动作：安装二进制、静态资源、手册；生成 `/opt/myblog/.env`；安装/配置 Nginx（备份已有 `/etc/nginx/conf.d/myblog.conf`）；Go 只监听 `127.0.0.1:8080`；安装 root 的 systemd 单元并启动。
 
 后台「系统与服务」的端口修改会改 Nginx 配置里的第一个 `listen`，执行 `nginx -t` 后 reload；修改前自动备份 `/etc/nginx/conf.d/myblog.conf`。
 
@@ -127,15 +160,39 @@ systemctl start myblog
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-数据库、`myblog.env`、systemd 单元和 Nginx 配置不在升级包内，升级时不要覆盖。
+数据库、`/opt/myblog/.env`、systemd 单元和 Nginx 配置不在升级包内，升级时不要覆盖。
 
-### 4.2 仓库升级脚本
+### 4.2 从 GitHub Release 一键部署
+
+服务器已有旧版时，推荐用发布脚本统一完成“下载、校验、备份、替换、健康检查、失败回滚”：
+
+```bash
+# 部署 .env 中 MYBLOG_RELEASE_TAG 指定的版本
+bash deploy/deploy-release.sh
+
+# 先看将下载哪个包、连哪台服务器
+bash deploy/deploy-release.sh --dry-run
+
+# 临时指定版本
+bash deploy/deploy-release.sh --tag v2.3.0
+```
+
+脚本行为：
+
+- 从 `https://github.com/<仓库>/releases/download/<tag>/myblog-<版本>-linux.tar.gz` 下载包和 `.sha256`；
+- 校验 SHA256、检查 tar 可读后上传；
+- 远端先备份二进制、`.env`、数据库、手册，再替换；
+- 启动失败自动恢复上一版二进制；
+- 服务器运行时配置固定为 `/opt/myblog/.env`，旧的 `myblog.env` 自动迁移并保留为指向 `.env` 的符号链接；
+- 默认保留服务器已有 `.env`；需要按本地 `.env` 覆盖时设 `MYBLOG_REPLACE_ENV=1`。
+
+### 4.3 仓库升级脚本
 
 - `deploy/upgrade-2.1.sh`：2.0 → 2.1。
-- `deploy/upgrade-2.2.sh`：2.1 → 2.2，补齐新环境变量并保留数据库、env、systemd 和 Nginx 配置。
+- `deploy/upgrade-2.2.sh`：2.1 → 2.2，补齐新环境变量并保留数据库、`.env`、systemd 和 Nginx 配置。
 - 2.2.x 小版本之间没有专用迁移脚本时，用 4.1 的通用步骤即可。
 
-### 4.3 只更新手册
+### 4.4 只更新手册
 
 手册是运行时读取的 Markdown 文件，不依赖重新编译：
 
@@ -146,7 +203,7 @@ install -m 644 DEPLOY.md /opt/myblog/DEPLOY.md
 
 前台 `/manual` 和后台 `/admin/manual` 刷新即生效；不需要重启服务。若同时换了版本号，记得同步 `VERSION` 和二进制。
 
-### 4.4 回滚
+### 4.5 回滚
 
 ```bash
 systemctl stop myblog
@@ -203,7 +260,7 @@ sudo DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
 
 如果 Nginx 版本低于 1.19，删掉 `ssl_reject_handshake`，或用 nginx.org 官方源升级。
 
-启用 HTTPS 后在 `myblog.env` 设置：
+启用 HTTPS 后在 `/opt/myblog/.env` 设置：
 
 ```bash
 MYBLOG_PUBLIC_URL=https://blog.example.com

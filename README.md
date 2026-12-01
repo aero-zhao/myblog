@@ -61,15 +61,19 @@ myblog-repo/
 ├── static/              # style.css / themes.css / uploads
 ├── data/                # 内置 IP 库、省级地图数据；运行时外部库在 data/ipdb/
 ├── deploy/
+│   ├── env.sh           # 统一读取仓库根目录 .env
 │   ├── install-go.sh    # 旧版合并安装入口
 │   ├── install-direct.sh # 纯 Go 直连安装
 │   ├── install-nginx.sh # Nginx 反代安装
 │   ├── package-linux.sh # 生成含两份手册的发布包
+│   ├── publish-release.sh # 构建并发布 GitHub Release
+│   ├── deploy-release.sh  # 从 GitHub Release 下载并部署
 │   ├── myblog.service   # systemd 单元
-│   ├── myblog.env.example
+│   ├── myblog.env.example # 旧版运行时模板（兼容保留）
 │   ├── build-linux.sh   # 交叉编译
 │   ├── nginx/           # 指定域名 + 只允许域名访问
 │   └── ssl/             # acme.sh 自动申请/续期
+├── .env.example         # 部署 + 运行时配置模板
 ├── docs/                # 架构与迁移方案
 ├── legacy/              # 原 Python 版，仅作回滚参考
 ├── MANUAL.md            # 使用手册
@@ -104,15 +108,22 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 完整步骤、Nginx/HTTPS、升级回滚和排障见 [DEPLOY.md](DEPLOY.md)。
 
 ```bash
-# 1. 生成带两份手册的 Linux 发布包
-bash deploy/package-linux.sh 2.2.28-build
+# 0. 本地部署配置（已被 .gitignore 忽略）
+cp .env.example .env
+vi .env
 
-# 2. 新装（二选一）
-sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
-sudo DOMAIN=blog.example.com PUBLIC_PORT=80 APP_PORT=8080 bash deploy/install-nginx.sh
+# 1. 构建并发布到 GitHub Release（也可直接推送 v* tag 交给 Actions）
+bash deploy/publish-release.sh
+
+# 2. 新装（二选一，读取 .env）
+sudo bash deploy/install-direct.sh
+sudo bash deploy/install-nginx.sh
+
+# 3. 已有站点从 GitHub Release 一键升级
+bash deploy/deploy-release.sh
 ```
 
-安装脚本会创建 `/opt/myblog/{data,logs,backup,static/uploads}`，写入 `myblog.env`，注册 root 的 `myblog.service`。Nginx 版应用监听 `127.0.0.1:8080`；直连版监听对外端口。已有 Python 1.0 数据可用 `deploy/migrate-1.0-to-2.0.sh` 迁移。
+安装脚本会创建 `/opt/myblog/{data,logs,backup,static/uploads}`，写入 `/opt/myblog/.env`，注册 root 的 `myblog.service`。Nginx 版应用监听 `127.0.0.1:8080`；直连版监听对外端口。已有 Python 1.0 数据可用 `deploy/migrate-1.0-to-2.0.sh` 迁移。
 
 常用：
 
@@ -136,6 +147,9 @@ tail -f /opt/myblog/logs/app.log
 | `MYBLOG_LOG_DIR` / `MYBLOG_BACKUP_DIR` | 日志/备份目录 |
 | `MYBLOG_TLS_CERT` / `MYBLOG_TLS_KEY` | 可选，Go 直接终止 TLS 时使用 |
 | `MYBLOG_AUTOTLS` | 预留开关；生产推荐 Nginx + acme.sh |
+| `MYBLOG_DEPLOY_HOST` / `MYBLOG_DEPLOY_USER` / `MYBLOG_SSH_KEY` | GitHub Release 部署脚本使用的服务器、账号和私钥 |
+| `MYBLOG_GITHUB_REPO` / `MYBLOG_RELEASE_TAG` | 发布/下载使用的 GitHub 仓库与版本 |
+| `MYBLOG_REPLACE_ENV` | `1` 表示部署时用本地 `.env` 覆盖服务器 `.env` |
 
 ## 域名与 SSL
 

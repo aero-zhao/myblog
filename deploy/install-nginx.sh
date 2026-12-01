@@ -3,17 +3,22 @@ set -euo pipefail
 
 # Nginx 反代版：Nginx 监听对外端口，Go 只监听 127.0.0.1:APP_PORT。
 # 用法：
-#   sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-nginx.sh
-#   sudo PUBLIC_PORT=8089 APP_PORT=18080 bash deploy/install-nginx.sh
+#   cp .env.example .env && vi .env
+#   sudo bash deploy/install-nginx.sh
+# 也兼容旧用法：sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-nginx.sh
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=env.sh
+source "$REPO/deploy/env.sh"
+load_env_file "${MYBLOG_LOCAL_ENV:-$REPO/.env}"
+
 DIR="${MYBLOG_DIR:-/opt/myblog}"
-DOMAIN="${DOMAIN:-}"
-PUBLIC_PORT="${PUBLIC_PORT:-80}"
-APP_PORT="${APP_PORT:-8080}"
+DOMAIN="${MYBLOG_DOMAIN:-${DOMAIN:-}}"
+PUBLIC_PORT="${MYBLOG_PUBLIC_PORT:-${PUBLIC_PORT:-80}}"
+APP_PORT="${MYBLOG_APP_PORT:-${APP_PORT:-8080}}"
 if [[ -z "$DOMAIN" ]]; then
   DOMAIN="$(hostname -I 2>/dev/null | awk '{print $1}')"
 fi
-BIN_SRC="${MYBLOG_BIN:-$(cd "$(dirname "$0")/.." && pwd)/myblog-linux-amd64}"
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+BIN_SRC="${MYBLOG_BIN:-$REPO/myblog-linux-amd64}"
 if [[ ! -x "$BIN_SRC" && -f "$REPO/myblog" ]]; then
   BIN_SRC="$REPO/myblog"
 fi
@@ -36,23 +41,26 @@ install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$REPO/VERSION" "$DIR/VERSION"
 install -m 644 "$REPO/README.md" "$DIR/README.md"
 
-cat > "$DIR/myblog.env" <<EOF
+cat > "$DIR/.env" <<EOF
 MYBLOG_MODE=nginx
 MYBLOG_ADDR=127.0.0.1:$APP_PORT
 MYBLOG_BASE_DIR=$DIR
 MYBLOG_DOMAIN=$DOMAIN
-MYBLOG_ALLOWED_HOSTS=$DOMAIN
+MYBLOG_ALLOWED_HOSTS=${MYBLOG_ALLOWED_HOSTS:-$DOMAIN}
 MYBLOG_BEHIND_PROXY=1
 MYBLOG_DB=$DIR/data/blog.db
 MYBLOG_STATIC=$DIR/static
 MYBLOG_UPLOADS=$DIR/static/uploads
 MYBLOG_LOG_DIR=$DIR/logs
 MYBLOG_BACKUP_DIR=$DIR/backup
-MYBLOG_SERVICE_NAME=myblog
-MYBLOG_ENV_FILE=$DIR/myblog.env
-MYBLOG_NGINX_CONF=/etc/nginx/conf.d/myblog.conf
+MYBLOG_SERVICE_NAME=${MYBLOG_SERVICE_NAME:-myblog}
+MYBLOG_ENV_FILE=$DIR/.env
+MYBLOG_NGINX_CONF=${MYBLOG_NGINX_CONF:-/etc/nginx/conf.d/myblog.conf}
+MYBLOG_PUBLIC_URL=${MYBLOG_PUBLIC_URL:-}
 EOF
-chmod 600 "$DIR/myblog.env"
+chmod 600 "$DIR/.env"
+link_legacy_env "$DIR"
+point_env_file "$DIR"
 
 if ! command -v nginx >/dev/null 2>&1; then
   if command -v yum >/dev/null 2>&1; then

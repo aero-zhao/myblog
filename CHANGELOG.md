@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.3.0 — 2026-12-01
+
+- 部署配置统一到仓库根目录 `.env`：安装、升级、发布、部署脚本自动读取，不再依赖逐个命令行变量
+- 服务器运行时配置改为 `/opt/myblog/.env`；旧 `myblog.env` 自动迁移并保留为符号链接，systemd 同时兼容两个路径
+- 新增 `deploy/publish-release.sh`：构建 Linux 包、生成 SHA256、创建或更新 GitHub Release
+- 新增 `deploy/deploy-release.sh`：从 GitHub Release 下载并校验包，远端备份、替换、重启、健康检查，失败自动回滚旧二进制
+- 新增 `.github/workflows/release.yml`：推送 `v*` tag 时自动测试、构建、打包并上传 Release 资产
+- 发布包新增 `.env.example` 和 `deploy/` 安装脚本，服务器拿到包即可完成安装/升级
+- 安装与升级脚本支持 `.env` 中的 `MYBLOG_DIR`、`MYBLOG_DOMAIN`、`MYBLOG_PUBLIC_PORT`、`MYBLOG_APP_PORT`、`MYBLOG_INSTALL_MODE`
+
 ## 2.2.28 — 2026-12-01
 
 - IP 库默认更新源改为 jsDelivr 加速的 ip2region 官方文件，解决国内服务器直连 GitHub raw 下载 11 MB 文件超时的问题

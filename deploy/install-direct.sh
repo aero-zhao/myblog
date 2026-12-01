@@ -3,16 +3,21 @@ set -euo pipefail
 
 # 纯 Go 直连版：Go 直接监听对外端口，不依赖 Nginx。
 # 用法：
-#   sudo DOMAIN=blog.example.com PUBLIC_PORT=80 bash deploy/install-direct.sh
-#   sudo PUBLIC_PORT=8089 bash deploy/install-direct.sh
+#   cp .env.example .env && vi .env
+#   sudo bash deploy/install-direct.sh
+# 也兼容旧用法：sudo PUBLIC_PORT=8089 bash deploy/install-direct.sh
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=env.sh
+source "$REPO/deploy/env.sh"
+load_env_file "${MYBLOG_LOCAL_ENV:-$REPO/.env}"
+
 DIR="${MYBLOG_DIR:-/opt/myblog}"
-DOMAIN="${DOMAIN:-}"
-PUBLIC_PORT="${PUBLIC_PORT:-80}"
+DOMAIN="${MYBLOG_DOMAIN:-${DOMAIN:-}}"
+PUBLIC_PORT="${MYBLOG_PUBLIC_PORT:-${PUBLIC_PORT:-80}}"
 if [[ -z "$DOMAIN" ]]; then
   DOMAIN="$(hostname -I 2>/dev/null | awk '{print $1}')"
 fi
-BIN_SRC="${MYBLOG_BIN:-$(cd "$(dirname "$0")/.." && pwd)/myblog-linux-amd64}"
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+BIN_SRC="${MYBLOG_BIN:-$REPO/myblog-linux-amd64}"
 if [[ ! -x "$BIN_SRC" && -f "$REPO/myblog" ]]; then
   BIN_SRC="$REPO/myblog"
 fi
@@ -35,22 +40,25 @@ install -m 644 "$REPO/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$REPO/VERSION" "$DIR/VERSION"
 
-cat > "$DIR/myblog.env" <<EOF
+cat > "$DIR/.env" <<EOF
 MYBLOG_MODE=direct
 MYBLOG_ADDR=0.0.0.0:$PUBLIC_PORT
 MYBLOG_BASE_DIR=$DIR
 MYBLOG_DOMAIN=$DOMAIN
-MYBLOG_ALLOWED_HOSTS=$DOMAIN
+MYBLOG_ALLOWED_HOSTS=${MYBLOG_ALLOWED_HOSTS:-$DOMAIN}
 MYBLOG_BEHIND_PROXY=0
 MYBLOG_DB=$DIR/data/blog.db
 MYBLOG_STATIC=$DIR/static
 MYBLOG_UPLOADS=$DIR/static/uploads
 MYBLOG_LOG_DIR=$DIR/logs
 MYBLOG_BACKUP_DIR=$DIR/backup
-MYBLOG_SERVICE_NAME=myblog
-MYBLOG_ENV_FILE=$DIR/myblog.env
+MYBLOG_SERVICE_NAME=${MYBLOG_SERVICE_NAME:-myblog}
+MYBLOG_ENV_FILE=$DIR/.env
+MYBLOG_PUBLIC_URL=${MYBLOG_PUBLIC_URL:-}
 EOF
-chmod 600 "$DIR/myblog.env"
+chmod 600 "$DIR/.env"
+link_legacy_env "$DIR"
+point_env_file "$DIR"
 
 install -m 644 "$REPO/deploy/myblog.service" /etc/systemd/system/myblog.service
 systemctl daemon-reload

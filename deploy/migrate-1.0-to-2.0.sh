@@ -5,14 +5,19 @@ set -euo pipefail
 # 只做应用层切换，不安装 Nginx、不签发证书；域名/SSL 按 deploy/ssl/README.md 再做。
 #
 # 用法：
-#   sudo DOMAIN=blog.example.com bash deploy/migrate-1.0-to-2.0.sh
+#   cp .env.example .env && vi .env
+#   sudo bash deploy/migrate-1.0-to-2.0.sh
 #   sudo DOMAIN=blog.example.com MYBLOG_DIR=/data/myblog bash deploy/migrate-1.0-to-2.0.sh
 
-DIR="${MYBLOG_DIR:-/opt/myblog}"
-DOMAIN="${DOMAIN:-}"
-ALLOWED="${MYBLOG_ALLOWED_HOSTS:-$DOMAIN}"
-BIN_SRC="${MYBLOG_BIN:-$(cd "$(dirname "$0")/.." && pwd)/myblog-linux-amd64}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=env.sh
+source "$REPO/deploy/env.sh"
+load_env_file "${MYBLOG_LOCAL_ENV:-$REPO/.env}"
+
+DIR="${MYBLOG_DIR:-/opt/myblog}"
+DOMAIN="${MYBLOG_DOMAIN:-${DOMAIN:-}}"
+ALLOWED="${MYBLOG_ALLOWED_HOSTS:-$DOMAIN}"
+BIN_SRC="${MYBLOG_BIN:-$REPO/myblog-linux-amd64}"
 STAMP="$(date +%F-%H%M%S)"
 
 if [[ $EUID -ne 0 ]]; then
@@ -65,8 +70,12 @@ chown -R myblog:myblog "$DIR/data" "$DIR/logs" "$DIR/backup" "$DIR/static"
 chmod 600 "$DIR/data/blog.db" || true
 
 echo "[6/7] 写环境变量并注册 systemd"
-if [[ ! -f "$DIR/myblog.env" ]]; then
-  cat > "$DIR/myblog.env" <<EOF
+if [[ ! -f "$DIR/.env" ]]; then
+  if [[ -f "$DIR/myblog.env" ]]; then
+    cp -a "$DIR/myblog.env" "$DIR/.env"
+  else
+    cat > "$DIR/.env" <<EOF
+MYBLOG_MODE=nginx
 MYBLOG_ADDR=127.0.0.1:8080
 MYBLOG_BASE_DIR=$DIR
 MYBLOG_DOMAIN=$DOMAIN
@@ -77,10 +86,15 @@ MYBLOG_STATIC=$DIR/static
 MYBLOG_UPLOADS=$DIR/static/uploads
 MYBLOG_LOG_DIR=$DIR/logs
 MYBLOG_BACKUP_DIR=$DIR/backup
+MYBLOG_SERVICE_NAME=myblog
+MYBLOG_ENV_FILE=$DIR/.env
 EOF
-  chown myblog:myblog "$DIR/myblog.env"
-  chmod 600 "$DIR/myblog.env"
+  fi
+  chown myblog:myblog "$DIR/.env"
+  chmod 600 "$DIR/.env"
 fi
+link_legacy_env "$DIR"
+point_env_file "$DIR"
 install -m 644 "$REPO/deploy/myblog.service" /etc/systemd/system/myblog.service
 systemctl daemon-reload
 systemctl enable myblog

@@ -90,7 +90,7 @@ func loadConfig() Config {
 		PortFile:       filepath.Join(base, "data", "port.conf"),
 		PublicPortFile: filepath.Join(base, "data", "public_port.conf"),
 		NginxConf:      env("MYBLOG_NGINX_CONF", "/etc/nginx/conf.d/myblog.conf"),
-		EnvFile:        env("MYBLOG_ENV_FILE", filepath.Join(base, "myblog.env")),
+		EnvFile:        env("MYBLOG_ENV_FILE", filepath.Join(base, ".env")),
 		ServiceName:    env("MYBLOG_SERVICE_NAME", "myblog"),
 		TLSCert:        strings.TrimSpace(os.Getenv("MYBLOG_TLS_CERT")),
 		TLSKey:         strings.TrimSpace(os.Getenv("MYBLOG_TLS_KEY")),

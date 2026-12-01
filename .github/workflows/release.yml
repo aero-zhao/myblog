@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Verify version matches tag
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          test "v$version" = "$GITHUB_REF_NAME" || {
+            echo "VERSION=$version 与 tag $GITHUB_REF_NAME 不一致" >&2
+            exit 1
+          }
+
+      - name: Test
+        run: go test ./...
+
+      - name: Package Linux binary
+        run: bash deploy/package-linux.sh dist
+
+      - name: Checksum
+        run: |
+          cd dist
+          archive="$(ls myblog-*-linux.tar.gz)"
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/myblog-*-linux.tar.gz
+            dist/myblog-*-linux.tar.gz.sha256
+          generate_release_notes: true
