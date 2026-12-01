@@ -318,6 +318,23 @@ func adminListURL(base, status, q string, ps, page int) string {
 	return base + "?" + v.Encode()
 }
 
+func postEditorFields(p Post) (string, string) {
+	format := p.ContentFormat
+	if p.ID == 0 {
+		format = "md"
+	} else if format != "md" {
+		format = "html"
+	}
+	content := p.Content
+	if format == "md" {
+		content = p.ContentMD
+		if strings.TrimSpace(content) == "" {
+			content = p.Content
+		}
+	}
+	return format, content
+}
+
 const defaultPostTemplate = "## 背景\n\n" +
 	"说明为什么要做这件事，以及涉及的环境、版本或现象。\n\n" +
 	"## 操作步骤\n\n" +
@@ -395,16 +412,7 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 	if p.ID > 0 {
 		editID = strconv.FormatInt(p.ID, 10)
 	}
-	editFormat := p.ContentFormat
-	if p.ID == 0 {
-		editFormat = "md"
-	} else if editFormat != "md" {
-		editFormat = "html"
-	}
-	editContent := p.Content
-	if editFormat == "md" {
-		editContent = p.ContentMD
-	}
+	editFormat, editContent := postEditorFields(p)
 	if p.ID == 0 && strings.TrimSpace(editContent) == "" {
 		editContent = defaultPostTemplate
 	}

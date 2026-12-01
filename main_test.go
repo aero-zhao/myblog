@@ -347,6 +347,22 @@ func TestAdminListSizeAndURL(t *testing.T) {
 	}
 }
 
+func TestPostEditorFieldsFallbackContent(t *testing.T) {
+	p := Post{ID: 167, ContentFormat: "md", Content: "## 旧文章正文\n\n正文还在 content 字段", ContentMD: ""}
+	format, content := postEditorFields(p)
+	if format != "md" || !strings.Contains(content, "旧文章正文") {
+		t.Fatalf("legacy markdown in content should load into editor: format=%q content=%q", format, content)
+	}
+	p.ContentMD = "## 新的 Markdown"
+	if _, content = postEditorFields(p); content != "## 新的 Markdown" {
+		t.Fatalf("content_md should win when present: %q", content)
+	}
+	p = Post{ID: 1, ContentFormat: "html", Content: "<p>HTML 正文</p>", ContentMD: "## 不应使用"}
+	if format, content = postEditorFields(p); format != "html" || content != "<p>HTML 正文</p>" {
+		t.Fatalf("html posts should edit raw html: format=%q content=%q", format, content)
+	}
+}
+
 func TestDockPopularPostsReplaceFooter(t *testing.T) {
 	st := Settings{"site_title": "IT 运维笔记", "site_sub": "系统 · 网络 · 容器", "default_theme": "dark"}
 	sum := Summary{
