@@ -349,7 +349,7 @@ func visitMapExtra(vm visitMapData, lang string) string {
 	return `<p class="vm-extra">` + strings.Join(extra, " · ") + `</p>`
 }
 
-func visitMapHTML(vm visitMapData, lang string) string {
+func visitMapHTML(vm visitMapData, lang string, current bool) string {
 	var all strings.Builder
 	if len(vm.Top) > 5 {
 		all.WriteString(`<details class="vm-all"><summary>` + esc(tr(lang, "查看已访问地区", "All visited regions")) + `<em>` + strconv.Itoa(len(vm.Top)) + `</em></summary><div class="vm-all-list">`)
@@ -365,9 +365,17 @@ func visitMapHTML(vm visitMapData, lang string) string {
 	canvas += `</div>`
 	body := canvas +
 		`<div class="vm-sum"><span>` + esc(tr(lang, "近 30 天访问", "Views in 30 days")) + `</span><b>` + strconv.Itoa(vm.Total) + `<small>` + esc(tr(lang, "次", "views")) + `</small></b></div>` +
-		visitMapRankList(vm, lang, 5) + all.String() + visitMapExtra(vm, lang) +
-		`<a class="vm-open" href="/visit-map"><span>` + esc(tr(lang, "查看完整地图", "Open full map")) + `</span><i>→</i></a>`
-	mobileTitle := `<summary><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + strconv.Itoa(vm.Total) + ` ` + esc(tr(lang, "次", "views")) + ` · ` + esc(tr(lang, "近 30 天", "30 days")) + `</b><a class="vm-sum-link" href="/visit-map">` + esc(tr(lang, "完整页", "Full page")) + ` →</a></summary>`
+		visitMapRankList(vm, lang, 5) + all.String() + visitMapExtra(vm, lang)
+	openLink := ""
+	if !current {
+		openLink = `<a class="vm-open" href="/visit-map"><span>` + esc(tr(lang, "查看完整地图", "Open full map")) + `</span><i>→</i></a>`
+	}
+	body += openLink
+	mobileLink := ""
+	if !current {
+		mobileLink = `<a class="vm-sum-link" href="/visit-map">` + esc(tr(lang, "完整页", "Full page")) + ` →</a>`
+	}
+	mobileTitle := `<summary><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><b>` + strconv.Itoa(vm.Total) + ` ` + esc(tr(lang, "次", "views")) + ` · ` + esc(tr(lang, "近 30 天", "30 days")) + `</b>` + mobileLink + `</summary>`
 	return `<details class="vm-fold" open>` + mobileTitle + `<div class="vm-card">` + body + `</div></details>`
 }
 
@@ -492,10 +500,16 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	if catsHTML.Len() == 0 {
 		catsHTML.WriteString(`<p class="dock-empty">` + esc(tr(lang, "还没有分类", "No categories yet")) + `</p>`)
 	}
-	mapSection := `<div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span><a class="dock-sec-link" href="/visit-map">` + esc(tr(lang, "近 30 天 · 完整页", "30 days · Full page")) + ` →</a></div>` + visitMapHTML(vm, lang)
-	if active == "visitmap" {
-		mapSection = ""
+	mapFull := active != "visitmap"
+	mapClass := "dock-map"
+	if !mapFull {
+		mapClass += " is-current"
 	}
+	mapHeadLink := `<a class="dock-sec-link" href="/visit-map">` + esc(tr(lang, "近 30 天 · 完整页", "30 days · Full page")) + ` →</a>`
+	if !mapFull {
+		mapHeadLink = `<span class="dock-sec-link is-current">` + esc(tr(lang, "近 30 天 · 当前页", "30 days · This page")) + `</span>`
+	}
+	mapSection := `<div class="` + mapClass + `"><div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span>` + mapHeadLink + `</div>` + visitMapHTML(vm, lang, !mapFull) + `</div>`
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +

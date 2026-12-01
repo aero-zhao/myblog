@@ -114,7 +114,7 @@ func TestVisitMapAggregation(t *testing.T) {
 	if len(vm.Top) != 2 || vm.Top[0].Name != "江苏" || vm.Top[0].Count != 2 {
 		t.Fatalf("unexpected top: %+v", vm.Top)
 	}
-	html := visitMapHTML(vm, "zh")
+	html := visitMapHTML(vm, "zh", false)
 	for _, want := range []string{`中国各地访问分布地图`, `data-region="江苏"`, `江苏：2 次`, `近 30 天访问`, `境外 1`, `内网 1`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("map html missing %q", want)
@@ -535,6 +535,25 @@ func TestDockOnlyVisitMapAndFullPageLink(t *testing.T) {
 		if strings.Contains(page, bad) {
 			t.Fatalf("popular posts should be removed, found %q: %s", bad, page)
 		}
+	}
+}
+
+func TestVisitMapPageKeepsDockPreview(t *testing.T) {
+	st := Settings{"site_title": "IT 运维笔记", "site_sub": "系统 · 网络 · 容器", "default_theme": "dark"}
+	sum := Summary{Total: 224, Max: "2026-11-26 14:54", CatTotal: 10}
+	vm := visitMapData{
+		Days: 30, Total: 12, Domestic: 12, Covered: 1,
+		Provinces: map[string]int{"北京": 12},
+		Top:       []visitMapRank{{Name: "北京", Count: 12}},
+	}
+	page := frontSidebar(st, sum, nil, "zh", "visitmap", "", "/visit-map", vm)
+	for _, want := range []string{`vm-card`, `vm-svg`, `当前页`, `北京`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("visit map dock missing %q: %s", want, page)
+		}
+	}
+	if strings.Contains(page, `vm-open`) || strings.Contains(page, `vm-sum-link`) {
+		t.Fatalf("visit map dock should not link to itself: %s", page)
 	}
 }
 

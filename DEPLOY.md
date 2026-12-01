@@ -47,14 +47,14 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 推荐直接用仓库脚本生成带文档的完整包：
 
 ```bash
-bash deploy/package-linux.sh 2.2.25-build
+bash deploy/package-linux.sh 2.2.26-build
 ```
 
 产物：
 
 ```text
-2.2.25-build/
-  myblog-2.2.25-linux.tar.gz
+2.2.26-build/
+  myblog-2.2.26-linux.tar.gz
   myblog-linux-amd64
 ```
 
