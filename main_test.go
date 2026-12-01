@@ -347,6 +347,31 @@ func TestAdminListSizeAndURL(t *testing.T) {
 	}
 }
 
+func TestDockPopularPostsReplaceFooter(t *testing.T) {
+	st := Settings{"site_title": "IT 运维笔记", "site_sub": "系统 · 网络 · 容器", "default_theme": "dark"}
+	sum := Summary{
+		Total: 224, Max: "2026-11-26 14:54", CatTotal: 10,
+		Popular: []RankedPost{
+			{ID: 18, Title: "GPU 选型与显存估算", Category: "AI", Views: 18},
+			{ID: 13, Title: "Nginx 反代与 HTTPS", Category: "网络", Views: 5},
+		},
+	}
+	page := frontSidebar(st, sum, nil, "zh", "home", "", "/")
+	for _, want := range []string{`热门文章`, `近 30 天`, `/post/18`, `18 次阅读`, `/post/13`, `5 次阅读`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("dock missing %q: %s", want, page)
+		}
+	}
+	if strings.Contains(page, "共 224 篇 · 更新于") {
+		t.Fatalf("old dock footer should be removed: %s", page)
+	}
+	sum.Popular = []RankedPost{{ID: 1, Title: "MySQL 慢查询", Category: "系统", CreatedAt: "2026-11-20"}}
+	page = frontSidebar(st, sum, nil, "zh", "home", "", "/")
+	if !strings.Contains(page, "最新文章") || !strings.Contains(page, "MySQL 慢查询") {
+		t.Fatalf("empty-view fallback should use latest posts: %s", page)
+	}
+}
+
 func TestFriendMenuLayoutAndApplyLink(t *testing.T) {
 	st := Settings{"friend_links": "", "link_apply_on": "1"}
 	page := friendMenu(st, []Friend{{Name: "筏然的小窝", URL: "jf.xiaoranj.com", Note: "技术笔记"}}, "zh")

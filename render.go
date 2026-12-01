@@ -318,10 +318,24 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	if catsHTML.Len() == 0 {
 		catsHTML.WriteString(`<p class="dock-empty">` + esc(tr(lang, "还没有分类", "No categories yet")) + `</p>`)
 	}
+	var hotHTML strings.Builder
+	for i, p := range sum.Popular {
+		meta := p.Category
+		if p.Views > 0 {
+			meta += " · " + fmt.Sprintf(tr(lang, "%d 次阅读", "%d views"), p.Views)
+		} else {
+			meta += " · " + cutDate(p.CreatedAt)
+		}
+		hotHTML.WriteString(`<a class="dock-hot" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><span class="dock-hot-no">` + fmt.Sprintf("%02d", i+1) + `</span><span class="dock-hot-text"><b>` + esc(p.Title) + `</b><i>` + esc(meta) + `</i></span></a>`)
+	}
+	hotTitle, hotMeta := tr(lang, "热门文章", "Popular posts"), tr(lang, "近 30 天", "30 days")
+	if len(sum.Popular) > 0 && sum.Popular[0].Views == 0 {
+		hotTitle, hotMeta = tr(lang, "最新文章", "Latest posts"), tr(lang, "最近发布", "Newest")
+	}
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
-		`<div class="dock-bottom"><p class="dock-note">` + esc(fmt.Sprintf(tr(lang, "共 %d 篇 · 更新于 %s", "%d posts · updated %s"), sum.Total, sum.Max)) + `</p></div></aside>`
+		`<div class="dock-sec"><span>` + esc(hotTitle) + `</span><b>` + esc(hotMeta) + `</b></div><div class="dock-hot-list">` + hotHTML.String() + `</div></aside>`
 }
 
 func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string {
