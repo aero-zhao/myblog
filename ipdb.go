@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	ipdbDefaultSourceURL = "https://raw.githubusercontent.com/lionsoul2014/ip2region/master/data/ip2region_v4.xdb"
+	ipdbDefaultSourceURL = "https://cdn.jsdelivr.net/gh/lionsoul2014/ip2region@master/data/ip2region_v4.xdb"
 	ipdbMaxBytes         = 64 << 20
 	ipdbMinBytes         = 2 << 20
 	ipdbDefaultHours     = 24
@@ -464,7 +464,7 @@ func checkIPDBPublicHost(u *url.URL) error {
 }
 
 var ipdbHTTPClient = &http.Client{
-	Timeout: 60 * time.Second,
+	Timeout: 180 * time.Second,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("更新源重定向次数过多")

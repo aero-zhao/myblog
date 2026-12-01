@@ -76,7 +76,7 @@ func (a *App) adminIPDB(w http.ResponseWriter, r *http.Request) {
 		`<form method="post" action="/admin/ipdb/save" class="panel form"><h2>定期获取与更新源</h2>` +
 		`<label class="chk"><input type="checkbox" name="ipdb_auto_enabled" value="1"` + autoChecked + `>启用定期检查并自动替换</label>` +
 		`<div class="formrow"><label>检查间隔（小时，6–720）<input type="number" name="ipdb_check_hours" min="6" max="720" value="` + strconv.Itoa(hours) + `"></label><label>更新源（HTTPS）<input name="ipdb_source_url" value="` + esc(sourceURL) + `"></label></div>` +
-		`<p class="meta">默认使用 ip2region 官方 GitHub raw 地址。支持自建 HTTPS 镜像；只允许 HTTPS，禁止本机、内网 IP 字面地址。自动检查每 30 分钟判断一次是否到期，下载后先校验再原子替换。</p>` +
+		`<p class="meta">默认通过 jsDelivr 加速源读取 ip2region 官方仓库，国内下载通常更快；也可以换成 GitHub raw 或自建 HTTPS 镜像。只允许 HTTPS，禁止本机、内网 IP 字面地址。自动检查每 30 分钟判断一次是否到期，下载后先校验再原子替换。</p>` +
 		`<button class="btn" type="submit">保存更新配置</button></form>` +
 
 		`<section class="panel form"><h2>立即检查并更新</h2><p class="meta">使用上面已保存的更新源。若服务器返回 304 或 SHA256 未变化，不写文件、不重启。</p><form method="post" action="/admin/ipdb/update" onsubmit="return confirm('立即从更新源检查并替换 IP 库？')"><button class="btn" type="submit">检查并更新</button></form></section>` +
