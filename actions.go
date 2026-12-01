@@ -225,6 +225,8 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.saveCat(w, r, u)
 	case "/admin/users/save":
 		a.saveUser(w, r, u)
+	case "/admin/users/pwd-policy":
+		a.savePasswordPolicy(w, r, u)
 	case "/admin/users/lockcfg":
 		a.saveLockCfg(w, r, u)
 	case "/admin/groups/save":
@@ -807,8 +809,8 @@ func (a *App) saveUser(w http.ResponseWriter, r *http.Request, u *User) {
 	groupID, _ := strconv.ParseInt(r.FormValue("group_id"), 10, 64)
 	pw := r.FormValue("password")
 	if pw != "" {
-		if msg := passwordPolicyError(username, pw); msg != "" {
-			http.Redirect(w, r, "/admin/users?msg="+urlq("密码不符合强密码策略："+msg), http.StatusSeeOther)
+		if msg := loadPasswordPolicy(getSettings(a.DB)).Validate(username, pw); msg != "" {
+			http.Redirect(w, r, "/admin/users?msg="+urlq("密码不符合当前策略："+msg), http.StatusSeeOther)
 			return
 		}
 	}
@@ -1084,7 +1086,7 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, back+sep+"confirm", http.StatusSeeOther)
 		return
 	}
-	if msg := passwordPolicyError(u.Username, pw); msg != "" {
+	if msg := loadPasswordPolicy(getSettings(a.DB)).Validate(u.Username, pw); msg != "" {
 		http.Redirect(w, r, back+sep+urlq(msg), http.StatusSeeOther)
 		return
 	}

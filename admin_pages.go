@@ -710,6 +710,7 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 		groupOpts.WriteString(`<option value="` + strconv.FormatInt(g.ID, 10) + `">` + esc(g.Name) + `</option>`)
 	}
 	policy := stValue(a, "twofa_policy", "off")
+	pwd := loadPasswordPolicy(getSettings(a.DB))
 	var policyOpts strings.Builder
 	for _, x := range []struct{ v, label string }{{"off", "不强制（账号可自愿绑定）"}, {"admin", "所有管理员必须绑定"}, {"all", "所有后台账号必须绑定"}} {
 		sel := ""
@@ -718,8 +719,22 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 		}
 		policyOpts.WriteString(`<option value="` + x.v + `"` + sel + `>` + x.label + `</option>`)
 	}
+	chk := func(name, label string, on bool) string {
+		checked := ""
+		if on {
+			checked = " checked"
+		}
+		return `<label class="chk"><input type="checkbox" name="` + name + `" value="1"` + checked + `>` + label + `</label>`
+	}
+	pwdOpts := chk("pwd_req_upper", "必须包含大写字母", pwd.RequireUpper) +
+		chk("pwd_req_lower", "必须包含小写字母", pwd.RequireLower) +
+		chk("pwd_req_digit", "必须包含数字", pwd.RequireDigit) +
+		chk("pwd_req_special", "必须包含特殊字符", pwd.RequireSpecial) +
+		chk("pwd_forbid_name", "禁止包含用户名", pwd.ForbidUsername) +
+		chk("pwd_forbid_common", "禁止常见弱密码片段", pwd.ForbidCommonWords)
 	body := `<section class="panel"><h2>用户列表</h2><div class="adm-table"><table class="tbl user-tbl"><thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>审核</th><th>双因素</th><th>最近登录</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>` +
-		`<section class="panel form"><h2>新增 / 编辑用户 <span class="adm-hint">` + esc(passwordPolicyText) + `</span></h2><form method="post" action="/admin/users/save"><div class="formrow"><label>用户 ID<input name="id" placeholder="新增留空"></label><label>用户名<input name="username" required></label><label>显示名<input name="realname"></label><label>密码<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="新增必填；编辑留空不改"></label><label>角色<select name="role"><option value="editor">编辑</option><option value="admin">管理员</option></select></label><label>用户组<select name="group_id">` + groupOpts.String() + `</select></label></div><label class="chk"><input type="checkbox" name="enabled" value="1" checked>启用</label><label class="chk"><input type="checkbox" name="need_review" value="1">需要投稿审核</label><p class="meta">新增账号、管理员重置密码后，该账号首次登录必须先修改密码；新密码按上面的强密码规则校验。</p><button class="btn" type="submit">保存用户</button></form></section>` +
+		`<section class="panel form"><h2>新增 / 编辑用户 <span class="adm-hint">` + esc(pwd.Description()) + `</span></h2><form method="post" action="/admin/users/save"><div class="formrow"><label>用户 ID<input name="id" placeholder="新增留空"></label><label>用户名<input name="username" required></label><label>显示名<input name="realname"></label><label>密码<input name="password" type="password" minlength="` + strconv.Itoa(pwd.MinLen) + `" maxlength="` + strconv.Itoa(passwordPolicyMaxLen) + `" autocomplete="new-password" placeholder="新增必填；编辑留空不改"></label><label>角色<select name="role"><option value="editor">编辑</option><option value="admin">管理员</option></select></label><label>用户组<select name="group_id">` + groupOpts.String() + `</select></label></div><label class="chk"><input type="checkbox" name="enabled" value="1" checked>启用</label><label class="chk"><input type="checkbox" name="need_review" value="1">需要投稿审核</label><p class="meta">新增账号、管理员重置密码后，该账号首次登录必须先修改密码；新密码按当前策略校验，可在下方调整。</p><button class="btn" type="submit">保存用户</button></form></section>` +
+		`<section class="panel form"><h2>密码策略 <span class="adm-hint">对新建、重置与自助改密生效</span></h2><form method="post" action="/admin/users/pwd-policy"><div class="formrow"><label>最小长度（8–64 位）<input name="pwd_min_len" type="number" min="8" max="64" value="` + strconv.Itoa(pwd.MinLen) + `" required></label><button class="btn" type="submit">保存密码策略</button></div><div class="pwd-policy-opts">` + pwdOpts + `</div><p class="meta">当前规则：` + esc(pwd.Description()) + `。修改后立即生效，不追溯已有密码。</p></form></section>` +
 		`<section class="panel form"><h2>FreeOTP 双因素策略</h2><form method="post" action="/admin/users/twofa" class="formrow"><label>强制范围<select name="twofa_policy">` + policyOpts.String() + `</select></label><button class="btn" type="submit">保存策略</button></form><p class="meta">选择“必须绑定”后，尚未绑定的账号登录成功后会先进入账户安全页绑定 FreeOTP，不能访问其他后台页面。支持 FreeOTP 扫码或手动密钥，算法 TOTP / SHA1 / 6 位 / 30 秒。</p></section>` +
 		`<section class="panel form"><h2>登录锁定策略</h2><form method="post" action="/admin/users/lockcfg" class="formrow"><label>失败次数<input name="login_max_fail" type="number" min="1" max="20" value="` + esc(stValue(a, "login_max_fail", "5")) + `"></label><label>锁定时长（分钟）<input name="login_lock_minutes" type="number" min="1" max="1440" value="` + esc(stValue(a, "login_lock_minutes", "30")) + `"></label><button class="btn" type="submit">保存</button></form></section>`
 	a.renderAdmin(w, r, u, "用户与权限", "管理员与编辑账号", "users", body, r.URL.Query().Get("msg"))

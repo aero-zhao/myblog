@@ -243,6 +243,13 @@ UC网盘
 	"login_max_fail":     "5",
 	"login_lock_minutes": "30",
 	"twofa_policy":       "off",
+	"pwd_min_len":        "12",
+	"pwd_req_upper":      "1",
+	"pwd_req_lower":      "1",
+	"pwd_req_digit":      "1",
+	"pwd_req_special":    "1",
+	"pwd_forbid_name":    "1",
+	"pwd_forbid_common":  "1",
 }
 
 func splitProviderNames(raw string) []string {

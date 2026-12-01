@@ -511,6 +511,41 @@ func TestStrongPasswordPolicy(t *testing.T) {
 	}
 }
 
+func TestCustomPasswordPolicy(t *testing.T) {
+	defaults := loadPasswordPolicy(Settings{})
+	if defaults.MinLen != 12 || !defaults.RequireUpper || !defaults.RequireLower || !defaults.RequireDigit || !defaults.RequireSpecial {
+		t.Fatalf("unexpected default policy: %+v", defaults)
+	}
+	if !strings.Contains(defaults.Description(), "必须包含大写字母、小写字母、数字、特殊字符") {
+		t.Fatalf("default description = %q", defaults.Description())
+	}
+	custom := loadPasswordPolicy(Settings{
+		"pwd_min_len":       "8",
+		"pwd_req_upper":     "0",
+		"pwd_req_lower":     "0",
+		"pwd_req_digit":     "0",
+		"pwd_req_special":   "0",
+		"pwd_forbid_name":   "0",
+		"pwd_forbid_common": "0",
+	})
+	if custom.MinLen != 8 {
+		t.Fatalf("custom min = %d", custom.MinLen)
+	}
+	if msg := custom.Validate("editor", "abc12345"); msg != "" {
+		t.Fatalf("custom policy should allow lowercase+digits only, got %q", msg)
+	}
+	if msg := custom.Validate("editor", "abc1234"); msg == "" {
+		t.Fatal("custom minimum length should reject 7 chars")
+	}
+	custom.RequireUpper = true
+	if msg := custom.Validate("editor", "abc12345"); msg == "" {
+		t.Fatal("custom uppercase requirement should reject lowercase-only")
+	}
+	if p := loadPasswordPolicy(Settings{"pwd_min_len": "5"}); p.MinLen != 8 {
+		t.Fatalf("minimum must clamp to 8, got %d", p.MinLen)
+	}
+}
+
 func TestTOTPAndRecoveryCodes(t *testing.T) {
 	// RFC 6238 SHA1 测试向量：Unix 59 秒对应 6 位尾码 287082。
 	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -574,8 +609,10 @@ func TestNewUserMustChangeAndStrongPassword(t *testing.T) {
 		return w
 	}
 	weak := save("newuser", "Ab1!short")
-	if loc := weak.Header().Get("Location"); !strings.Contains(loc, "%E5%BC%BA%E5%AF%86%E7%A0%81") {
+	if loc := weak.Header().Get("Location"); !strings.Contains(loc, "msg=") || strings.Contains(loc, "%E5%B7%B2%E4%BF%9D%E5%AD%98") {
 		t.Fatalf("weak password should be rejected: %q", loc)
+	} else if parsed, _ := url.Parse(loc); !strings.Contains(parsed.Query().Get("msg"), "密码不符合当前策略") {
+		t.Fatalf("weak password message = %q", parsed.Query().Get("msg"))
 	}
 	strong := save("newuser", "N3w!SecurePass#26")
 	if loc := strong.Header().Get("Location"); !strings.Contains(loc, "%E5%B7%B2%E4%BF%9D%E5%AD%98") {

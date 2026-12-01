@@ -21,15 +21,81 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-const passwordPolicyText = "至少 12 位，包含大写字母、小写字母、数字和特殊字符，不能包含用户名或空格"
+const passwordPolicyDefaultMinLen = 12
+const passwordPolicyMaxLen = 128
 
-func passwordPolicyError(username, pw string) string {
-	n := len([]rune(pw))
-	if n < 12 {
-		return "密码至少 12 位"
+type PasswordPolicy struct {
+	MinLen            int
+	RequireUpper      bool
+	RequireLower      bool
+	RequireDigit      bool
+	RequireSpecial    bool
+	ForbidUsername    bool
+	ForbidCommonWords bool
+}
+
+func loadPasswordPolicy(st Settings) PasswordPolicy {
+	min := parseIntDefault(st["pwd_min_len"], passwordPolicyDefaultMinLen)
+	if min < 8 {
+		min = 8
 	}
-	if n > 128 {
-		return "密码不能超过 128 位"
+	if min > 64 {
+		min = 64
+	}
+	return PasswordPolicy{
+		MinLen:            min,
+		RequireUpper:      settingBool(st, "pwd_req_upper", true),
+		RequireLower:      settingBool(st, "pwd_req_lower", true),
+		RequireDigit:      settingBool(st, "pwd_req_digit", true),
+		RequireSpecial:    settingBool(st, "pwd_req_special", true),
+		ForbidUsername:    settingBool(st, "pwd_forbid_name", true),
+		ForbidCommonWords: settingBool(st, "pwd_forbid_common", true),
+	}
+}
+
+func settingBool(st Settings, key string, def bool) bool {
+	v, ok := st[key]
+	if !ok || strings.TrimSpace(v) == "" {
+		return def
+	}
+	return v == "1"
+}
+
+func (p PasswordPolicy) Description() string {
+	parts := []string{fmt.Sprintf("%d–%d 位", p.MinLen, passwordPolicyMaxLen)}
+	var required []string
+	if p.RequireUpper {
+		required = append(required, "大写字母")
+	}
+	if p.RequireLower {
+		required = append(required, "小写字母")
+	}
+	if p.RequireDigit {
+		required = append(required, "数字")
+	}
+	if p.RequireSpecial {
+		required = append(required, "特殊字符")
+	}
+	if len(required) > 0 {
+		parts = append(parts, "必须包含"+strings.Join(required, "、"))
+	}
+	parts = append(parts, "不能包含空格")
+	if p.ForbidUsername {
+		parts = append(parts, "不能包含用户名")
+	}
+	if p.ForbidCommonWords {
+		parts = append(parts, "不能使用常见弱密码")
+	}
+	return strings.Join(parts, "，")
+}
+
+func (p PasswordPolicy) Validate(username, pw string) string {
+	n := len([]rune(pw))
+	if n < p.MinLen {
+		return fmt.Sprintf("密码至少 %d 位", p.MinLen)
+	}
+	if n > passwordPolicyMaxLen {
+		return fmt.Sprintf("密码不能超过 %d 位", passwordPolicyMaxLen)
 	}
 	var upper, lower, digit, special bool
 	for _, r := range pw {
@@ -42,25 +108,44 @@ func passwordPolicyError(username, pw string) string {
 			lower = true
 		case unicode.IsDigit(r):
 			digit = true
-		default:
+		case unicode.IsPunct(r) || unicode.IsSymbol(r):
 			special = true
 		}
 	}
-	if !upper || !lower || !digit || !special {
-		return "密码必须同时包含大写字母、小写字母、数字和特殊字符"
+	var missing []string
+	if p.RequireUpper && !upper {
+		missing = append(missing, "大写字母")
+	}
+	if p.RequireLower && !lower {
+		missing = append(missing, "小写字母")
+	}
+	if p.RequireDigit && !digit {
+		missing = append(missing, "数字")
+	}
+	if p.RequireSpecial && !special {
+		missing = append(missing, "特殊字符")
+	}
+	if len(missing) > 0 {
+		return "密码必须包含" + strings.Join(missing, "、")
 	}
 	name := strings.ToLower(strings.TrimSpace(username))
-	if len([]rune(name)) >= 3 && strings.Contains(strings.ToLower(pw), name) {
+	if p.ForbidUsername && len([]rune(name)) >= 3 && strings.Contains(strings.ToLower(pw), name) {
 		return "密码不能包含用户名"
 	}
-	weak := []string{"123456", "password", "qwerty", "admin", "letmein", "welcome", "passw0rd", "abc123", "111111", "000000"}
-	low := strings.ToLower(pw)
-	for _, w := range weak {
-		if strings.Contains(low, w) {
-			return "密码包含常见弱密码片段，请更换"
+	if p.ForbidCommonWords {
+		weak := []string{"123456", "password", "qwerty", "admin", "letmein", "welcome", "passw0rd", "abc123", "111111", "000000"}
+		low := strings.ToLower(pw)
+		for _, w := range weak {
+			if strings.Contains(low, w) {
+				return "密码包含常见弱密码片段，请更换"
+			}
 		}
 	}
 	return ""
+}
+
+func passwordPolicyError(username, pw string) string {
+	return loadPasswordPolicy(Settings{}).Validate(username, pw)
 }
 
 func twofaRequired(st Settings, u *User) bool {
@@ -313,6 +398,7 @@ func (a *App) adminPasswordPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	pwd := loadPasswordPolicy(getSettings(a.DB))
 	errv := r.URL.Query().Get("err")
 	msg := ""
 	switch errv {
@@ -323,7 +409,7 @@ func (a *App) adminPasswordPage(w http.ResponseWriter, r *http.Request) {
 	case "confirm":
 		msg = `<p class="err">两次输入的新密码不一致</p>`
 	case "weak":
-		msg = `<p class="err">` + esc(passwordPolicyText) + `</p>`
+		msg = `<p class="err">` + esc(pwd.Description()) + `</p>`
 	case "save":
 		msg = `<p class="err">密码保存失败，请重试</p>`
 	default:
@@ -335,8 +421,8 @@ func (a *App) adminPasswordPage(w http.ResponseWriter, r *http.Request) {
 	if u.MustChangePass == 1 || r.URL.Query().Get("forced") == "1" {
 		notice = `<section class="sec-warn"><b>首次登录必须修改密码</b><ul><li>当前账号由管理员创建或密码已被重置。</li><li>完成修改前不能进入后台其他页面。</li></ul></section>`
 	}
-	body := notice + `<section class="panel form"><h2>修改密码 <span class="adm-hint">` + esc(passwordPolicyText) + `</span></h2>` + msg +
-		`<form method="post" action="/admin/password" class="formrow"><label>当前密码<input name="current_password" type="password" autocomplete="current-password" required></label><label>新密码<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>确认新密码<input name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><button class="btn" type="submit">保存新密码</button></form>` +
+	body := notice + `<section class="panel form"><h2>修改密码 <span class="adm-hint">` + esc(pwd.Description()) + `</span></h2>` + msg +
+		`<form method="post" action="/admin/password" class="formrow"><label>当前密码<input name="current_password" type="password" autocomplete="current-password" required></label><label>新密码<input name="password" type="password" autocomplete="new-password" minlength="` + strconv.Itoa(pwd.MinLen) + `" maxlength="` + strconv.Itoa(passwordPolicyMaxLen) + `" required></label><label>确认新密码<input name="confirm_password" type="password" autocomplete="new-password" minlength="` + strconv.Itoa(pwd.MinLen) + `" maxlength="` + strconv.Itoa(passwordPolicyMaxLen) + `" required></label><button class="btn" type="submit">保存新密码</button></form>` +
 		`<p class="meta">保存后会保留当前登录，同时退出该账号的其他会话。当前密码仍为旧密码时不能设置相同新密码。</p></section>`
 	a.renderAdmin(w, r, u, "修改密码", "首次登录或管理员重置后必须修改", "security", body, "")
 }
@@ -347,6 +433,7 @@ func (a *App) adminSecurity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := getSettings(a.DB)
+	pwd := loadPasswordPolicy(st)
 	if u.TOTPEnabled != 1 && strings.TrimSpace(u.TOTPSecret) == "" {
 		u.TOTPSecret = newTOTPSecret()
 		_, _ = a.DB.Exec("UPDATE users SET totp_secret=? WHERE id=?", u.TOTPSecret, u.ID)
@@ -395,7 +482,7 @@ func (a *App) adminSecurity(w http.ResponseWriter, r *http.Request) {
 			`</div></div>`
 	}
 	body := notice + `<div class="adm-stats sm"><div class="adm-stat"><span>账号</span><b style="font-size:17px">` + esc(u.Username) + `</b></div><div class="adm-stat"><span>双因素</span><b style="font-size:17px">` + status + `</b></div><div class="adm-stat"><span>管理员策略</span><b style="font-size:15px">` + esc(policy) + `</b></div></div>` +
-		`<section class="panel form"><h2>修改密码</h2><p class="meta">` + esc(passwordPolicyText) + `。</p><a class="btn ghost" href="/admin/password">修改登录密码</a></section>` +
+		`<section class="panel form"><h2>修改密码</h2><p class="meta">` + esc(pwd.Description()) + `。</p><a class="btn ghost" href="/admin/password">修改登录密码</a></section>` +
 		`<section class="panel"><h2>FreeOTP 双因素 <span class="adm-hint">TOTP / SHA1 / 6 位 / 30 秒</span></h2>` + tfa + `</section>`
 	a.renderAdmin(w, r, u, "账户安全", "密码强度、FreeOTP 双因素与恢复码", "security", body, msg)
 }
@@ -469,6 +556,27 @@ func (a *App) saveTwoFAPolicy(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	_ = setSetting(a.DB, "twofa_policy", p)
 	http.Redirect(w, r, "/admin/users?msg="+urlq("FreeOTP 双因素策略已保存"), http.StatusSeeOther)
+}
+
+func (a *App) savePasswordPolicy(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以修改密码策略"), http.StatusSeeOther)
+		return
+	}
+	min, err := strconv.Atoi(strings.TrimSpace(r.FormValue("pwd_min_len")))
+	if err != nil || min < 8 || min > 64 {
+		http.Redirect(w, r, "/admin/users?msg="+urlq("最小长度需在 8–64 位之间"), http.StatusSeeOther)
+		return
+	}
+	_ = setSetting(a.DB, "pwd_min_len", strconv.Itoa(min))
+	for _, key := range []string{"pwd_req_upper", "pwd_req_lower", "pwd_req_digit", "pwd_req_special", "pwd_forbid_name", "pwd_forbid_common"} {
+		v := "0"
+		if r.FormValue(key) == "1" {
+			v = "1"
+		}
+		_ = setSetting(a.DB, key, v)
+	}
+	http.Redirect(w, r, "/admin/users?msg="+urlq("密码策略已保存，新建账号、重置密码和下次改密立即生效"), http.StatusSeeOther)
 }
 
 func (a *App) resetUserTOTP(w http.ResponseWriter, r *http.Request, u *User) {
