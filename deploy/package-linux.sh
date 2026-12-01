@@ -23,6 +23,7 @@ install -m 644 static/themes.css "$STAGE/static/themes.css"
 [[ -f static/uploads/.gitkeep ]] && install -m 644 static/uploads/.gitkeep "$STAGE/static/uploads/.gitkeep"
 install -m 644 MANUAL.md "$STAGE/MANUAL.md"
 install -m 644 DEPLOY.md "$STAGE/DEPLOY.md"
+install -m 644 README.md "$STAGE/README.md"
 install -m 644 VERSION "$STAGE/VERSION"
 install -m 644 .env.example "$STAGE/.env.example"
 
@@ -34,7 +35,7 @@ install -m 755 deploy/upgrade-2.2.sh "$STAGE/deploy/upgrade-2.2.sh"
 install -m 644 deploy/myblog.service "$STAGE/deploy/myblog.service"
 
 tar -czf "$ARCHIVE" -C "$STAGE" \
-  myblog-linux-amd64 static MANUAL.md DEPLOY.md VERSION .env.example deploy
+  myblog-linux-amd64 static MANUAL.md DEPLOY.md README.md VERSION .env.example deploy
 
 echo "发布包：$ARCHIVE"
 sha256sum "$ARCHIVE"

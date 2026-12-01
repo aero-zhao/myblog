@@ -39,7 +39,7 @@ install -m 644 "$REPO/static/themes.css" "$DIR/static/themes.css"
 install -m 644 "$REPO/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$REPO/VERSION" "$DIR/VERSION"
-install -m 644 "$REPO/README.md" "$DIR/README.md"
+[[ -f "$REPO/README.md" ]] && install -m 644 "$REPO/README.md" "$DIR/README.md"
 
 cat > "$DIR/.env" <<EOF
 MYBLOG_MODE=nginx
