@@ -347,6 +347,25 @@ func TestAdminListSizeAndURL(t *testing.T) {
 	}
 }
 
+func TestAdminPagerPrevNext(t *testing.T) {
+	first := adminPager("/admin", 1, 12, 224, "", "all", 20)
+	if !strings.Contains(first, `adm-page-step dis">← 上一页`) {
+		t.Fatalf("first page should disable previous: %s", first)
+	}
+	if !strings.Contains(first, `href="/admin?pg=2&ps=20&status=all"`) {
+		t.Fatalf("first page should link next: %s", first)
+	}
+	mid := adminPager("/admin", 3, 12, 224, "", "all", 20)
+	if !strings.Contains(mid, `href="/admin?pg=2&ps=20&status=all">← 上一页`) ||
+		!strings.Contains(mid, `href="/admin?pg=4&ps=20&status=all">下一页 →`) {
+		t.Fatalf("middle page needs both steps: %s", mid)
+	}
+	last := adminPager("/admin", 12, 12, 224, "", "all", 20)
+	if !strings.Contains(last, `adm-page-step dis">下一页 →`) {
+		t.Fatalf("last page should disable next: %s", last)
+	}
+}
+
 func TestRailInfoOmitsBuildNote(t *testing.T) {
 	st := Settings{"default_theme": "dark"}
 	sum := Summary{Total: 224, CatTotal: 10, TagTotal: 218, Days: 5, Start: "2026-11-27", Max: "2026-11-26 14:54:42"}

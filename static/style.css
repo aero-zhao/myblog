@@ -297,6 +297,10 @@ body.admin-mode .foot{display:none}
 .adm-search input[type="text"]{flex:1;width:auto;min-width:180px;margin:0;padding:7px 11px}
 .adm-search .btn{padding:7px 16px;white-space:nowrap}
 .adm-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px}
+.adm-pager a{display:inline-block;padding:2px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--muted);text-decoration:none}
+.adm-pager a:hover{color:var(--accent);border-color:var(--accent)}
+.adm-page-step{font-variant-numeric:tabular-nums}
+.adm-page-step.dis{display:inline-block;padding:2px 10px;border:1px dashed var(--line);border-radius:6px;font-size:12px;color:var(--muted);opacity:.55;cursor:default}
 .adm-page-cur{display:inline-block;padding:2px 10px;border-radius:6px;background:var(--accent);
   color:var(--accent-ink);font-size:12px;font-weight:700}
 .adm-page-gap{color:var(--muted);font-size:12px;padding:0 2px}

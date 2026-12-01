@@ -263,6 +263,11 @@ func adminPager(base string, page, pages, total int, q, status string, ps int) s
 	}
 	var b strings.Builder
 	b.WriteString(`<nav class="adm-pager">`)
+	if page > 1 {
+		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page-1) + `">← 上一页</a>`)
+	} else {
+		b.WriteString(`<span class="adm-page-step dis">← 上一页</span>`)
+	}
 	for p := 1; p <= pages; p++ {
 		if pages > 9 && (p < page-2 || p > page+2) && p != 1 && p != pages {
 			if p == 2 || p == pages-1 {
@@ -275,6 +280,11 @@ func adminPager(base string, page, pages, total int, q, status string, ps int) s
 		} else {
 			b.WriteString(`<a href="` + adminListURL(base, status, q, ps, p) + `">` + strconv.Itoa(p) + `</a>`)
 		}
+	}
+	if page < pages {
+		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page+1) + `">下一页 →</a>`)
+	} else {
+		b.WriteString(`<span class="adm-page-step dis">下一页 →</span>`)
 	}
 	b.WriteString(`</nav><p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇 · 每页 ` + strconv.Itoa(ps) + ` 篇</p>`)
 	return b.String()
