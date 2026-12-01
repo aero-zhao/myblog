@@ -814,7 +814,7 @@ body.plain-mode .foot{display:none}
 @media(max-width:640px){.sys-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* ===== Go 版新增：登录、纯页面、表单、趋势 ===== */
-.login-wrap{width:100%;max-width:440px}
+.login-wrap{width:min(440px,100%);min-width:0}
 .login-card,.plain-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 28px;box-shadow:0 18px 50px rgba(0,0,0,.16);margin-bottom:16px}
 .login-card h1,.plain-card h1{font-size:24px;color:var(--title);margin:0 0 8px}
 .login-card .eyebrow{font-size:10.5px;letter-spacing:.3em;color:var(--accent);font-weight:700;margin:0 0 8px}
@@ -996,3 +996,26 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @keyframes donebar{from{width:100%}to{width:0}}
 .done-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
 @media(max-width:520px){.done-card{padding:28px 18px 22px}.done-actions .btn{width:100%}}
+
+.totp-enroll{display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px;align-items:start}
+.totp-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.totp-qr{display:block;width:240px;height:240px;image-rendering:pixelated}
+.totp-qr-wrap .meta{color:#5b6572}
+.totp-secret{display:inline-block;margin:6px 0;padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;letter-spacing:.08em;word-break:break-all;color:var(--title)}
+.recovery-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;margin:14px 0;list-style:none}
+.recovery-list li{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.recovery-list code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:15px;letter-spacing:.1em;color:var(--title)}
+@media(max-width:720px){
+  .totp-enroll{grid-template-columns:minmax(0,1fr)}
+  .totp-qr-wrap{width:100%}
+  .recovery-list{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+  .adm{width:100%;max-width:100%;overflow-x:clip}
+  .adm-side,.adm-main,.adm .panel{min-width:0;max-width:100%}
+  .adm .panel h2{display:block}
+  .adm .panel h2 .adm-hint{display:block;margin-top:6px}
+  .adm .formrow{grid-template-columns:minmax(0,1fr)}
+  .adm .formrow label{min-width:0}
+  .totp-qr{width:100%;max-width:240px;height:auto}
+}

@@ -14,24 +14,29 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	_ "modernc.org/sqlite"
 )
 
 type Settings map[string]string
 
 type User struct {
-	ID          int64
-	Username    string
-	Password    string
-	Realname    string
-	Role        string
-	Enabled     int
-	NeedReview  int
-	GroupID     int64
-	CreatedAt   string
-	LastLogin   string
-	FailedCount int
-	LockedUntil int64
+	ID             int64
+	Username       string
+	Password       string
+	Realname       string
+	Role           string
+	Enabled        int
+	NeedReview     int
+	GroupID        int64
+	CreatedAt      string
+	LastLogin      string
+	FailedCount    int
+	LockedUntil    int64
+	MustChangePass int
+	TOTPEnabled    int
+	TOTPSecret     string
+	TOTPRecovery   string
 }
 
 type Post struct {
@@ -171,10 +176,11 @@ CREATE INDEX IF NOT EXISTS idx_feedback_handled ON feedback(handled,id DESC);
 CREATE INDEX IF NOT EXISTS idx_link_apps_status ON link_apps(status,id DESC);
 CREATE TABLE IF NOT EXISTS ip_rules (id INTEGER PRIMARY KEY AUTOINCREMENT,ip TEXT NOT NULL,mode TEXT DEFAULT 'black',note TEXT DEFAULT '',enabled INTEGER DEFAULT 1,expires_at TEXT DEFAULT '',created_at TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT UNIQUE NOT NULL,password TEXT NOT NULL,realname TEXT DEFAULT '',role TEXT DEFAULT 'editor',enabled INTEGER DEFAULT 1,need_review INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,created_at TEXT DEFAULT '',last_login TEXT DEFAULT '',failed_count INTEGER DEFAULT 0,locked_until INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT,username TEXT UNIQUE NOT NULL,password TEXT NOT NULL,realname TEXT DEFAULT '',role TEXT DEFAULT 'editor',enabled INTEGER DEFAULT 1,need_review INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,created_at TEXT DEFAULT '',last_login TEXT DEFAULT '',failed_count INTEGER DEFAULT 0,locked_until INTEGER DEFAULT 0,must_change_password INTEGER DEFAULT 0,totp_enabled INTEGER DEFAULT 0,totp_secret TEXT DEFAULT '',totp_recovery TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS user_groups (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1,created_at TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY,uid INTEGER DEFAULT 0,username TEXT DEFAULT '',role TEXT DEFAULT '',created_at REAL DEFAULT 0,last_at REAL DEFAULT 0,ip TEXT DEFAULT '',ua TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_sessions_uid ON sessions(uid);
+CREATE TABLE IF NOT EXISTS login_challenges (token_hash TEXT PRIMARY KEY,uid INTEGER DEFAULT 0,created_at INTEGER DEFAULT 0,expires_at INTEGER DEFAULT 0,attempts INTEGER DEFAULT 0,ip TEXT DEFAULT '',ua TEXT DEFAULT '');
 `
 
 var defaultSettings = map[string]string{
@@ -236,6 +242,7 @@ UC网盘
 	"trust_proxy":        "0",
 	"login_max_fail":     "5",
 	"login_lock_minutes": "30",
+	"twofa_policy":       "off",
 }
 
 func splitProviderNames(raw string) []string {
@@ -312,8 +319,25 @@ func nowStr() string {
 }
 
 func hashPW(pw string) string {
+	// bcrypt 只处理前 72 字节；先做 SHA-256，既支持长密码也保留 bcrypt 的慢哈希。
+	digest := sha256.Sum256([]byte(pw))
+	if h, err := bcrypt.GenerateFromPassword(digest[:], bcrypt.DefaultCost); err == nil {
+		return string(h)
+	}
+	return legacyHashPW(pw)
+}
+
+func legacyHashPW(pw string) string {
 	h := sha256.Sum256([]byte("myblog$" + pw))
 	return hex.EncodeToString(h[:])
+}
+
+func checkPW(stored, pw string) bool {
+	if strings.HasPrefix(stored, "$2") {
+		digest := sha256.Sum256([]byte(pw))
+		return bcrypt.CompareHashAndPassword([]byte(stored), digest[:]) == nil
+	}
+	return stored != "" && stored == legacyHashPW(pw)
 }
 
 func openDB(path string) (*sql.DB, error) {
@@ -380,15 +404,39 @@ func migrateDB(db *sql.DB) error {
 	}
 	ucols := tableCols(db, "users")
 	for k, ddl := range map[string]string{
-		"need_review":  "ALTER TABLE users ADD COLUMN need_review INTEGER DEFAULT 0",
-		"failed_count": "ALTER TABLE users ADD COLUMN failed_count INTEGER DEFAULT 0",
-		"locked_until": "ALTER TABLE users ADD COLUMN locked_until INTEGER DEFAULT 0",
-		"group_id":     "ALTER TABLE users ADD COLUMN group_id INTEGER DEFAULT 0",
+		"need_review":          "ALTER TABLE users ADD COLUMN need_review INTEGER DEFAULT 0",
+		"failed_count":         "ALTER TABLE users ADD COLUMN failed_count INTEGER DEFAULT 0",
+		"locked_until":         "ALTER TABLE users ADD COLUMN locked_until INTEGER DEFAULT 0",
+		"group_id":             "ALTER TABLE users ADD COLUMN group_id INTEGER DEFAULT 0",
+		"must_change_password": "ALTER TABLE users ADD COLUMN must_change_password INTEGER DEFAULT 0",
+		"totp_enabled":         "ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0",
+		"totp_secret":          "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''",
+		"totp_recovery":        "ALTER TABLE users ADD COLUMN totp_recovery TEXT DEFAULT ''",
 	} {
 		if !ucols[k] {
 			if _, err := db.Exec(ddl); err != nil {
 				return err
 			}
+		}
+	}
+	// 仍在使用公开初始密码的管理员，下次登录必须先改密。
+	var rows *sql.Rows
+	rows, err := db.Query("SELECT id,password FROM users WHERE role='admin'")
+	if err != nil {
+		return err
+	}
+	var weakIDs []int64
+	for rows.Next() {
+		var id int64
+		var pw string
+		if err := rows.Scan(&id, &pw); err == nil && checkPW(pw, "Admin@12345") {
+			weakIDs = append(weakIDs, id)
+		}
+	}
+	rows.Close()
+	for _, id := range weakIDs {
+		if _, err := db.Exec("UPDATE users SET must_change_password=1 WHERE id=?", id); err != nil {
+			return err
 		}
 	}
 	lcols := tableCols(db, "links")
@@ -449,7 +497,7 @@ func seedDB(db *sql.DB) error {
 	_ = db.QueryRow("SELECT COUNT(*) FROM users").Scan(&userN)
 	if userN == 0 {
 		hash := hashPW("Admin@12345")
-		if _, err := db.Exec("INSERT INTO users(username,password,realname,role,enabled,created_at) VALUES(?,?,?,?,1,?)", "admin", hash, "站长", "admin", nowStr()); err != nil {
+		if _, err := db.Exec("INSERT INTO users(username,password,realname,role,enabled,created_at,must_change_password) VALUES(?,?,?,?,1,?,1)", "admin", hash, "站长", "admin", nowStr()); err != nil {
 			return err
 		}
 	}

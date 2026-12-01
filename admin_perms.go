@@ -16,7 +16,7 @@ func shortTime(s string) string {
 }
 
 func allUsers(db *sql.DB) []User {
-	rows, err := db.Query("SELECT id,username,COALESCE(password,''),COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,1),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0) FROM users ORDER BY role,id")
+	rows, err := db.Query("SELECT id,username,COALESCE(password,''),COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,1),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0),COALESCE(must_change_password,0),COALESCE(totp_enabled,0),COALESCE(totp_secret,''),COALESCE(totp_recovery,'') FROM users ORDER BY role,id")
 	if err != nil {
 		return nil
 	}
@@ -24,7 +24,7 @@ func allUsers(db *sql.DB) []User {
 	var out []User
 	for rows.Next() {
 		var u User
-		if rows.Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil) == nil {
+		if rows.Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil, &u.MustChangePass, &u.TOTPEnabled, &u.TOTPSecret, &u.TOTPRecovery) == nil {
 			out = append(out, u)
 		}
 	}

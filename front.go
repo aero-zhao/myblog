@@ -520,6 +520,10 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 		msg = `<p class="err">该账号已被禁用</p>`
 	case "3":
 		msg = `<p class="err">登录失败次数过多，账号已临时锁定，请稍后再试。</p>`
+	case "4":
+		msg = `<p class="err">两步验证会话已过期，请重新登录。</p>`
+	case "5":
+		msg = `<p class="err">动态码/恢复码错误次数过多，请重新登录。</p>`
 	}
 	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">ADMIN</p><h1>后台登录</h1><p class="meta">IT 运维笔记 · 管理入口</p>` + msg +
 		`<form method="post" action="/admin/login" class="stack-form"><input name="username" value="admin" maxlength="40" required placeholder="用户名"><input name="password" type="password" required placeholder="密码"><button class="btn" type="submit">登录</button></form><p class="meta"><a href="/">返回首页</a></p></div></div>`

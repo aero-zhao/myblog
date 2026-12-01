@@ -157,9 +157,13 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 			secWarn = append(secWarn, "当前是 Go 直连模式，应用端口直接对外；公网部署建议改用 Nginx 反代并启用 HTTPS。")
 		}
 		var weak int
-		_ = a.DB.QueryRow("SELECT COUNT(*) FROM users WHERE role='admin' AND password=?", hashPW("Admin@12345")).Scan(&weak)
+		for _, x := range allUsers(a.DB) {
+			if x.Role == "admin" && checkPW(x.Password, "Admin@12345") {
+				weak++
+			}
+		}
 		if weak > 0 {
-			secWarn = append(secWarn, "检测到管理员账号仍在使用初始密码，请尽快到“用户与权限”修改。")
+			secWarn = append(secWarn, "检测到管理员账号仍在使用初始密码，请尽快到“账户安全”修改。")
 		}
 	}
 	var warnHTML strings.Builder
@@ -672,17 +676,29 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, _ := a.DB.Query("SELECT id,username,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,1),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0) FROM users ORDER BY id")
+	rows, _ := a.DB.Query("SELECT id,username,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,1),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0),COALESCE(must_change_password,0),COALESCE(totp_enabled,0),COALESCE(totp_secret,'') FROM users ORDER BY id")
 	var list strings.Builder
 	if rows != nil {
 		for rows.Next() {
 			var x User
-			if rows.Scan(&x.ID, &x.Username, &x.Realname, &x.Role, &x.Enabled, &x.NeedReview, &x.GroupID, &x.CreatedAt, &x.LastLogin, &x.FailedCount, &x.LockedUntil) == nil {
+			if rows.Scan(&x.ID, &x.Username, &x.Realname, &x.Role, &x.Enabled, &x.NeedReview, &x.GroupID, &x.CreatedAt, &x.LastLogin, &x.FailedCount, &x.LockedUntil, &x.MustChangePass, &x.TOTPEnabled, &x.TOTPSecret) == nil {
 				state := `<span class="ustate on">启用</span>`
 				if x.Enabled != 1 {
 					state = `<span class="ustate off">禁用</span>`
 				}
-				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td><b class="u-name">` + esc(x.Username) + `</b><br><span class="meta">` + esc(x.Realname) + `</span></td><td>` + map[string]string{"admin": "管理员", "editor": "编辑"}[x.Role] + `</td><td>` + state + `</td><td>` + map[bool]string{true: "需要", false: "免审"}[x.NeedReview == 1] + `</td><td>` + esc(x.LastLogin) + `</td><td class="u-actions"><form method="post" action="/admin/users/save"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="toggle"><button class="mini">切换状态</button></form><form method="post" action="/admin/users/save"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="delete"><button class="mini danger" onclick="return confirm('删除用户？')">删除</button></form></td></tr>`)
+				tfa := `<span class="ustate off">未绑定</span>`
+				reset := ""
+				if x.TOTPEnabled == 1 {
+					tfa = `<span class="ustate on">已绑定</span>`
+				}
+				if x.TOTPEnabled == 1 || strings.TrimSpace(x.TOTPSecret) != "" {
+					reset = `<form method="post" action="/admin/users/2fa/reset"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini" onclick="return confirm('重置后该账号的 FreeOTP 与恢复码立即失效，需要重新绑定，确定？')">重置2FA</button></form>`
+				}
+				must := ""
+				if x.MustChangePass == 1 {
+					must = `<br><span class="meta">待首次改密</span>`
+				}
+				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td><b class="u-name">` + esc(x.Username) + `</b>` + must + `<br><span class="meta">` + esc(x.Realname) + `</span></td><td>` + map[string]string{"admin": "管理员", "editor": "编辑"}[x.Role] + `</td><td>` + state + `</td><td>` + map[bool]string{true: "需要", false: "免审"}[x.NeedReview == 1] + `</td><td>` + tfa + `</td><td>` + esc(x.LastLogin) + `</td><td class="u-actions"><form method="post" action="/admin/users/save"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="toggle"><button class="mini">切换状态</button></form><form method="post" action="/admin/users/save"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="delete"><button class="mini danger" onclick="return confirm('删除用户？')">删除</button></form>` + reset + `</td></tr>`)
 			}
 		}
 		rows.Close()
@@ -693,8 +709,18 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 	for _, g := range groups {
 		groupOpts.WriteString(`<option value="` + strconv.FormatInt(g.ID, 10) + `">` + esc(g.Name) + `</option>`)
 	}
-	body := `<section class="panel"><h2>用户列表</h2><div class="adm-table"><table class="tbl user-tbl"><thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>审核</th><th>最近登录</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>` +
-		`<section class="panel form"><h2>新增 / 编辑用户</h2><form method="post" action="/admin/users/save"><div class="formrow"><label>用户 ID<input name="id" placeholder="新增留空"></label><label>用户名<input name="username" required></label><label>显示名<input name="realname"></label><label>密码<input name="password" type="password" placeholder="编辑时留空不改"></label><label>角色<select name="role"><option value="editor">编辑</option><option value="admin">管理员</option></select></label><label>用户组<select name="group_id">` + groupOpts.String() + `</select></label></div><label class="chk"><input type="checkbox" name="enabled" value="1" checked>启用</label><label class="chk"><input type="checkbox" name="need_review" value="1">需要投稿审核</label><button class="btn" type="submit">保存用户</button></form></section>` +
+	policy := stValue(a, "twofa_policy", "off")
+	var policyOpts strings.Builder
+	for _, x := range []struct{ v, label string }{{"off", "不强制（账号可自愿绑定）"}, {"admin", "所有管理员必须绑定"}, {"all", "所有后台账号必须绑定"}} {
+		sel := ""
+		if policy == x.v {
+			sel = " selected"
+		}
+		policyOpts.WriteString(`<option value="` + x.v + `"` + sel + `>` + x.label + `</option>`)
+	}
+	body := `<section class="panel"><h2>用户列表</h2><div class="adm-table"><table class="tbl user-tbl"><thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>审核</th><th>双因素</th><th>最近登录</th><th>操作</th></tr></thead><tbody>` + list.String() + `</tbody></table></div></section>` +
+		`<section class="panel form"><h2>新增 / 编辑用户 <span class="adm-hint">` + esc(passwordPolicyText) + `</span></h2><form method="post" action="/admin/users/save"><div class="formrow"><label>用户 ID<input name="id" placeholder="新增留空"></label><label>用户名<input name="username" required></label><label>显示名<input name="realname"></label><label>密码<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="新增必填；编辑留空不改"></label><label>角色<select name="role"><option value="editor">编辑</option><option value="admin">管理员</option></select></label><label>用户组<select name="group_id">` + groupOpts.String() + `</select></label></div><label class="chk"><input type="checkbox" name="enabled" value="1" checked>启用</label><label class="chk"><input type="checkbox" name="need_review" value="1">需要投稿审核</label><p class="meta">新增账号、管理员重置密码后，该账号首次登录必须先修改密码；新密码按上面的强密码规则校验。</p><button class="btn" type="submit">保存用户</button></form></section>` +
+		`<section class="panel form"><h2>FreeOTP 双因素策略</h2><form method="post" action="/admin/users/twofa" class="formrow"><label>强制范围<select name="twofa_policy">` + policyOpts.String() + `</select></label><button class="btn" type="submit">保存策略</button></form><p class="meta">选择“必须绑定”后，尚未绑定的账号登录成功后会先进入账户安全页绑定 FreeOTP，不能访问其他后台页面。支持 FreeOTP 扫码或手动密钥，算法 TOTP / SHA1 / 6 位 / 30 秒。</p></section>` +
 		`<section class="panel form"><h2>登录锁定策略</h2><form method="post" action="/admin/users/lockcfg" class="formrow"><label>失败次数<input name="login_max_fail" type="number" min="1" max="20" value="` + esc(stValue(a, "login_max_fail", "5")) + `"></label><label>锁定时长（分钟）<input name="login_lock_minutes" type="number" min="1" max="1440" value="` + esc(stValue(a, "login_lock_minutes", "30")) + `"></label><button class="btn" type="submit">保存</button></form></section>`
 	a.renderAdmin(w, r, u, "用户与权限", "管理员与编辑账号", "users", body, r.URL.Query().Get("msg"))
 }

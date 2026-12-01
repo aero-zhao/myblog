@@ -510,6 +510,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 			{"users", "/admin/users", "用户管理", 0},
 			{"groups", "/admin/groups", "用户组", 0},
 			{"perms", "/admin/perms", "权限管理", 0},
+			{"security", "/admin/security", "账户安全", 0},
 		}},
 		{"运营", []item{
 			{"feedback", "/admin/feedback", "反馈建议", counts["fb"]},

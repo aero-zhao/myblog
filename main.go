@@ -219,11 +219,17 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.postPage(w, r)
 	case path == "/admin/login":
 		a.loginPage(w, r)
+	case path == "/admin/2fa":
+		a.verifyTwoFAPage(w, r)
 	case path == "/admin/logout":
 		a.Auth.logout(w, r)
 		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
 	case path == "/admin":
 		a.adminOverview(w, r)
+	case path == "/admin/password":
+		a.adminPasswordPage(w, r)
+	case path == "/admin/security":
+		a.adminSecurity(w, r)
 	case path == "/admin/post":
 		a.adminPostEdit(w, r)
 	case path == "/admin/trash":

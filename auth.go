@@ -77,15 +77,15 @@ func (a *AuthStore) current(r *http.Request) (*User, bool) {
 
 func getUserByID(db *sql.DB, id int64) (*User, error) {
 	var u User
-	err := db.QueryRow(`SELECT id,username,password,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,0),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0) FROM users WHERE id=?`, id).
-		Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil)
+	err := db.QueryRow(`SELECT id,username,password,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,0),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0),COALESCE(must_change_password,0),COALESCE(totp_enabled,0),COALESCE(totp_secret,''),COALESCE(totp_recovery,'') FROM users WHERE id=?`, id).
+		Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil, &u.MustChangePass, &u.TOTPEnabled, &u.TOTPSecret, &u.TOTPRecovery)
 	return &u, err
 }
 
 func getUserByName(db *sql.DB, name string) (*User, error) {
 	var u User
-	err := db.QueryRow(`SELECT id,username,password,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,0),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0) FROM users WHERE username=?`, name).
-		Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil)
+	err := db.QueryRow(`SELECT id,username,password,COALESCE(realname,''),COALESCE(role,'editor'),COALESCE(enabled,0),COALESCE(need_review,0),COALESCE(group_id,0),COALESCE(created_at,''),COALESCE(last_login,''),COALESCE(failed_count,0),COALESCE(locked_until,0),COALESCE(must_change_password,0),COALESCE(totp_enabled,0),COALESCE(totp_secret,''),COALESCE(totp_recovery,'') FROM users WHERE username=?`, name).
+		Scan(&u.ID, &u.Username, &u.Password, &u.Realname, &u.Role, &u.Enabled, &u.NeedReview, &u.GroupID, &u.CreatedAt, &u.LastLogin, &u.FailedCount, &u.LockedUntil, &u.MustChangePass, &u.TOTPEnabled, &u.TOTPSecret, &u.TOTPRecovery)
 	return &u, err
 }
 
@@ -103,7 +103,7 @@ func (a *AuthStore) login(w http.ResponseWriter, r *http.Request, username, pass
 	if u.Enabled != 1 {
 		return "/admin/login?err=2"
 	}
-	if u.Password != hashPW(password) {
+	if !checkPW(u.Password, password) {
 		maxFail, _ := strconv.Atoi(st["login_max_fail"])
 		if maxFail < 1 {
 			maxFail = 5
@@ -121,11 +121,50 @@ func (a *AuthStore) login(w http.ResponseWriter, r *http.Request, username, pass
 		_, _ = a.DB.Exec("UPDATE users SET failed_count=? WHERE id=?", fc, u.ID)
 		return "/admin/login?err=1"
 	}
+	_, _ = a.DB.Exec("UPDATE users SET failed_count=0,locked_until=0 WHERE id=?", u.ID)
+	if !strings.HasPrefix(u.Password, "$2") {
+		_, _ = a.DB.Exec("UPDATE users SET password=? WHERE id=?", hashPW(password), u.ID)
+	}
+	if u.TOTPEnabled == 1 && strings.TrimSpace(u.TOTPSecret) != "" {
+		a.beginTwoFA(w, r, u)
+		return "/admin/2fa"
+	}
+	a.issueSession(w, r, u)
+	return postLoginPath(u)
+}
+
+func postLoginPath(u *User) string {
+	if u != nil && u.MustChangePass == 1 {
+		return "/admin/password?forced=1"
+	}
+	return "/admin"
+}
+
+func (a *AuthStore) beginTwoFA(w http.ResponseWriter, r *http.Request, u *User) {
+	token := randSID()
+	now := time.Now().Unix()
+	_, _ = a.DB.Exec("DELETE FROM login_challenges WHERE expires_at<?", now-60)
+	_, _ = a.DB.Exec(`INSERT INTO login_challenges(token_hash,uid,created_at,expires_at,attempts,ip,ua) VALUES(?,?,?,?,0,?,?)`,
+		tokenHash(token), u.ID, now, now+300, truncate(r.RemoteAddr, 80), truncate(r.UserAgent(), 120))
+	secure := r.TLS != nil || (a.Cfg.BehindProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
+	http.SetCookie(w, &http.Cookie{
+		Name:     "pending2fa",
+		Value:    token,
+		Path:     "/admin",
+		MaxAge:   300,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (a *AuthStore) issueSession(w http.ResponseWriter, r *http.Request, u *User) string {
 	sid := randSID()
-	nowf := float64(now)
+	nowf := float64(time.Now().Unix())
 	_, _ = a.DB.Exec(`INSERT INTO sessions(sid,uid,username,role,created_at,last_at,ip,ua) VALUES(?,?,?,?,?,?,?,?)`,
-		sid, u.ID, u.Username, u.Role, nowf, nowf, r.RemoteAddr, truncate(r.UserAgent(), 120))
-	_, _ = a.DB.Exec("UPDATE users SET last_login=?,failed_count=0,locked_until=0 WHERE id=?", nowStr(), u.ID)
+		sid, u.ID, u.Username, u.Role, nowf, nowf, truncate(r.RemoteAddr, 80), truncate(r.UserAgent(), 120))
+	_, _ = a.DB.Exec("UPDATE users SET last_login=? WHERE id=?", nowStr(), u.ID)
+	st := getSettings(a.DB)
 	ttl := sessionTTL(st)
 	secure := r.TLS != nil || (a.Cfg.BehindProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
 	http.SetCookie(w, &http.Cookie{
@@ -137,13 +176,21 @@ func (a *AuthStore) login(w http.ResponseWriter, r *http.Request, username, pass
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
-	return "/admin"
+	return sid
+}
+
+func (a *AuthStore) clearPending2FA(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: "pending2fa", Value: "", Path: "/admin", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
 func (a *AuthStore) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie("sid"); err == nil {
 		_, _ = a.DB.Exec("DELETE FROM sessions WHERE sid=?", c.Value)
 	}
+	if c, err := r.Cookie("pending2fa"); err == nil && c.Value != "" {
+		_, _ = a.DB.Exec("DELETE FROM login_challenges WHERE token_hash=?", tokenHash(c.Value))
+	}
+	a.clearPending2FA(w)
 	http.SetCookie(w, &http.Cookie{Name: "sid", Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
 }
 
@@ -155,6 +202,14 @@ func requireLogin(a *App, w http.ResponseWriter, r *http.Request) (*User, bool) 
 	u, ok := a.Auth.current(r)
 	if !ok {
 		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
+		return nil, false
+	}
+	if u.MustChangePass == 1 && r.URL.Path != "/admin/password" && r.URL.Path != "/admin/logout" {
+		http.Redirect(w, r, "/admin/password?forced=1", http.StatusSeeOther)
+		return nil, false
+	}
+	if u.TOTPEnabled != 1 && twofaRequired(getSettings(a.DB), u) && r.URL.Path != "/admin/security" && r.URL.Path != "/admin/security/totp/enable" && r.URL.Path != "/admin/password" && r.URL.Path != "/admin/logout" {
+		http.Redirect(w, r, "/admin/security?enroll=1", http.StatusSeeOther)
 		return nil, false
 	}
 	return u, true

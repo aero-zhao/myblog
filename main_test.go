@@ -1,12 +1,14 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSameOriginPost(t *testing.T) {
@@ -484,5 +486,157 @@ func TestNewPostTemplateAndGuide(t *testing.T) {
 	}
 	if strings.Contains(postEditorGuide, "<script>") {
 		t.Fatal("editor guide must not contain a literal script tag")
+	}
+}
+
+func TestStrongPasswordPolicy(t *testing.T) {
+	cases := []struct {
+		name, username, pw string
+		ok                 bool
+	}{
+		{"strong", "newuser", "N3w!SecurePass#26", true},
+		{"too short", "newuser", "Ab1!short", false},
+		{"missing upper", "newuser", "n3w!securepass#26", false},
+		{"missing lower", "newuser", "N3W!SECUREPASS#26", false},
+		{"missing digit", "newuser", "New!SecurePass#", false},
+		{"missing special", "newuser", "NewSecurePass2026", false},
+		{"contains username", "newuser", "Newuser!Secure#26", false},
+		{"contains space", "newuser", "N3w! SecurePass#26", false},
+	}
+	for _, c := range cases {
+		got := passwordPolicyError(c.username, c.pw) == ""
+		if got != c.ok {
+			t.Fatalf("%s: policy ok=%v want %v (%q)", c.name, got, c.ok, passwordPolicyError(c.username, c.pw))
+		}
+	}
+}
+
+func TestTOTPAndRecoveryCodes(t *testing.T) {
+	// RFC 6238 SHA1 测试向量：Unix 59 秒对应 6 位尾码 287082。
+	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+	code, ok := totpCodeAt(secret, time.Unix(59, 0))
+	if !ok || code != "287082" {
+		t.Fatalf("TOTP vector = %q ok=%v, want 287082", code, ok)
+	}
+	if !verifyTOTP(secret, "287082", time.Unix(59, 0)) {
+		t.Fatal("valid TOTP should verify")
+	}
+	if verifyTOTP(secret, "000000", time.Unix(59, 0)) {
+		t.Fatal("wrong TOTP must not verify")
+	}
+	codes, stored := generateRecoveryCodes(2)
+	if len(codes) != 2 || recoveryCount(stored) != 2 {
+		t.Fatalf("recovery codes: %v stored=%q", codes, stored)
+	}
+	remaining, used := consumeRecoveryCode(stored, codes[0])
+	if !used || recoveryCount(remaining) != 1 {
+		t.Fatalf("first recovery code should be consumed: used=%v remaining=%q", used, remaining)
+	}
+	if _, used := consumeRecoveryCode(remaining, codes[0]); used {
+		t.Fatal("recovery code must be one-time")
+	}
+}
+
+func TestTwoFAPolicy(t *testing.T) {
+	st := Settings{"twofa_policy": "off"}
+	admin := &User{Role: "admin"}
+	editor := &User{Role: "editor"}
+	if twofaRequired(st, admin) || twofaRequired(st, editor) {
+		t.Fatal("off policy should not require 2FA")
+	}
+	st["twofa_policy"] = "admin"
+	if !twofaRequired(st, admin) || twofaRequired(st, editor) {
+		t.Fatal("admin policy should require only admins")
+	}
+	st["twofa_policy"] = "all"
+	if !twofaRequired(st, admin) || !twofaRequired(st, editor) {
+		t.Fatal("all policy should require every user")
+	}
+}
+
+func TestNewUserMustChangeAndStrongPassword(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "security-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db, Auth: newAuth(db, Config{})}
+	admin := &User{ID: 1, Role: "admin", Username: "admin"}
+	save := func(username, pw string) *httptest.ResponseRecorder {
+		form := url.Values{"username": {username}, "password": {pw}, "role": {"editor"}, "enabled": {"1"}}
+		r := httptest.NewRequest("POST", "http://example.com/admin/users/save", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		a.saveUser(w, r, admin)
+		return w
+	}
+	weak := save("newuser", "Ab1!short")
+	if loc := weak.Header().Get("Location"); !strings.Contains(loc, "%E5%BC%BA%E5%AF%86%E7%A0%81") {
+		t.Fatalf("weak password should be rejected: %q", loc)
+	}
+	strong := save("newuser", "N3w!SecurePass#26")
+	if loc := strong.Header().Get("Location"); !strings.Contains(loc, "%E5%B7%B2%E4%BF%9D%E5%AD%98") {
+		t.Fatalf("strong password should save: %q", loc)
+	}
+	var must int
+	var hash string
+	if err := db.QueryRow("SELECT must_change_password,password FROM users WHERE username='newuser'").Scan(&must, &hash); err != nil {
+		t.Fatal(err)
+	}
+	if must != 1 {
+		t.Fatalf("new user must change password, got %d", must)
+	}
+	if !checkPW(hash, "N3w!SecurePass#26") {
+		t.Fatal("stored password should verify with bcrypt")
+	}
+}
+
+func TestRequireLoginEnforcesPasswordAndTwoFA(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "require-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db, Auth: newAuth(db, Config{})}
+	if _, err := db.Exec("UPDATE users SET must_change_password=1 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	sid := "sec-test-sid"
+	now := float64(time.Now().Unix())
+	if _, err := db.Exec("INSERT INTO sessions(sid,uid,username,role,created_at,last_at) VALUES(?,1,'admin','admin',?,?)", sid, now, now); err != nil {
+		t.Fatal(err)
+	}
+	req := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "http://example.com"+path, nil)
+		r.AddCookie(&http.Cookie{Name: "sid", Value: sid})
+		w := httptest.NewRecorder()
+		_, ok := requireLogin(a, w, r)
+		if ok {
+			t.Fatalf("%s should be redirected", path)
+		}
+		return w
+	}
+	if loc := req("/admin").Header().Get("Location"); loc != "/admin/password?forced=1" {
+		t.Fatalf("forced password redirect = %q", loc)
+	}
+	if _, err := db.Exec("UPDATE users SET must_change_password=0 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	_ = setSetting(db, "twofa_policy", "admin")
+	if loc := req("/admin").Header().Get("Location"); loc != "/admin/security?enroll=1" {
+		t.Fatalf("forced 2FA redirect = %q", loc)
+	}
+	_ = setSetting(db, "twofa_policy", "all")
+	r := httptest.NewRequest("GET", "http://example.com/admin/password", nil)
+	r.AddCookie(&http.Cookie{Name: "sid", Value: sid})
+	w := httptest.NewRecorder()
+	if _, ok := requireLogin(a, w, r); !ok {
+		t.Fatalf("password change must stay reachable under 2FA policy, got %s", w.Header().Get("Location"))
 	}
 }

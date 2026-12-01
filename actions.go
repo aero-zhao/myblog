@@ -36,6 +36,13 @@ func (a *App) handlePost(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		target := a.Auth.login(w, r, r.FormValue("username"), r.FormValue("password"))
 		http.Redirect(w, r, target, http.StatusSeeOther)
+	case "/admin/2fa":
+		if !sameOriginPost(r) {
+			http.Error(w, "403 跨站请求已拒绝", http.StatusForbidden)
+			return
+		}
+		_ = r.ParseForm()
+		a.verifyTwoFALogin(w, r)
 	case "/admin/logout":
 		a.Auth.logout(w, r)
 		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
@@ -248,6 +255,16 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.importURLs(w, r, u)
 	case "/admin/password":
 		a.changePassword(w, r, u)
+	case "/admin/security/totp/enable":
+		a.adminTOTPEnable(w, r)
+	case "/admin/security/totp/disable":
+		a.adminTOTPDisable(w, r)
+	case "/admin/security/totp/recovery":
+		a.adminTOTPRecovery(w, r)
+	case "/admin/users/twofa":
+		a.saveTwoFAPolicy(w, r, u)
+	case "/admin/users/2fa/reset":
+		a.resetUserTOTP(w, r, u)
 	default:
 		http.NotFound(w, r)
 	}
@@ -789,9 +806,15 @@ func (a *App) saveUser(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	groupID, _ := strconv.ParseInt(r.FormValue("group_id"), 10, 64)
 	pw := r.FormValue("password")
+	if pw != "" {
+		if msg := passwordPolicyError(username, pw); msg != "" {
+			http.Redirect(w, r, "/admin/users?msg="+urlq("密码不符合强密码策略："+msg), http.StatusSeeOther)
+			return
+		}
+	}
 	if id > 0 {
 		if pw != "" {
-			_, _ = a.DB.Exec("UPDATE users SET username=?,realname=?,password=?,role=?,enabled=?,need_review=?,group_id=? WHERE id=?", username, r.FormValue("realname"), hashPW(pw), role, enabled, needReview, groupID, id)
+			_, _ = a.DB.Exec("UPDATE users SET username=?,realname=?,password=?,role=?,enabled=?,need_review=?,group_id=?,must_change_password=1 WHERE id=?", username, r.FormValue("realname"), hashPW(pw), role, enabled, needReview, groupID, id)
 		} else {
 			_, _ = a.DB.Exec("UPDATE users SET username=?,realname=?,role=?,enabled=?,need_review=?,group_id=? WHERE id=?", username, r.FormValue("realname"), role, enabled, needReview, groupID, id)
 		}
@@ -800,13 +823,13 @@ func (a *App) saveUser(w http.ResponseWriter, r *http.Request, u *User) {
 			http.Redirect(w, r, "/admin/users?msg="+urlq("新增用户必须填写密码"), http.StatusSeeOther)
 			return
 		}
-		_, err := a.DB.Exec("INSERT OR IGNORE INTO users(username,password,realname,role,enabled,need_review,group_id,created_at) VALUES(?,?,?,?,?,?,?,?)", username, hashPW(pw), r.FormValue("realname"), role, enabled, needReview, groupID, nowStr())
+		_, err := a.DB.Exec("INSERT INTO users(username,password,realname,role,enabled,need_review,group_id,created_at,must_change_password) VALUES(?,?,?,?,?,?,?,?,1)", username, hashPW(pw), r.FormValue("realname"), role, enabled, needReview, groupID, nowStr())
 		if err != nil {
-			http.Redirect(w, r, "/admin/users?msg="+urlq("保存失败"), http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/users?msg="+urlq("保存失败：用户名可能已存在"), http.StatusSeeOther)
 			return
 		}
 	}
-	http.Redirect(w, r, "/admin/users?msg="+urlq("已保存"), http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/users?msg="+urlq("已保存；新增账号或重置密码后，首次登录必须改密"), http.StatusSeeOther)
 }
 
 func (a *App) saveLockCfg(w http.ResponseWriter, r *http.Request, u *User) {
@@ -1040,12 +1063,40 @@ func (a *App) saveSecurity(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func (a *App) changePassword(w http.ResponseWriter, r *http.Request, u *User) {
+	current := r.FormValue("current_password")
 	pw := r.FormValue("password")
-	if len([]rune(pw)) < 6 {
-		http.Redirect(w, r, "/admin?msg="+urlq("密码至少 6 位"), http.StatusSeeOther)
+	confirm := r.FormValue("confirm_password")
+	back := "/admin/password"
+	sep := "?err="
+	if u.MustChangePass == 1 {
+		back += "?forced=1"
+		sep = "&err="
+	}
+	if !checkPW(u.Password, current) {
+		http.Redirect(w, r, back+sep+"current", http.StatusSeeOther)
 		return
 	}
-	_, _ = a.DB.Exec("UPDATE users SET password=? WHERE id=?", hashPW(pw), u.ID)
+	if pw == current {
+		http.Redirect(w, r, back+sep+"same", http.StatusSeeOther)
+		return
+	}
+	if pw != confirm {
+		http.Redirect(w, r, back+sep+"confirm", http.StatusSeeOther)
+		return
+	}
+	if msg := passwordPolicyError(u.Username, pw); msg != "" {
+		http.Redirect(w, r, back+sep+urlq(msg), http.StatusSeeOther)
+		return
+	}
+	if _, err := a.DB.Exec("UPDATE users SET password=?,must_change_password=0 WHERE id=?", hashPW(pw), u.ID); err != nil {
+		http.Redirect(w, r, back+sep+"save", http.StatusSeeOther)
+		return
+	}
+	if c, err := r.Cookie("sid"); err == nil && c.Value != "" {
+		_, _ = a.DB.Exec("DELETE FROM sessions WHERE uid=? AND sid<>?", u.ID, c.Value)
+	} else {
+		a.Auth.dropUser(u.ID)
+	}
 	http.Redirect(w, r, "/admin?msg="+urlq("密码已修改"), http.StatusSeeOther)
 }
 
