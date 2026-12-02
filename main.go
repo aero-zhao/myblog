@@ -33,6 +33,9 @@ func main() {
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
+	if err := applyPendingRestore(cfg); err != nil {
+		log.Printf("执行待恢复任务失败，继续使用当前数据: %v", err)
+	}
 	db, err := openDB(cfg.DBPath)
 	if err != nil {
 		log.Fatal(err)

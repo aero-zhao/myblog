@@ -268,6 +268,14 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminAutoBackupSave(w, r)
 	case "/admin/backup/auto/run":
 		a.adminAutoBackupRun(w, r)
+	case "/admin/backup/restore":
+		a.adminRestoreUpload(w, r)
+	case "/admin/backup/restore/apply":
+		a.adminRestoreApply(w, r)
+	case "/admin/backup/restore/cancel":
+		a.adminRestoreCancel(w, r)
+	case "/admin/backup/init":
+		a.adminDataInit(w, r)
 	case "/admin/import-posts":
 		a.importPostsJSON(w, r, u)
 	case "/admin/import":

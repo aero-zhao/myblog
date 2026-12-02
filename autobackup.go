@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,7 +24,18 @@ const (
 	autoBackupTimeLayout  = "2006-01-02 15:04:05"
 	autoBackupFileLayout  = "20060102-150405.000000000"
 	autoBackupDefaultKeep = 7
+	backupFormat          = "myblog-backup-v1"
 )
+
+type backupManifest struct {
+	Format         string   `json:"format"`
+	App            string   `json:"app"`
+	Version        string   `json:"version"`
+	CreatedAt      string   `json:"created_at"`
+	IncludesConfig bool     `json:"includes_config"`
+	ConfigFiles    []string `json:"config_files"`
+	HasUploads     bool     `json:"has_uploads"`
+}
 
 var errAutoBackupBusy = errors.New("已有备份任务正在执行")
 
@@ -87,7 +99,7 @@ func autoBackupDue(st Settings, now time.Time) bool {
 }
 
 // writeBackupArchive 生成整站迁移包。数据库先 VACUUM INTO 生成一致性快照，
-// 再和上传文件、主题样式一起写入 tar.gz；不包含日志。
+// 再和上传文件、主题样式、运行配置一起写入 tar.gz；不包含访问日志和运行日志。
 func (a *App) writeBackupArchive(w io.Writer) error {
 	dir, err := os.MkdirTemp("", "myblog-backup-*")
 	if err != nil {
@@ -103,12 +115,12 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	tw := tar.NewWriter(gz)
 	add := func(path, name string) {
 		fi, err := os.Stat(path)
-		if err != nil {
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
 			return
 		}
 		if fi.IsDir() {
 			_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
-				if err != nil || info.IsDir() {
+				if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 					return nil
 				}
 				rel, relErr := filepath.Rel(path, p)
@@ -120,17 +132,86 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 			})
 			return
 		}
-		addFile(tw, path, name)
+		if fi.Mode().IsRegular() {
+			addFile(tw, path, name)
+		}
 	}
+
+	configFiles := a.backupConfigFiles()
+	_, uploadErr := os.Stat(a.Cfg.UploadDir)
+	manifest := backupManifest{
+		Format:         backupFormat,
+		App:            "myblog",
+		Version:        appVersion,
+		CreatedAt:      time.Now().Format(autoBackupTimeLayout),
+		IncludesConfig: len(configFiles) > 0,
+		ConfigFiles:    configFiles,
+		HasUploads:     uploadErr == nil,
+	}
+	manifestJSON, _ := json.MarshalIndent(manifest, "", " ")
+	addBytes(tw, "backup.json", manifestJSON, 0o644)
+
 	add(snapshot, "data/blog.db")
 	add(a.Cfg.UploadDir, "static/uploads")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "style.css"), "static/style.css")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "themes.css"), "static/themes.css")
+	for _, name := range configFiles {
+		switch name {
+		case "config/myblog.env":
+			add(a.Cfg.EnvFile, name)
+		case "config/port.conf":
+			add(a.Cfg.PortFile, name)
+		case "config/public_port.conf":
+			add(a.Cfg.PublicPortFile, name)
+		case "config/nginx.conf":
+			add(a.Cfg.NginxConf, name)
+		case "config/myblog.service":
+			add(filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service"), name)
+		case "config/tls-cert.pem":
+			add(a.Cfg.TLSCert, name)
+		case "config/tls-key.pem":
+			add(a.Cfg.TLSKey, name)
+		}
+	}
+	addBytes(tw, "config/README.txt", []byte("本目录保存备份时的运行配置（.env、端口、Nginx、systemd、TLS 证书和私钥），供迁移或灾难恢复时人工核对。\n恢复功能只恢复数据库、上传文件和主题样式，不会自动覆盖当前服务器的 .env、端口、Nginx、systemd 或 TLS 文件。\n"), 0o644)
 	if err := tw.Close(); err != nil {
 		_ = gz.Close()
 		return err
 	}
 	return gz.Close()
+}
+
+func (a *App) backupConfigFiles() []string {
+	candidates := []struct {
+		path string
+		name string
+	}{
+		{a.Cfg.EnvFile, "config/myblog.env"},
+		{a.Cfg.PortFile, "config/port.conf"},
+		{a.Cfg.PublicPortFile, "config/public_port.conf"},
+		{a.Cfg.NginxConf, "config/nginx.conf"},
+		{filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service"), "config/myblog.service"},
+		{a.Cfg.TLSCert, "config/tls-cert.pem"},
+		{a.Cfg.TLSKey, "config/tls-key.pem"},
+	}
+	var out []string
+	for _, c := range candidates {
+		if c.path == "" {
+			continue
+		}
+		if fi, err := os.Stat(c.path); err == nil && fi.Mode().IsRegular() {
+			out = append(out, c.name)
+		}
+	}
+	return out
+}
+
+func addBytes(tw *tar.Writer, name string, data []byte, mode int64) {
+	hdr := &tar.Header{Name: name, Mode: mode, Size: int64(len(data)), ModTime: time.Now(), Typeflag: tar.TypeReg}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return
+	}
+	_, _ = tw.Write(data)
 }
 
 func (a *App) runAutoBackup(trigger string) error {
@@ -355,7 +436,7 @@ func (a *App) adminAutoBackupHTML(st Settings) string {
 		`<div class="formrow"><label>执行频率<select name="every">` + everyOpt("1", "每天") + everyOpt("3", "每 3 天") + everyOpt("7", "每周") + `</select></label>` +
 		`<label>本地保留份数<select name="keep">` + keepOpt("3", "3 份") + keepOpt("7", "7 份") + keepOpt("14", "14 份") + keepOpt("30", "30 份") + `</select></label></div>` +
 		`<p><button class="btn" type="submit">保存自动备份设置</button></p></form>` +
-		`<p class="meta">备份包含 SQLite 一致性快照、上传文件与主题样式，不含访问日志和运行日志。开启后保存在服务器 <b>` + esc(a.Cfg.BackupDir) + `</b>，首次执行最长约 5 分钟。</p>` +
+		`<p class="meta">备份包含 SQLite 一致性快照、上传文件、主题样式与运行配置，不含访问日志和运行日志。开启后保存在服务器 <b>` + esc(a.Cfg.BackupDir) + `</b>，首次执行最长约 5 分钟。</p>` +
 		`<p class="meta">上次备份：<b>` + esc(lastAt) + `</b> ｜ 结果：<b>` + esc(lastResult) + `</b> ｜ 下次约：<b>` + esc(next) + `</b></p>` +
 		`<form method="post" action="/admin/backup/auto/run"><button class="btn ghost" type="submit">立即备份一次</button></form>` +
 		files + `</section>`

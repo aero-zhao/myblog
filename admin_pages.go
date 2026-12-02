@@ -1317,8 +1317,10 @@ func (a *App) adminBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := getSettings(a.DB)
-	body := `<section class="panel"><h2>整站备份</h2><p class="meta">下载包含 SQLite 一致性快照、上传文件和静态资源的迁移包；不含日志。</p><a class="btn" href="/admin/backup/download">下载整站迁移包</a> <a class="btn ghost" href="/admin/export/posts">导出文章 JSON</a></section>` +
+	body := `<section class="panel"><h2>整站备份</h2><p class="meta">下载包含 SQLite 一致性快照、上传文件、主题样式、.env/端口/Nginx/systemd/TLS 配置的迁移包；不含日志。</p><a class="btn" href="/admin/backup/download">下载整站迁移包</a> <a class="btn ghost" href="/admin/export/posts">导出文章 JSON</a></section>` +
 		a.adminAutoBackupHTML(st) +
+		a.adminRestoreHTML() +
+		a.adminDataInitHTML() +
 		`<section class="panel form"><h2>导入文章 JSON</h2><form method="post" action="/admin/import-posts" enctype="multipart/form-data"><input type="file" name="file" accept="application/json,.json" required><button class="btn" type="submit">导入</button></form><p class="meta">支持本程序导出的 JSON；按标题与创建时间合并，重复不新增。</p></section>`
 	a.renderAdmin(w, r, u, "备份与迁移", "整站包与文章 JSON", "backup", body, r.URL.Query().Get("msg"))
 }
