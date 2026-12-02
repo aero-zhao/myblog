@@ -59,8 +59,16 @@ var visitMapProvinceSet = map[string]bool{
 }
 
 func (a *App) buildVisitMap() visitMapData {
+	return a.buildVisitMapForDays(visitMapDays)
+}
+
+// buildVisitMapForDays 按指定天数统计地域分布，供前台 30 天地图和后台自定义区间共用。
+func (a *App) buildVisitMapForDays(days int) visitMapData {
+	if days < 1 {
+		days = 1
+	}
 	d := visitMapData{
-		Days:      visitMapDays,
+		Days:      days,
 		Provinces: make(map[string]int),
 		Updated:   time.Now(),
 	}
@@ -68,7 +76,7 @@ func (a *App) buildVisitMap() visitMapData {
 		return d
 	}
 	countryCounts := map[string]int{}
-	cut := time.Now().AddDate(0, 0, -visitMapDays).Format("2006-01-02 15:04")
+	cut := time.Now().AddDate(0, 0, -days).Format("2006-01-02 15:04")
 	rows, err := a.DB.Query(`
 		SELECT ip, COUNT(*) AS n FROM access_log
 		WHERE created_at>=? AND ip<>'' AND method='GET' AND status=200

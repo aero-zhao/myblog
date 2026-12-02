@@ -182,6 +182,15 @@ func publicIPRegion(raw string) string {
 
 // adminIPRegion 给后台显示省/市/运营商，保留足够排障信息。
 func adminIPRegion(raw string) string {
+	return adminIPRegionText(raw, true)
+}
+
+// adminIPRegionCity 给列表类表格使用，只保留国家/省/市，避免运营商撑宽列宽。
+func adminIPRegionCity(raw string) string {
+	return adminIPRegionText(raw, false)
+}
+
+func adminIPRegionText(raw string, withISP bool) string {
 	if strings.TrimSpace(raw) == "内网" {
 		return "内网"
 	}
@@ -211,7 +220,7 @@ func adminIPRegion(raw string) string {
 	if out == "" {
 		out = "未知"
 	}
-	if p.ISP != "" {
+	if withISP && p.ISP != "" {
 		out += " · " + p.ISP
 	}
 	return out

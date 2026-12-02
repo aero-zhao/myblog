@@ -393,13 +393,14 @@ body.admin-mode .foot{display:none}
 .adm .ulock{display:block;margin-top:3px}
 .adm .tbl img{vertical-align:middle}
 .adm .tbl tr:hover td{background:var(--panel2)}
-.adm .ip-tbl{table-layout:fixed;width:100%}
-.adm .ip-tbl th:nth-child(1){width:32%}
-.adm .ip-tbl th:nth-child(2){width:11%}
-.adm .ip-tbl th:nth-child(3){width:31%}
-.adm .ip-tbl th:nth-child(4){width:26%}
+.adm .ip-tbl{table-layout:fixed;width:100%;min-width:560px}
+.adm .ip-tbl th:nth-child(1){width:18%}
+.adm .ip-tbl th:nth-child(2){width:34%}
+.adm .ip-tbl th:nth-child(3){width:10%}
+.adm .ip-tbl th:nth-child(4){width:20%}
+.adm .ip-tbl th:nth-child(5){width:18%}
 .adm .ip-tbl td:nth-child(4){white-space:nowrap}
-.adm .ip-tbl td:nth-child(1),.adm .ip-tbl td:nth-child(3){
+.adm .ip-tbl td:nth-child(1){
   overflow:hidden;text-overflow:ellipsis}
 .adm .panel{margin-bottom:0}
 .adm .formrow{align-items:start}
@@ -1145,3 +1146,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .pwd-policy-opts{grid-template-columns:minmax(0,1fr)}
   .totp-qr{width:100%;max-width:240px;height:auto}
 }
+/* 后台地域分布：与前台访问地图同口径 */
+.adm-geo-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.adm-geo-head h2{margin:0 0 6px;padding:0;border:0;font-size:16.5px}
+.adm-geo-head .meta{margin:0}
+.adm-geo-kpis{margin:16px 0 10px}
+.adm-geo-meta{margin:0 0 2px}
+.adm-geo-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:20px;align-items:start;margin-top:14px}
+.adm-geo-map .vm-page-canvas{max-width:none;margin:0}
+.adm-geo-scale{justify-content:flex-end;margin-top:6px}
+.adm-geo-countries h3,.adm-geo-provinces h3{font-size:14px;margin:0 0 5px;color:var(--title)}
+.adm-geo-countries .meta,.adm-geo-provinces .meta{margin:0 0 8px}
+.adm-geo-scroll{max-height:340px;overflow:auto;border:1px solid var(--line2);border-radius:10px}
+.adm-geo-scroll .tbl{margin:0}
+.adm-geo-provinces{margin-top:22px}
+.adm-geo-regions{margin-top:10px}
+@media(max-width:900px){.adm-geo-layout{grid-template-columns:1fr}.adm-geo-countries .adm-geo-scroll{max-height:260px}}
+.adm-ip-region{white-space:nowrap}
+.adm .tbl td.adm-ip-region{white-space:nowrap;min-width:190px;overflow:hidden;text-overflow:ellipsis}
+.adm-geo-head .mini{white-space:nowrap}
+@media(max-width:640px){.adm-geo-head{flex-direction:column;align-items:flex-start}.adm-geo-head .mini{align-self:flex-start}}

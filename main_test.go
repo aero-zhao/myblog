@@ -127,6 +127,39 @@ func TestVisitMapAggregation(t *testing.T) {
 	if !strings.Contains(page, "境外访问来源") || !strings.Contains(page, vm.Countries[0].Name) {
 		t.Fatalf("full map should list overseas countries: %s", page)
 	}
+	admin := adminVisitGeoHTML(vm, 30)
+	for _, want := range []string{"地域分布", "境外访问来源", "国内访问地区", "江苏", vm.Countries[0].Name, "vm-svg-admin"} {
+		if !strings.Contains(admin, want) {
+			t.Fatalf("admin geo html missing %q", want)
+		}
+	}
+}
+
+func TestVisitMapDaysFilter(t *testing.T) {
+	db, err := openDB(filepath.Join(t.TempDir(), "visit-map-days.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	insert := func(ip, ts string) {
+		t.Helper()
+		if _, err := db.Exec("INSERT INTO access_log(ip,method,path,status,created_at) VALUES(?,?,?,?,?)", ip, "GET", "/", 200, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("114.114.114.114", now.Format("2006-01-02 15:04:05"))
+	insert("114.114.114.114", now.AddDate(0, 0, -10).Format("2006-01-02 15:04:05"))
+	app := &App{DB: db}
+	if got := app.buildVisitMapForDays(7); got.Total != 1 {
+		t.Fatalf("7-day total = %d, want 1", got.Total)
+	}
+	if got := app.buildVisitMapForDays(30); got.Total != 2 || got.Days != 30 {
+		t.Fatalf("30-day total = %d days=%d, want 2/30", got.Total, got.Days)
+	}
 }
 
 func TestChinaMapCoversAllProvinces(t *testing.T) {
@@ -849,13 +882,14 @@ func TestIPRegionFormatting(t *testing.T) {
 		raw        string
 		wantPublic string
 		wantAdmin  string
+		wantCity   string
 	}{
-		{"中国|北京|北京市|中国联通|CN", "北京", "北京 · 中国联通"},
-		{"中国|广东省|深圳市|电信|CN", "广东", "广东 · 深圳 · 电信"},
-		{"美国|加利福尼亚州|洛杉矶|Comcast|US", "美国", "美国 · 加利福尼亚州 · 洛杉矶 · Comcast"},
-		{"中国|0|北京市|北京市|联通", "北京", "北京 · 联通"},
-		{"内网", "内网", "内网"},
-		{"", "", "未知"},
+		{"中国|北京|北京市|中国联通|CN", "北京", "北京 · 中国联通", "北京"},
+		{"中国|广东省|深圳市|电信|CN", "广东", "广东 · 深圳 · 电信", "广东 · 深圳"},
+		{"美国|加利福尼亚州|洛杉矶|Comcast|US", "美国", "美国 · 加利福尼亚州 · 洛杉矶 · Comcast", "美国 · 加利福尼亚州 · 洛杉矶"},
+		{"中国|0|北京市|北京市|联通", "北京", "北京 · 联通", "北京"},
+		{"内网", "内网", "内网", "内网"},
+		{"", "", "未知", "未知"},
 	}
 	for _, c := range cases {
 		if got := publicIPRegion(c.raw); got != c.wantPublic {
@@ -863,6 +897,9 @@ func TestIPRegionFormatting(t *testing.T) {
 		}
 		if got := adminIPRegion(c.raw); got != c.wantAdmin {
 			t.Fatalf("adminIPRegion(%q) = %q, want %q", c.raw, got, c.wantAdmin)
+		}
+		if got := adminIPRegionCity(c.raw); got != c.wantCity {
+			t.Fatalf("adminIPRegionCity(%q) = %q, want %q", c.raw, got, c.wantCity)
 		}
 	}
 }
