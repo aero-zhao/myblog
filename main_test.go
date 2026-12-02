@@ -114,11 +114,18 @@ func TestVisitMapAggregation(t *testing.T) {
 	if len(vm.Top) != 2 || vm.Top[0].Name != "江苏" || vm.Top[0].Count != 2 {
 		t.Fatalf("unexpected top: %+v", vm.Top)
 	}
+	if len(vm.Countries) != 1 || vm.Countries[0].Count != 1 || vm.Countries[0].Name == "" {
+		t.Fatalf("unexpected countries: %+v", vm.Countries)
+	}
 	html := visitMapHTML(vm, "zh", false)
 	for _, want := range []string{`中国各地访问分布地图`, `data-region="江苏"`, `江苏：2 次`, `近 30 天访问`, `境外 1`, `内网 1`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("map html missing %q", want)
 		}
+	}
+	page := visitMapPageHTML(vm, "zh")
+	if !strings.Contains(page, "境外访问来源") || !strings.Contains(page, vm.Countries[0].Name) {
+		t.Fatalf("full map should list overseas countries: %s", page)
 	}
 }
 
@@ -544,6 +551,22 @@ func TestDockOnlyVisitMapAndFullPageLink(t *testing.T) {
 		if strings.Contains(page, bad) {
 			t.Fatalf("popular posts should be removed, found %q: %s", bad, page)
 		}
+	}
+}
+
+func TestVisitMapCountriesCollapse(t *testing.T) {
+	countries := make([]visitMapRank, 0, 15)
+	for i := 15; i >= 1; i-- {
+		countries = append(countries, visitMapRank{Name: "国家" + strconv.Itoa(i), Count: i})
+	}
+	html := visitMapCountriesHTML(visitMapData{Countries: countries, Overseas: 120}, "zh")
+	for _, want := range []string{"境外访问来源", "国家1", "国家12", "查看全部国家/地区", "国家15", "vm-country-all"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("country section missing %q", want)
+		}
+	}
+	if !strings.Contains(html, `</div><details class="vm-all vm-country-all">`) {
+		t.Fatalf("country details should sit outside the grid: %s", html)
 	}
 }
 

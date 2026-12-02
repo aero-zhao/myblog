@@ -332,6 +332,51 @@ func visitMapRankList(vm visitMapData, lang string, limit int) string {
 	return top.String()
 }
 
+func visitMapCountryList(countries []visitMapRank, limit int) string {
+	maxN := 0
+	for _, item := range countries {
+		if item.Count > maxN {
+			maxN = item.Count
+		}
+	}
+	if limit <= 0 || limit > len(countries) {
+		limit = len(countries)
+	}
+	var list strings.Builder
+	for i := 0; i < limit; i++ {
+		item := countries[i]
+		width := 100
+		if maxN > 0 {
+			width = item.Count * 100 / maxN
+			if width < 3 {
+				width = 3
+			}
+		}
+		list.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+	}
+	return list.String()
+}
+
+func visitMapCountriesHTML(vm visitMapData, lang string) string {
+	if vm.Overseas == 0 {
+		return ""
+	}
+	head := `<div class="vm-regions-head"><div><h2>` + esc(tr(lang, "境外访问来源", "Overseas sources")) + `</h2><p class="meta">` + esc(tr(lang, "按近 30 天访问次数汇总国家/地区；只显示国家，不展示城市和 IP。", "Countries and regions ranked by views in the last 30 days; no cities or IPs are shown.")) + `</p></div><span class="vm-updated">` + strconv.Itoa(len(vm.Countries)) + ` ` + esc(tr(lang, "个国家/地区", "countries/regions")) + `</span></div>`
+	body := visitMapCountryList(vm.Countries, 12)
+	if len(vm.Countries) == 0 {
+		body = `<p class="vm-rank-empty">` + esc(tr(lang, "境外访问暂未识别到具体国家。", "No specific overseas country was recognized.")) + `</p>`
+	}
+	details := ""
+	if len(vm.Countries) > 12 {
+		var rest strings.Builder
+		for _, item := range vm.Countries[12:] {
+			rest.WriteString(`<div><span>` + esc(item.Name) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+		}
+		details = `<details class="vm-all vm-country-all"><summary>` + esc(tr(lang, "查看全部国家/地区", "All countries/regions")) + `<em>` + strconv.Itoa(len(vm.Countries)) + `</em></summary><div class="vm-all-list">` + rest.String() + `</div></details>`
+	}
+	return `<section class="plain-card vm-regions vm-countries">` + head + `<div class="vm-region-grid">` + body + `</div>` + details + `</section>`
+}
+
 func visitMapExtra(vm visitMapData, lang string) string {
 	var extra []string
 	if vm.Overseas > 0 {
@@ -447,7 +492,7 @@ func visitMapPageHTML(vm visitMapData, lang string) string {
 	}
 	ranking := `<section class="plain-card vm-page-top"><div class="vm-regions-head"><div><h2>` + esc(tr(lang, "访问最多的地区", "Top regions")) + `</h2><p class="meta">` + esc(tr(lang, "按近 30 天访问次数排序。", "Ranked by views in the last 30 days.")) + `</p></div><a href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a></div>` + rankBody + `</section>`
 
-	return hero + mapCard + kpis + ranking + regions
+	return hero + mapCard + kpis + visitMapCountriesHTML(vm, lang) + ranking + regions
 }
 
 func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string, vm visitMapData) string {

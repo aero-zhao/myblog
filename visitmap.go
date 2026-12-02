@@ -24,6 +24,7 @@ type visitMapData struct {
 	Covered   int
 	Provinces map[string]int
 	Top       []visitMapRank
+	Countries []visitMapRank
 	Updated   time.Time
 }
 
@@ -66,6 +67,7 @@ func (a *App) buildVisitMap() visitMapData {
 	if a.DB == nil {
 		return d
 	}
+	countryCounts := map[string]int{}
 	cut := time.Now().AddDate(0, 0, -visitMapDays).Format("2006-01-02 15:04")
 	rows, err := a.DB.Query(`
 		SELECT ip, COUNT(*) AS n FROM access_log
@@ -102,6 +104,11 @@ func (a *App) buildVisitMap() visitMapData {
 		}
 		if p.Country != "" || p.Province != "" || p.City != "" {
 			d.Overseas += n
+			name := countryDisplay(p)
+			if name == "" {
+				name = "未识别"
+			}
+			countryCounts[name] += n
 			continue
 		}
 		d.Unknown += n
@@ -115,6 +122,15 @@ func (a *App) buildVisitMap() visitMapData {
 			return d.Top[i].Count > d.Top[j].Count
 		}
 		return d.Top[i].Name < d.Top[j].Name
+	})
+	for name, n := range countryCounts {
+		d.Countries = append(d.Countries, visitMapRank{Name: name, Count: n})
+	}
+	sort.Slice(d.Countries, func(i, j int) bool {
+		if d.Countries[i].Count != d.Countries[j].Count {
+			return d.Countries[i].Count > d.Countries[j].Count
+		}
+		return d.Countries[i].Name < d.Countries[j].Name
 	})
 	return d
 }
