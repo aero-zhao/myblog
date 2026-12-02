@@ -557,7 +557,7 @@ func TestDockOnlyVisitMapAndFullPageLink(t *testing.T) {
 func TestCountryDisplayNames(t *testing.T) {
 	cases := map[string]string{
 		"BE": "比利时", "IR": "伊朗", "AR": "阿根廷", "IL": "以色列",
-		"MN": "蒙古", "SC": "塞舌尔", "NL": "荷兰", "US": "美国",
+		"MN": "蒙古", "SC": "塞舌尔", "NL": "荷兰", "US": "美国", "LT": "立陶宛",
 	}
 	for code, want := range cases {
 		if got := countryDisplay(ipRegionParts{ISOCode: code, Country: "fallback"}); got != want {
