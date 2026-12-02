@@ -421,6 +421,11 @@ func TestAdminListSizeAndURL(t *testing.T) {
 	if got != want {
 		t.Fatalf("adminListURL = %q, want %q", got, want)
 	}
+	gotCat := adminListURL("/admin", "all", "go lang", 50, 1, "技术 / Go")
+	wantCat := "/admin?cat=%E6%8A%80%E6%9C%AF+%2F+Go&ps=50&q=go+lang&status=all"
+	if gotCat != wantCat {
+		t.Fatalf("adminListURL with cat = %q, want %q", gotCat, wantCat)
+	}
 }
 
 func TestAdminTrashKeepCustomDays(t *testing.T) {
@@ -470,6 +475,10 @@ func TestAdminPagerPrevNext(t *testing.T) {
 	last := adminPager("/admin", 12, 12, 224, "", "all", 20)
 	if !strings.Contains(last, `adm-page-step dis">下一页 →`) {
 		t.Fatalf("last page should disable next: %s", last)
+	}
+	catPager := adminPager("/admin", 1, 12, 224, "", "all", 20, "技术")
+	if !strings.Contains(catPager, `href="/admin?cat=%E6%8A%80%E6%9C%AF&pg=2&ps=20&status=all"`) {
+		t.Fatalf("pager should keep category: %s", catPager)
 	}
 }
 

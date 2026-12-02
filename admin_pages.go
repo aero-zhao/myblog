@@ -19,6 +19,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	cat := strings.TrimSpace(r.URL.Query().Get("cat"))
 	status := r.URL.Query().Get("status")
 	if status == "" {
 		status = "all"
@@ -42,7 +43,8 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	all, _ := a.allPosts()
 	needle := strings.ToLower(q)
-	var filtered []Post
+	var preFiltered []Post
+	catCounts := map[string]int{}
 	visibleAll := 0
 	for _, p := range all {
 		if u.Role != "admin" && p.AuthorID != u.ID {
@@ -69,7 +71,17 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
-		filtered = append(filtered, p)
+		preFiltered = append(preFiltered, p)
+		catCounts[p.Category]++
+	}
+	filtered := preFiltered
+	if cat != "" {
+		filtered = nil
+		for _, p := range preFiltered {
+			if p.Category == cat {
+				filtered = append(filtered, p)
+			}
+		}
 	}
 	size := ps
 	pages := (len(filtered) + size - 1) / size
@@ -119,7 +131,39 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		if status == x.k {
 			on = " on"
 		}
-		statusHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="` + adminListURL("/admin", x.k, q, ps, 1) + `">` + x.label + ` <b>` + x.count + `</b></a>`)
+		statusHTML.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="` + adminListURL("/admin", x.k, q, ps, 1, cat) + `">` + x.label + ` <b>` + x.count + `</b></a>`)
+	}
+	type catStat struct {
+		name  string
+		count int
+	}
+	var catStats []catStat
+	seenCat := map[string]bool{}
+	for _, c := range catRows(a.DB, false) {
+		catStats = append(catStats, catStat{name: c.Name, count: catCounts[c.Name]})
+		seenCat[c.Name] = true
+	}
+	var extraCats []string
+	for name := range catCounts {
+		if !seenCat[name] {
+			extraCats = append(extraCats, name)
+		}
+	}
+	sort.Strings(extraCats)
+	for _, name := range extraCats {
+		catStats = append(catStats, catStat{name: name, count: catCounts[name]})
+	}
+	var catOpts, catChips strings.Builder
+	catOpts.WriteString(`<option value="">全部分类</option>`)
+	catChips.WriteString(`<a class="` + strings.TrimSpace(map[bool]string{true: "on", false: ""}[cat == ""]) + `" href="` + adminListURL("/admin", status, q, ps, 1) + `">全部分类 <b>` + strconv.Itoa(len(preFiltered)) + `</b></a>`)
+	for _, c := range catStats {
+		selectedAttr := selected(cat == c.name)
+		catOpts.WriteString(`<option value="` + esc(c.name) + `"` + selectedAttr + `>` + esc(c.name) + ` (` + strconv.Itoa(c.count) + `)</option>`)
+		on := ""
+		if cat == c.name {
+			on = " on"
+		}
+		catChips.WriteString(`<a class="` + strings.TrimSpace(on) + `" href="` + adminListURL("/admin", status, q, ps, 1, c.name) + `">` + esc(c.name) + ` <b>` + strconv.Itoa(c.count) + `</b></a>`)
 	}
 	var grantOpts strings.Builder
 	if u.Role == "admin" {
@@ -177,15 +221,21 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	body := warnHTML.String() + quick.String() + `<div class="adm-stats"><a class="adm-stat" href="/admin?status=published"><span class="k">已发布</span><b>` + strconv.Itoa(pub) + `</b></a><a class="adm-stat" href="/admin?status=draft"><span class="k">草稿</span><b>` + strconv.Itoa(draft) + `</b></a><a class="adm-stat" href="/admin?status=pending"><span class="k">待审核</span><b>` + strconv.Itoa(pending) + `</b></a><a class="adm-stat" href="/admin/access"><span class="k">今日访问</span><b>` + strconv.Itoa(a.todayAccess()) + `</b></a></div>` +
 		`<section class="panel"><h2>文章管理<a class="btn" href="/admin/post">写文章</a><form method="post" action="/admin/autotag" style="display:inline;margin-left:6px" onsubmit="return confirm('给没有标签的文章按内容补标签？已有标签不会被覆盖。')"><button class="btn ghost" type="submit">自动补标签</button></form></h2>` +
 		`<div class="adm-status">` + statusHTML.String() + `</div>` +
-		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="ps" value="` + strconv.Itoa(ps) + `"><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签"><button class="btn" type="submit">搜索</button></form>` +
+		`<div class="adm-status adm-catfilter">` + catChips.String() + `</div>` +
+		`<form class="adm-search" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="ps" value="` + strconv.Itoa(ps) + `"><select name="cat" aria-label="按分类筛选">` + catOpts.String() + `</select><input type="text" name="q" value="` + esc(q) + `" placeholder="搜索标题、摘要、正文、标签；可先选分类">` + func() string {
+		if q == "" && cat == "" {
+			return ""
+		}
+		return `<a class="btn ghost" href="` + adminListURL("/admin", status, "", ps, 1) + `">清除</a>`
+	}() + `<button class="btn" type="submit">搜索</button></form>` +
 		`<div class="adm-listbar"><div class="adm-bulk"><label class="chk"><input type="checkbox" id="bulkAll">全选</label><button class="btn ghost" type="submit" form="postsBatch" name="act" value="publish">批量发布</button><button class="btn ghost" type="submit" form="postsBatch" name="act" value="draft">批量下架</button><button class="btn ghost" type="submit" form="postsBatch" name="act" value="delete" onclick="return confirm('确定将选中的文章移入回收站？')">移入回收站</button>` + func() string {
 		if grantOpts.Len() > 0 {
 			return `<select class="grant-pick" form="postsBatch" name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" type="submit" form="postsBatch" name="act" value="grant">批量授权</button>`
 		}
 		return ""
-	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></form>` +
+	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><input type="hidden" name="cat" value="` + esc(cat) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></form>` +
 		`<script>(function(){var a=document.getElementById('bulkAll');if(!a)return;var b=function(){return document.querySelectorAll('input[name=ids]')};var s=function(){var x=b(),n=0;x.forEach(function(e){if(e.checked)n++});a.checked=x.length>0&&n===x.length;a.indeterminate=n>0&&n<x.length};a.addEventListener('change',function(){b().forEach(function(e){e.checked=a.checked});s()});b().forEach(function(e){e.addEventListener('change',s)});s()})();</script>` +
-		adminPager("/admin", pg, pages, len(filtered), q, status, ps) + `</section>`
+		adminPager("/admin", pg, pages, len(filtered), q, status, ps, cat) + `</section>`
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
 }
 
@@ -263,14 +313,14 @@ func (a *App) allPosts() ([]Post, error) {
 	return out, nil
 }
 
-func adminPager(base string, page, pages, total int, q, status string, ps int) string {
+func adminPager(base string, page, pages, total int, q, status string, ps int, cat ...string) string {
 	if pages <= 1 {
 		return `<p class="adm-page-meta">共 ` + strconv.Itoa(total) + ` 篇 · 每页 ` + strconv.Itoa(ps) + ` 篇</p>`
 	}
 	var b strings.Builder
 	b.WriteString(`<nav class="adm-pager">`)
 	if page > 1 {
-		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page-1) + `">← 上一页</a>`)
+		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page-1, cat...) + `">← 上一页</a>`)
 	} else {
 		b.WriteString(`<span class="adm-page-step dis">← 上一页</span>`)
 	}
@@ -284,11 +334,11 @@ func adminPager(base string, page, pages, total int, q, status string, ps int) s
 		if p == page {
 			b.WriteString(`<span class="adm-page-cur">` + strconv.Itoa(p) + `</span>`)
 		} else {
-			b.WriteString(`<a href="` + adminListURL(base, status, q, ps, p) + `">` + strconv.Itoa(p) + `</a>`)
+			b.WriteString(`<a href="` + adminListURL(base, status, q, ps, p, cat...) + `">` + strconv.Itoa(p) + `</a>`)
 		}
 	}
 	if page < pages {
-		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page+1) + `">下一页 →</a>`)
+		b.WriteString(`<a class="adm-page-step" href="` + adminListURL(base, status, q, ps, page+1, cat...) + `">下一页 →</a>`)
 	} else {
 		b.WriteString(`<span class="adm-page-step dis">下一页 →</span>`)
 	}
@@ -321,11 +371,14 @@ func adminListSize(r *http.Request) int {
 	return 20
 }
 
-func adminListURL(base, status, q string, ps, page int) string {
+func adminListURL(base, status, q string, ps, page int, cat ...string) string {
 	v := url.Values{}
 	v.Set("status", status)
 	if q != "" {
 		v.Set("q", q)
+	}
+	if len(cat) > 0 && strings.TrimSpace(cat[0]) != "" {
+		v.Set("cat", strings.TrimSpace(cat[0]))
 	}
 	v.Set("ps", strconv.Itoa(ps))
 	if page > 1 {
@@ -530,11 +583,17 @@ func (a *App) adminCats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cats := catRows(a.DB, false)
+	all, _ := a.allPosts()
+	catCounts := map[string]int{}
+	for _, p := range all {
+		catCounts[p.Category]++
+	}
+	ps := adminListSize(r)
 	var rows strings.Builder
 	for _, c := range cats {
-		rows.WriteString(`<tr><td>` + strconv.FormatInt(c.ID, 10) + `</td><td>` + esc(c.Name) + `</td><td>` + esc(c.Desc) + `</td><td>` + strconv.Itoa(c.Sort) + `</td><td>` + map[bool]string{true: "启用", false: "停用"}[c.Enabled == 1] + `</td><td class="ops"><form method="post" action="/admin/cats/save"><input type="hidden" name="id" value="` + strconv.FormatInt(c.ID, 10) + `"><button class="mini" name="act" value="toggle">切换</button></form><form method="post" action="/admin/cats/save"><input type="hidden" name="id" value="` + strconv.FormatInt(c.ID, 10) + `"><button class="mini danger" name="act" value="delete" onclick="return confirm('删除分类？')">删除</button></form></td></tr>`)
+		rows.WriteString(`<tr><td>` + strconv.FormatInt(c.ID, 10) + `</td><td>` + esc(c.Name) + `</td><td><a href="` + adminListURL("/admin", "all", "", ps, 1, c.Name) + `" title="查看该分类全部文章">` + strconv.Itoa(catCounts[c.Name]) + ` 篇</a></td><td>` + esc(c.Desc) + `</td><td>` + strconv.Itoa(c.Sort) + `</td><td>` + map[bool]string{true: "启用", false: "停用"}[c.Enabled == 1] + `</td><td class="ops"><form method="post" action="/admin/cats/save"><input type="hidden" name="id" value="` + strconv.FormatInt(c.ID, 10) + `"><button class="mini" name="act" value="toggle">切换</button></form><form method="post" action="/admin/cats/save"><input type="hidden" name="id" value="` + strconv.FormatInt(c.ID, 10) + `"><button class="mini danger" name="act" value="delete" onclick="return confirm('删除分类？')">删除</button></form></td></tr>`)
 	}
-	body := `<section class="panel"><h2>分类列表</h2><div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>名称</th><th>描述</th><th>排序</th><th>状态</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></section>` +
+	body := `<section class="panel"><h2>分类列表</h2><div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>名称</th><th>文章</th><th>描述</th><th>排序</th><th>状态</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></section>` +
 		`<section class="panel form"><h2>新增 / 编辑分类</h2><form method="post" action="/admin/cats/save"><div class="formrow"><label>名称<input name="name" required></label><label>描述<input name="desc"></label><label>排序<input type="number" name="sort" value="0"></label></div><button class="btn" type="submit">保存</button></form></section>`
 	a.renderAdmin(w, r, u, "分类管理", "前台左侧分类与文章归档", "cats", body, r.URL.Query().Get("msg"))
 }
