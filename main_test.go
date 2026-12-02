@@ -554,6 +554,18 @@ func TestDockOnlyVisitMapAndFullPageLink(t *testing.T) {
 	}
 }
 
+func TestCountryDisplayNames(t *testing.T) {
+	cases := map[string]string{
+		"BE": "比利时", "IR": "伊朗", "AR": "阿根廷", "IL": "以色列",
+		"MN": "蒙古", "SC": "塞舌尔", "NL": "荷兰", "US": "美国",
+	}
+	for code, want := range cases {
+		if got := countryDisplay(ipRegionParts{ISOCode: code, Country: "fallback"}); got != want {
+			t.Fatalf("countryDisplay(%s) = %q, want %q", code, got, want)
+		}
+	}
+}
+
 func TestVisitMapCountriesCollapse(t *testing.T) {
 	countries := make([]visitMapRank, 0, 15)
 	for i := 15; i >= 1; i-- {
