@@ -54,6 +54,7 @@ func main() {
 	app.backfillGuestbookRegions()
 	app.startAccessLogger()
 	app.startIPDBUpdater()
+	app.startAutoBackup()
 	// 清理过期会话与临时封禁
 	go app.cleanupLoop()
 	// 优雅退出
@@ -162,7 +163,7 @@ func shouldGzip(r *http.Request) bool {
 	if strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/favicon.ico" {
 		return false
 	}
-	if strings.HasPrefix(p, "/admin/backup/download") || strings.Contains(p, "/export/") || p == "/admin/backup/posts" {
+	if strings.HasPrefix(p, "/admin/backup/download") || strings.HasPrefix(p, "/admin/backup/auto/download") || strings.Contains(p, "/export/") || p == "/admin/backup/posts" {
 		return false
 	}
 	return true
@@ -273,6 +274,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminBackup(w, r)
 	case path == "/admin/backup/download":
 		a.backupArchive(w, r)
+	case path == "/admin/backup/auto/download":
+		a.adminAutoBackupDownload(w, r)
 	case path == "/admin/export/posts" || path == "/admin/backup/posts":
 		a.adminExportPosts(w, r)
 	case path == "/admin/import-posts":

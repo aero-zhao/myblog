@@ -3,7 +3,6 @@ package main
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"database/sql"
 	"fmt"
 	"html"
@@ -265,6 +264,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.addAccessRule(w, r, u)
 	case "/admin/access/secu":
 		a.saveSecurity(w, r, u)
+	case "/admin/backup/auto":
+		a.adminAutoBackupSave(w, r)
+	case "/admin/backup/auto/run":
+		a.adminAutoBackupRun(w, r)
 	case "/admin/import-posts":
 		a.importPostsJSON(w, r, u)
 	case "/admin/import":
@@ -1270,32 +1273,10 @@ func (a *App) backupArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	add := func(path, name string) {
-		fi, err := os.Stat(path)
-		if err != nil {
-			return
-		}
-		if fi.IsDir() {
-			_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
-				if err != nil || info.IsDir() {
-					return nil
-				}
-				rel, _ := filepath.Rel(filepath.Dir(path), p)
-				addFile(tw, p, filepath.ToSlash(rel))
-				return nil
-			})
-			return
-		}
-		addFile(tw, path, name)
+	if err := a.writeBackupArchive(&buf); err != nil {
+		http.Error(w, "生成备份失败："+err.Error(), http.StatusInternalServerError)
+		return
 	}
-	add(a.Cfg.DBPath, "data/blog.db")
-	add(a.Cfg.UploadDir, "static/uploads")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "style.css"), "static/style.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "themes.css"), "static/themes.css")
-	_ = tw.Close()
-	_ = gz.Close()
 	name := "myblog-backup-" + time.Now().Format("20060102-1504") + ".tar.gz"
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)

@@ -336,6 +336,7 @@ type App struct {
 	visitMapCache visitMapData
 
 	ipdbUpdateMu sync.Mutex
+	autoBackupMu sync.Mutex
 }
 
 type hitBucket struct {
