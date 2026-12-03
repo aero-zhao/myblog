@@ -225,7 +225,7 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 	case path == "/":
 		a.home(w, r)
 	case path == "/manual":
-		a.manual(w, r)
+		http.Redirect(w, r, "/", http.StatusMovedPermanently)
 	case path == "/visit-map":
 		a.visitMapPage(w, r)
 	case path == "/feedback":

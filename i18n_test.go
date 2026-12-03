@@ -36,16 +36,13 @@ func TestLocalizeHTMLSkipsManualBody(t *testing.T) {
 }
 
 func TestManualDocVisibility(t *testing.T) {
-	if d := pickManualDoc("deploy", false); d.Key != "user" {
-		t.Fatalf("front should not expose deploy manual, got %q", d.Key)
-	}
-	if d := pickManualDoc("deploy", true); d.Key != "deploy" {
+	if d := pickManualDoc("deploy"); d.Key != "deploy" {
 		t.Fatalf("admin should expose deploy manual, got %q", d.Key)
 	}
-	if d := pickManualDoc("admin", false); d.Key != "admin" {
-		t.Fatalf("front should expose admin manual, got %q", d.Key)
+	if d := pickManualDoc("admin"); d.Key != "admin" {
+		t.Fatalf("admin should expose admin manual, got %q", d.Key)
 	}
-	if d := pickManualDoc("", true); d.Key != "user" {
+	if d := pickManualDoc(""); d.Key != "user" {
 		t.Fatalf("default manual = %q", d.Key)
 	}
 }
@@ -64,19 +61,21 @@ func TestAdminIPRegionEnglish(t *testing.T) {
 
 func TestManualHubVisibilityAndLanguage(t *testing.T) {
 	app := &App{Cfg: Config{BaseDir: "."}}
-	front := app.manualHubHTML(manualDocs[0], "zh", false)
-	if strings.Contains(front, "doc=deploy") {
-		t.Fatalf("front manual hub should not expose deployment manual")
+	zh := app.manualHubHTML(manualDocs[0], "zh")
+	for _, key := range []string{"doc=user", "doc=admin", "doc=deploy"} {
+		if !strings.Contains(zh, key) {
+			t.Fatalf("admin manual hub should expose %s", key)
+		}
 	}
-	if !strings.Contains(front, "doc=admin") || !strings.Contains(front, "管理手册") {
-		t.Fatalf("front manual hub should expose admin manual")
+	if !strings.Contains(zh, "管理手册") || !strings.Contains(zh, "部署手册") {
+		t.Fatalf("admin manual hub should expose all manual tabs")
 	}
-	if !strings.Contains(front, "适用版本") {
+	if !strings.Contains(zh, "适用版本") {
 		t.Fatalf("zh manual body should be Chinese")
 	}
-	en := app.manualHubHTML(manualDocs[1], "en", true)
-	if !strings.Contains(en, "Admin manual") {
-		t.Fatalf("admin manual tab should be English in en mode")
+	en := app.manualHubHTML(manualDocs[1], "en")
+	if !strings.Contains(en, "Admin manual") || !strings.Contains(en, "Deployment manual") {
+		t.Fatalf("manual tabs should be English in en mode")
 	}
 	if strings.Contains(en, "适用版本") {
 		t.Fatalf("en manual body should not contain the Chinese preamble")
@@ -92,7 +91,7 @@ func TestManualEnglishFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := &App{Cfg: Config{BaseDir: dir}}
-	page := app.manualHubHTML(manualDocs[0], "en", false)
+	page := app.manualHubHTML(manualDocs[0], "en")
 	if !strings.Contains(page, "English version unavailable") {
 		t.Fatalf("missing English manual should show a fallback notice")
 	}

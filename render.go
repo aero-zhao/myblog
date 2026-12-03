@@ -528,7 +528,6 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	if st["link_apply_on"] == "1" {
 		nav = append(nav, navItem{"apply", "/apply-link", "🤝", tr(lang, "友链申请", "Link request")})
 	}
-	nav = append(nav, navItem{"manual", "/manual", "✎", tr(lang, "手册中心", "Manual center")})
 	nav = append(nav, navItem{"feedback", "/feedback", "✉", tr(lang, "反馈建议", "Feedback")})
 	var navHTML strings.Builder
 	for _, n := range nav {

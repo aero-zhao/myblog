@@ -1,4 +1,4 @@
-适用版本：**Go 2.4.3**（2026-12-03）
+适用版本：**Go 2.4.4**（2026-12-03）
 
 面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和前台功能见《使用手册》，后台账号、权限、审核、备份见《管理手册》。
 
@@ -93,7 +93,7 @@ deploy/upgrade-2.2.sh
 deploy/myblog.service
 ```
 
-`MANUAL.md` / `MANUAL.en.md`、`ADMIN_MANUAL.md` / `ADMIN_MANUAL.en.md`、`DEPLOY.md` / `DEPLOY.en.md` 分别提供使用手册、管理手册和部署手册的中英文版本，统一在前台/后台 `/manual`、`/admin/manual` 的“手册中心”中读取。发布包必须同时带这六个文件，否则对应手册会停留在旧版本或回退中文。
+`MANUAL.md` / `MANUAL.en.md`、`ADMIN_MANUAL.md` / `ADMIN_MANUAL.en.md`、`DEPLOY.md` / `DEPLOY.en.md` 分别提供使用手册、管理手册和部署手册的中英文版本，统一在后台 `/admin/manual` 的“手册中心”中读取；前台不提供手册入口，访问 `/manual` 会跳回首页。发布包必须同时带这六个文件，否则对应手册会停留在旧版本或回退中文。
 
 ## 3. 首次安装
 
@@ -210,7 +210,7 @@ install -m 644 ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
 install -m 644 DEPLOY.md /opt/myblog/DEPLOY.md
 ```
 
-前台 `/manual` 和后台 `/admin/manual` 刷新即生效；不需要重启服务。前台“手册中心”只展示使用手册和管理手册，部署手册仅在后台可见。若同时换了版本号，记得同步 `VERSION` 和二进制。
+后台 `/admin/manual` 刷新即生效；不需要重启服务。手册中心只在后台提供，前台不显示手册入口，旧 `/manual` 地址会跳回首页。若同时换了版本号，记得同步 `VERSION` 和二进制。
 
 ### 4.5 回滚
 

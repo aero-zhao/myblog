@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.3** (2026-12-03)
+Applies to: **Go 2.4.4** (2026-12-03)
 
 For site owners and operators. Targets CentOS 7 / 2C2G single-node servers, and also works on other Linux hosts that can run a static Go binary. Visitor, editor and public features are in the **User Manual**; admin accounts, permissions, review and backups are in the **Admin Manual**.
 
@@ -89,7 +89,7 @@ VERSION
 deploy/
 ```
 
-The three pairs of Markdown files provide the User, Admin and Deployment manuals in Chinese and English. They are read by `/manual` and `/admin/manual`; the release package must carry all six, or the corresponding manual will remain at its old content.
+The three pairs of Markdown files provide the User, Admin and Deployment manuals in Chinese and English. They are read only from **Help → Manual Center** at `/admin/manual`; the public site has no manual entry, and `/manual` redirects to the home page. The release package must carry all six, or the corresponding manual will remain at its old content.
 
 ## 3. First installation
 
@@ -215,7 +215,7 @@ install -m 644 DEPLOY.md /opt/myblog/DEPLOY.md
 install -m 644 DEPLOY.en.md /opt/myblog/DEPLOY.en.md
 ```
 
-Refresh `/manual` and `/admin/manual`; no restart is required. The public Manual Center shows the User and Admin manuals; the Deployment Manual is admin-only. If the version also changed, update `VERSION` and the binary.
+Refresh `/admin/manual`; no restart is required. The Manual Center is available only in the admin area; the public site no longer shows a manual entry, and the old `/manual` URL redirects to the home page. If the version also changed, update `VERSION` and the binary.
 
 ### 4.5 Rollback
 

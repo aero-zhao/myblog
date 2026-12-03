@@ -1,8 +1,8 @@
-Applies to: **Go 2.4.3** (2026-12-03)
+Applies to: **Go 2.4.4** (2026-12-03)
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
-> This manual contains no server accounts, SSH keys, initial passwords or database paths, so it can be shown publicly in the Manual Center. Server operations live in the Deployment Manual and are visible only to signed-in administrators.
+> This manual contains no server accounts, SSH keys, initial passwords or database paths. It is available only in **Help → Manual Center** in the admin area; the public site has no manual entry. Server operations live in the Deployment Manual and are visible only to signed-in administrators.
 
 ## Contents
 

@@ -1,8 +1,8 @@
-Applies to: **Go 2.4.3** (2026-12-03)
+Applies to: **Go 2.4.4** (2026-12-03)
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
-All three manuals live in **Help → Manual Center** in the admin area. The public **Manual Center** exposes the User Manual and Admin Manual only; it does not contain server addresses, keys or credentials.
+All three manuals are available only in **Help → Manual Center** in the admin area. The public site has no manual entry and does not expose server addresses, keys or credentials.
 
 | Reader | Recommended chapters |
 |---|---|
@@ -32,13 +32,13 @@ All three manuals live in **Help → Manual Center** in the admin area. The publ
 | Guestbook | `/guestbook` | Public messages; the owner can hide or delete |
 | Link request | `/apply-link` | Submit a friend-site request for review |
 | Feedback | `/feedback` | Feature requests, bug reports, content corrections |
-| Manual Center | `/manual` | User and Admin manuals; language switch in the header |
+| Admin Manual Center | `/admin/manual` | User, Admin and Deployment manuals after sign-in; language switch in the header |
 | Admin | `/admin` | Account required; registration is closed |
 
 ### 1.2 Login and sessions
 
 - Accounts are created by the site owner. To request an account or reset a password, use Feedback or the contact address in the footer.
-- The initial administrator password is owner information and is never published in the public manual.
+- The initial administrator password is owner information and is never included in the manuals.
 - Sessions are stored in the database and last up to 12 hours by default. A service restart does not sign everyone out.
 - The owner can adjust session lifetime and idle timeout in **Site settings → Sessions and security**.
 
