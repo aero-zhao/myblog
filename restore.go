@@ -466,17 +466,17 @@ func applyRestoreConfig(cfg Config, p pendingRestore) (*restoreConfigSnapshot, e
 
 	if runtime.GOOS == "linux" {
 		if snapshot.ServiceChanged {
-			if err := runSystemCommand("systemctl", "daemon-reload"); err != nil {
+			if err := systemCommandRunner("systemctl", "daemon-reload"); err != nil {
 				snapshot.Rollback()
 				return nil, fmt.Errorf("systemd 重新加载失败：%w", err)
 			}
 		}
 		if snapshot.NginxChanged {
-			if err := runSystemCommand("nginx", "-t"); err != nil {
+			if err := systemCommandRunner("nginx", "-t"); err != nil {
 				snapshot.Rollback()
 				return nil, fmt.Errorf("Nginx 配置检查失败：%w", err)
 			}
-			if err := runSystemCommand("nginx", "-s", "reload"); err != nil {
+			if err := systemCommandRunner("nginx", "-s", "reload"); err != nil {
 				snapshot.Rollback()
 				return nil, fmt.Errorf("Nginx 重载失败：%w", err)
 			}
@@ -502,16 +502,16 @@ func (s *restoreConfigSnapshot) Rollback() {
 		return
 	}
 	if s.ServiceChanged {
-		if err := runSystemCommand("systemctl", "daemon-reload"); err != nil {
+		if err := systemCommandRunner("systemctl", "daemon-reload"); err != nil {
 			log.Printf("回滚 systemd 配置失败: %v", err)
 		}
 	}
 	if s.NginxChanged {
-		if err := runSystemCommand("nginx", "-t"); err != nil {
+		if err := systemCommandRunner("nginx", "-t"); err != nil {
 			log.Printf("回滚后 Nginx 检查失败: %v", err)
 			return
 		}
-		if err := runSystemCommand("nginx", "-s", "reload"); err != nil {
+		if err := systemCommandRunner("nginx", "-s", "reload"); err != nil {
 			log.Printf("回滚后 Nginx 重载失败: %v", err)
 		}
 	}
@@ -617,6 +617,8 @@ func writeBytesAtomic(path string, data []byte, mode os.FileMode) error {
 	}
 	return nil
 }
+
+var systemCommandRunner = runSystemCommand
 
 func runSystemCommand(name string, args ...string) error {
 	out, err := exec.Command(name, args...).CombinedOutput()

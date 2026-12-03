@@ -295,6 +295,9 @@ func TestRestoreConfigSwitch(t *testing.T) {
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	oldRunner := systemCommandRunner
+	systemCommandRunner = func(name string, args ...string) error { return nil }
+	defer func() { systemCommandRunner = oldRunner }()
 	restored, err := applyPendingRestore(targetCfg)
 	if err != nil {
 		t.Fatal(err)
