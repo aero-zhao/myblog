@@ -121,33 +121,33 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		}
 		items.WriteString(`<article class="pcard` + feat + `"><div class="ptop"><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a>`)
 		if feat != "" {
-			items.WriteString(`<span class="pnew">最新</span>`)
+			items.WriteString(`<span class="pnew">` + esc(tr(lang, "最新", "Newest")) + `</span>`)
 		}
 		items.WriteString(`</div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span><div class="ptags">` + tagsHTML.String() + extra + `</div></div></article>`)
 	}
 	empty := ""
 	if len(pageRows) == 0 {
 		if len(terms) > 0 {
-			empty = `<p class="empty">没有找到与「` + esc(q) + `」相关的文章。</p>`
+			empty = `<p class="empty">` + esc(fmt.Sprintf(tr(lang, "没有找到与「%s」相关的文章。", "No posts found for “%s”."), q)) + `</p>`
 		} else if tag != "" {
-			empty = `<p class="empty">没有找到包含标签「` + esc(tag) + `」的文章。</p>`
+			empty = `<p class="empty">` + esc(fmt.Sprintf(tr(lang, "没有找到包含标签「%s」的文章。", "No posts found with the tag “%s”."), tag)) + `</p>`
 		} else {
-			empty = `<p class="empty">这个分类下还没有文章。</p>`
+			empty = `<p class="empty">` + esc(tr(lang, "这个分类下还没有文章。", "No posts in this category yet.")) + `</p>`
 		}
 	}
 	var filters []string
 	if len(terms) > 0 {
-		filters = append(filters, "搜索：<b>"+esc(q)+"</b>")
+		filters = append(filters, esc(tr(lang, "搜索：", "Search: "))+"<b>"+esc(q)+"</b>")
 	}
 	if cat != "" {
-		filters = append(filters, "分类：<b>"+esc(cat)+"</b>")
+		filters = append(filters, esc(tr(lang, "分类：", "Category: "))+"<b>"+esc(cat)+"</b>")
 	}
 	if tag != "" {
-		filters = append(filters, "标签：<b>#"+esc(tag)+"</b>")
+		filters = append(filters, esc(tr(lang, "标签：", "Tag: "))+"<b>#"+esc(tag)+"</b>")
 	}
 	catbar := ""
 	if len(filters) > 0 {
-		catbar = `<div class="feed-filter">` + strings.Join(filters, " / ") + ` · ` + strconv.Itoa(total) + ` 篇<a href="/">清除筛选</a></div>`
+		catbar = `<div class="feed-filter">` + strings.Join(filters, " / ") + ` · ` + strconv.Itoa(total) + ` ` + esc(tr(lang, "篇", "posts")) + `<a href="/">` + esc(tr(lang, "清除筛选", "Clear filters")) + `</a></div>`
 	}
 	clearHTML := ""
 	if len(terms) > 0 || tag != "" {
@@ -155,18 +155,18 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		if cat != "" {
 			href = "/?cat=" + urlq(cat)
 		}
-		label := "清除搜索"
+		label := tr(lang, "清除搜索", "Clear search")
 		if len(terms) == 0 {
-			label = "清除标签"
+			label = tr(lang, "清除标签", "Clear tag")
 		}
-		clearHTML = `<a class="tag-clear" href="` + href + `">` + label + `</a>`
+		clearHTML = `<a class="tag-clear" href="` + href + `">` + esc(label) + `</a>`
 	}
 	var acts strings.Builder
 	if st["guestbook_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/guestbook"><i>💬</i><span><b>留言板</b><em>写下问题、建议或想说的话，访客都能看到</em></span><u>→</u></a>`)
+		acts.WriteString(`<a class="home-act" href="/guestbook"><i>💬</i><span><b>` + esc(tr(lang, "留言板", "Guestbook")) + `</b><em>` + esc(tr(lang, "写下问题、建议或想说的话，访客都能看到", "Leave a question, suggestion or note; visitors can see it")) + `</em></span><u>→</u></a>`)
 	}
 	if st["link_apply_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/apply-link"><i>🤝</i><span><b>友链申请</b><em>交换友链，提交后由站长审核</em></span><u>→</u></a>`)
+		acts.WriteString(`<a class="home-act" href="/apply-link"><i>🤝</i><span><b>` + esc(tr(lang, "友链申请", "Link request")) + `</b><em>` + esc(tr(lang, "交换友链，提交后由站长审核", "Exchange links; the owner reviews each request")) + `</em></span><u>→</u></a>`)
 	}
 	interact := ""
 	if acts.Len() > 0 {
@@ -187,12 +187,12 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 			}
 			blocks.WriteString(`<p class="about-text">` + strings.Join(lines, "<br>") + `</p>`)
 		}
-		about = `<section class="home-about" aria-label="站长自述"><p class="about-kicker">ABOUT / 站长自述</p>` + blocks.String() + `</section>`
+		about = `<section class="home-about" aria-label="` + esc(tr(lang, "站长自述", "About the owner")) + `"><p class="about-kicker">` + esc(tr(lang, "ABOUT / 站长自述", "ABOUT / THE OWNER")) + `</p>` + blocks.String() + `</section>`
 	}
-	pager := pagerHTML(cat, page, pages, total, tag, q)
-	body := `<section class="feed-head"><p class="eyebrow">NOTES / 运维手记</p><h1>` + esc(st["site_title"]) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
-		`<p class="feed-meta">` + strconv.Itoa(sum.Total) + ` 篇文章 · ` + strconv.Itoa(sum.CatTotal) + ` 个分类 · 最近更新 ` + esc(sum.Max) + `</p>` +
-		`<form class="tag-search" method="get" action="/"><input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="搜索标题、摘要、正文、分类、标签" aria-label="搜索文章"><button type="submit">搜索</button>` + clearHTML + `</form></section>` +
+	pager := pagerHTML(cat, page, pages, total, tag, q, lang)
+	body := `<section class="feed-head"><p class="eyebrow">` + esc(tr(lang, "NOTES / 运维手记", "NOTES / FIELD LOG")) + `</p><h1>` + esc(st["site_title"]) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
+		`<p class="feed-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
+		`<form class="tag-search" method="get" action="/"><input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="` + esc(tr(lang, "搜索标题、摘要、正文、分类、标签", "Search title, summary, body, category or tag")) + `" aria-label="` + esc(tr(lang, "搜索文章", "Search posts")) + `"><button type="submit">` + esc(tr(lang, "搜索", "Search")) + `</button>` + clearHTML + `</form></section>` +
 		about + catbar + interact + `<section class="post-grid cols` + listCols(st) + `">` + items.String() + empty + `</section>` + pager
 	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false)
 }
@@ -222,7 +222,7 @@ func (a *App) listPublished() ([]Post, error) {
 	return out, nil
 }
 
-func pagerHTML(cat string, page, pages, total int, tag, search string) string {
+func pagerHTML(cat string, page, pages, total int, tag, search, lang string) string {
 	if pages <= 1 {
 		return ""
 	}
@@ -240,7 +240,7 @@ func pagerHTML(cat string, page, pages, total int, tag, search string) string {
 	var b strings.Builder
 	b.WriteString(`<nav class="pager">`)
 	if page > 1 {
-		b.WriteString(`<a href="` + base + strings.Join(append(qs, "page="+strconv.Itoa(page-1)), "&") + `">上一页</a>`)
+		b.WriteString(`<a href="` + base + strings.Join(append(qs, "page="+strconv.Itoa(page-1)), "&") + `">` + esc(tr(lang, "上一页", "Previous")) + `</a>`)
 	}
 	for p := 1; p <= pages; p++ {
 		if pages > 9 && (p < page-2 || p > page+2) && p != 1 && p != pages {
@@ -256,9 +256,9 @@ func pagerHTML(cat string, page, pages, total int, tag, search string) string {
 		b.WriteString(`<a` + cls + ` href="` + base + strings.Join(append(qs, "page="+strconv.Itoa(p)), "&") + `">` + strconv.Itoa(p) + `</a>`)
 	}
 	if page < pages {
-		b.WriteString(`<a href="` + base + strings.Join(append(qs, "page="+strconv.Itoa(page+1)), "&") + `">下一页</a>`)
+		b.WriteString(`<a href="` + base + strings.Join(append(qs, "page="+strconv.Itoa(page+1)), "&") + `">` + esc(tr(lang, "下一页", "Next")) + `</a>`)
 	}
-	b.WriteString(`<span class="pager-info">第 ` + strconv.Itoa(page) + ` / ` + strconv.Itoa(pages) + ` 页 · 共 ` + strconv.Itoa(total) + ` 篇</span></nav>`)
+	b.WriteString(`<span class="pager-info">` + esc(tr(lang, "第 ", "Page ")) + strconv.Itoa(page) + ` / ` + strconv.Itoa(pages) + esc(tr(lang, " 页 · 共 ", " · ")) + strconv.Itoa(total) + ` ` + esc(tr(lang, "篇", "posts")) + `</span></nav>`)
 	return b.String()
 }
 
@@ -279,23 +279,23 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 	links := postLinks(a.DB, id, true)
 	var dl strings.Builder
 	if len(links) > 0 {
-		dl.WriteString(`<section class="dls"><h3>资源下载 <span class="dls-count">共 ` + strconv.Itoa(len(links)) + ` 个</span></h3>`)
+		dl.WriteString(`<section class="dls"><h3>` + esc(tr(lang, "资源下载", "Downloads")) + ` <span class="dls-count">` + esc(tr(lang, "共 ", "Total ")) + strconv.Itoa(len(links)) + ` ` + esc(tr(lang, "个", "files")) + `</span></h3>`)
 		for _, l := range links {
 			dl.WriteString(`<div class="dl"><div class="dl-main"><div class="dl-title"><span class="dl-name">` + esc(l.Name) + `</span>`)
 			if l.Provider != "" {
 				dl.WriteString(` <span class="dl-provider">` + esc(l.Provider) + `</span>`)
 			}
 			if l.Code != "" {
-				dl.WriteString(` <span class="code">提取码 ` + esc(l.Code) + `</span>`)
+				dl.WriteString(` <span class="code">` + esc(tr(lang, "提取码 ", "Code ")) + esc(l.Code) + `</span>`)
 			}
-			dl.WriteString(`</div><div class="dl-meta">` + esc(firstNonEmpty(l.Note, "点击右侧按钮前往下载")) + `</div></div><a class="btn dl-btn" href="` + esc(normURL(l.URL)) + `" target="_blank" rel="noopener">打开下载</a></div>`)
+			dl.WriteString(`</div><div class="dl-meta">` + esc(firstNonEmpty(l.Note, tr(lang, "点击右侧按钮前往下载", "Use the button on the right to download"))) + `</div></div><a class="btn dl-btn" href="` + esc(normURL(l.URL)) + `" target="_blank" rel="noopener">` + esc(tr(lang, "打开下载", "Open download")) + `</a></div>`)
 		}
 		dl.WriteString(`</section>`)
 	}
 	var related strings.Builder
 	rel := relatedPosts(a.DB, p, 6)
 	if len(rel) > 0 {
-		related.WriteString(`<section class="related"><div class="rel-head"><h3>相关文章</h3><span>按标签关联 · 共 ` + strconv.Itoa(len(rel)) + ` 篇</span></div><div class="rel-grid">`)
+		related.WriteString(`<section class="related"><div class="rel-head"><h3>` + esc(tr(lang, "相关文章", "Related posts")) + `</h3><span>` + esc(tr(lang, "按标签关联 · 共 ", "Related by tag · ")) + strconv.Itoa(len(rel)) + ` ` + esc(tr(lang, "篇", "posts")) + `</span></div><div class="rel-grid">`)
 		own := map[string]bool{}
 		for _, t := range tagList(p.Tags) {
 			own[tagNorm(t)] = true
@@ -323,9 +323,9 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		atags.WriteString(`<a class="ptag" href="/?tag=` + urlq(t) + `">` + esc(t) + `</a>`)
 	}
 	if atags.Len() == 0 {
-		atags.WriteString(`<span class="meta">暂无标签</span>`)
+		atags.WriteString(`<span class="meta">` + esc(tr(lang, "暂无标签", "No tags")) + `</span>`)
 	}
-	body := `<article class="article-card"><nav class="crumb"><a href="/">首页</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>约 ` + strconv.Itoa(readMinutes(p.Content)) + ` 分钟读完</span></div><div class="atags"><span class="atags-label">标签</span>` + atags.String() + `</div></header><div class="content">` + postBodyHTML(p) + `</div>` + dl.String() + related.String() + `</article><p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; 返回 ` + esc(p.Category) + ` 分类</a>　<a href="/">回到首页</a></p>`
+	body := `<article class="article-card"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span></div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="content">` + postBodyHTML(p) + `</div>` + dl.String() + related.String() + `</article><p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
 	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false)
 }
 
@@ -341,10 +341,10 @@ func (a *App) manual(w http.ResponseWriter, r *http.Request) {
 	lang := langFromRequest(r)
 	data, err := os.ReadFile(filepath.Join(a.Cfg.BaseDir, "MANUAL.md"))
 	if err != nil {
-		data = []byte("# 使用手册\n\n手册文件未找到，请查看仓库中的 MANUAL.md。")
+		data = []byte("# " + tr(lang, "使用手册", "User manual") + "\n\n" + tr(lang, "手册文件未找到，请查看仓库中的 MANUAL.md。", "Manual file not found. See MANUAL.md in the repository."))
 	}
-	body := `<article class="article-card"><header class="ahead"><span class="pcat">手册</span><h1>使用手册</h1></header><div class="content">` + mdToHTML(string(data)) + `</div></article>`
-	a.renderFront(w, r, "使用手册", body, st, lang, "manual", "", "", false)
+	body := `<article class="article-card"><header class="ahead"><span class="pcat">` + esc(tr(lang, "手册", "Manual")) + `</span><h1>` + esc(tr(lang, "使用手册", "User manual")) + `</h1></header><div class="content">` + mdToHTML(string(data)) + `</div></article>`
+	a.renderFront(w, r, tr(lang, "使用手册", "User manual"), body, st, lang, "manual", "", "", false)
 }
 
 func (a *App) visitMapPage(w http.ResponseWriter, r *http.Request) {
@@ -365,20 +365,20 @@ func (a *App) feedbackPage(w http.ResponseWriter, r *http.Request) {
 	errv := r.URL.Query().Get("err")
 	msg := ""
 	if ok == "1" {
-		msg = `<p class="form-flash ok">反馈已提交，站长会尽快查看。</p>`
+		msg = `<p class="form-flash ok">` + esc(tr(lang, "反馈已提交，站长会尽快查看。", "Feedback received. The owner will review it soon.")) + `</p>`
 	}
 	if errv != "" {
-		msg = `<p class="form-flash bad">` + esc(errv) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(uiText(lang, errv)) + `</p>`
 	}
 	body := `<section class="page-hero">` +
 		`<span class="page-hero-icon">✉</span>` +
-		`<div class="page-hero-main"><p class="eyebrow">FEEDBACK</p><h1>反馈建议</h1><p class="page-hero-sub">` + esc(st["feedback_intro"]) + `</p></div>` +
-		`<div class="page-hero-stat"><b>1–3</b><span>天通常回复</span></div>` +
+		`<div class="page-hero-main"><p class="eyebrow">FEEDBACK</p><h1>` + esc(tr(lang, "反馈建议", "Feedback")) + `</h1><p class="page-hero-sub">` + esc(st["feedback_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>1–3</b><span>` + esc(tr(lang, "天通常回复", "days to reply")) + `</span></div>` +
 		`</section>` +
-		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>写反馈</h2><p class="meta">先选类型，再把问题说清楚；有截图可以附链接。</p></div><span class="card-badge">500 字以内</span></div>` + msg +
-		`<form method="post" action="/feedback" class="fb-form page-fb-form">` + feedbackFields(lang, "提交反馈") + `</form></section>` +
-		`<aside class="plain-card interact-side"><h3>处理流程</h3><ol class="step-list"><li><b>提交</b><span>内容直接进入站长后台，不公开展示。</span></li><li><b>查看</b><span>站长会逐条阅读，判断是建议、故障还是内容纠错。</span></li><li><b>回复</b><span>留了联系方式的话，需要时会联系你。</span></li></ol><div class="side-callout"><b>隐私说明</b><span>联系方式只用于回复，不会出现在前台页面。</span></div><p class="side-links">也可以去 <a href="/guestbook">留言板</a> 或 <a href="/apply-link">友链申请</a>。</p></aside></div>`
-	a.renderFront(w, r, "反馈建议", body, st, lang, "feedback", "", "", false)
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "写反馈", "Write feedback")) + `</h2><p class="meta">` + esc(tr(lang, "先选类型，再把问题说清楚；有截图可以附链接。", "Choose a type and describe the issue; add a link if you have a screenshot.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "500 字以内", "Up to 500 characters")) + `</span></div>` + msg +
+		`<form method="post" action="/feedback" class="fb-form page-fb-form">` + feedbackFields(lang, tr(lang, "提交反馈", "Submit feedback")) + `</form></section>` +
+		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "处理流程", "How it is handled")) + `</h3><ol class="step-list"><li><b>` + esc(tr(lang, "提交", "Submit")) + `</b><span>` + esc(tr(lang, "内容直接进入站长后台，不公开展示。", "Goes straight to the owner and is not shown publicly.")) + `</span></li><li><b>` + esc(tr(lang, "查看", "Review")) + `</b><span>` + esc(tr(lang, "站长会逐条阅读，判断是建议、故障还是内容纠错。", "The owner reads each item and classifies it as a suggestion, bug or correction.")) + `</span></li><li><b>` + esc(tr(lang, "回复", "Reply")) + `</b><span>` + esc(tr(lang, "留了联系方式的话，需要时会联系你。", "If you leave contact details, the owner can reach you when needed.")) + `</span></li></ol><div class="side-callout"><b>` + esc(tr(lang, "隐私说明", "Privacy")) + `</b><span>` + esc(tr(lang, "联系方式只用于回复，不会出现在前台页面。", "Contact details are used for replies only and never appear on the site.")) + `</span></div><p class="side-links">` + esc(tr(lang, "也可以去 ", "You can also visit the ")) + `<a href="/guestbook">` + esc(tr(lang, "留言板", "guestbook")) + `</a> ` + esc(tr(lang, "或 ", "or ")) + `<a href="/apply-link">` + esc(tr(lang, "友链申请", "link request")) + `</a>。</p></aside></div>`
+	a.renderFront(w, r, tr(lang, "反馈建议", "Feedback"), body, st, lang, "feedback", "", "", false)
 }
 
 func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
@@ -409,32 +409,32 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if list.Len() == 0 {
-		list.WriteString(`<div class="empty-state"><span>💬</span><b>还没有留言</b><p>来做第一个留言的人吧。</p></div>`)
+		list.WriteString(`<div class="empty-state"><span>💬</span><b>` + esc(tr(lang, "还没有留言", "No messages yet")) + `</b><p>` + esc(tr(lang, "来做第一个留言的人吧。", "Be the first to leave a message.")) + `</p></div>`)
 	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = `<p class="form-flash ok">留言已提交。</p>`
+		msg = `<p class="form-flash ok">` + esc(tr(lang, "留言已提交。", "Message submitted.")) + `</p>`
 	}
 	if e := r.URL.Query().Get("err"); e != "" {
-		msg = `<p class="form-flash bad">` + esc(e) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(uiText(lang, e)) + `</p>`
 	}
 	locTip := ""
 	if st["guestbook_show_loc"] == "1" {
-		locTip = `<li>属地只显示到省份或国家，完整 IP 仅站长可见。</li>`
+		locTip = `<li>` + esc(tr(lang, "属地只显示到省份或国家，完整 IP 仅站长可见。", "Region is shown only at province or country level; the full IP is visible to the owner only.")) + `</li>`
 	}
 	body := `<section class="page-hero">` +
 		`<span class="page-hero-icon">💬</span>` +
-		`<div class="page-hero-main"><p class="eyebrow">GUESTBOOK</p><h1>留言板</h1><p class="page-hero-sub">` + esc(st["guestbook_intro"]) + `</p></div>` +
-		`<div class="page-hero-stat"><b>` + strconv.Itoa(count) + `</b><span>条公开留言</span></div>` +
+		`<div class="page-hero-main"><p class="eyebrow">GUESTBOOK</p><h1>` + esc(tr(lang, "留言板", "Guestbook")) + `</h1><p class="page-hero-sub">` + esc(st["guestbook_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>` + strconv.Itoa(count) + `</b><span>` + esc(tr(lang, "条公开留言", "public messages")) + `</span></div>` +
 		`</section>` +
-		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>写留言</h2><p class="meta">昵称会公开显示，联系方式仅站长可见。</p></div><span class="card-badge">3–500 字</span></div>` + msg +
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "写留言", "Write a message")) + `</h2><p class="meta">` + esc(tr(lang, "昵称会公开显示，联系方式仅站长可见。", "Your name is public; contact details are visible to the owner only.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "3–500 字", "3–500 characters")) + `</span></div>` + msg +
 		`<form method="post" action="/guestbook" class="stack-form">` +
-		`<div class="field-grid"><label class="field"><span>昵称 <em>必填</em></span><input name="name" maxlength="30" required placeholder="怎么称呼你"></label><label class="field"><span>联系方式 <em>可选</em></span><input name="contact" maxlength="80" placeholder="邮箱 / QQ（仅站长可见）"></label></div>` +
-		`<label class="field"><span>留言内容 <em>必填</em></span><textarea name="content" rows="6" maxlength="500" required placeholder="写下问题、建议或想说的话，3–500 字"></textarea></label>` +
-		`<div class="form-foot"><span class="form-hint">请勿发布广告、攻击性内容；站长可隐藏不合规留言。</span><button class="btn" type="submit">提交留言</button></div></form></section>` +
-		`<aside class="plain-card interact-side"><h3>留言须知</h3><ul class="tip-list"><li>昵称和留言内容会公开展示。</li>` + locTip + `<li>联系方式只给站长看，不会出现在留言列表。</li><li>同一 IP 60 秒内只能提交一次。</li><li>提交成功后会自动返回首页。</li></ul><div class="side-callout"><b>想私下联系？</b><span>可以走 <a href="/feedback">反馈建议</a>，留下联系方式。</span></div></aside></div>` +
-		`<section class="plain-card interact-card"><div class="card-head"><div><h2>最近留言</h2><p class="meta">按时间倒序，最多显示 200 条。</p></div><span class="card-badge">共 ` + strconv.Itoa(count) + ` 条</span></div><div class="gb-list">` + list.String() + `</div></section>`
-	a.renderFront(w, r, "留言板", body, st, lang, "guestbook", "", "", false)
+		`<div class="field-grid"><label class="field"><span>` + esc(tr(lang, "昵称", "Name")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><input name="name" maxlength="30" required placeholder="` + esc(tr(lang, "怎么称呼你", "What should we call you?")) + `"></label><label class="field"><span>` + esc(tr(lang, "联系方式", "Contact")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><input name="contact" maxlength="80" placeholder="` + esc(tr(lang, "邮箱 / QQ（仅站长可见）", "Email / QQ (owner only)")) + `"></label></div>` +
+		`<label class="field"><span>` + esc(tr(lang, "留言内容", "Message")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><textarea name="content" rows="6" maxlength="500" required placeholder="` + esc(tr(lang, "写下问题、建议或想说的话，3–500 字", "Leave a question, suggestion or note (3–500 characters)")) + `"></textarea></label>` +
+		`<div class="form-foot"><span class="form-hint">` + esc(tr(lang, "请勿发布广告、攻击性内容；站长可隐藏不合规留言。", "No ads or abusive content; the owner may hide messages that break the rules.")) + `</span><button class="btn" type="submit">` + esc(tr(lang, "提交留言", "Submit message")) + `</button></div></form></section>` +
+		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "留言须知", "Before posting")) + `</h3><ul class="tip-list"><li>` + esc(tr(lang, "昵称和留言内容会公开展示。", "Your name and message are public.")) + `</li>` + locTip + `<li>` + esc(tr(lang, "联系方式只给站长看，不会出现在留言列表。", "Contact details are visible to the owner only and never appear in the list.")) + `</li><li>` + esc(tr(lang, "同一 IP 60 秒内只能提交一次。", "One submission per IP every 60 seconds.")) + `</li><li>` + esc(tr(lang, "提交成功后会自动返回首页。", "You will be returned home after submitting.")) + `</li></ul><div class="side-callout"><b>` + esc(tr(lang, "想私下联系？", "Need a private reply?")) + `</b><span>` + esc(tr(lang, "可以走 ", "Use the ")) + `<a href="/feedback">` + esc(tr(lang, "反馈建议", "feedback form")) + `</a>` + esc(tr(lang, "，留下联系方式。", " and leave your contact details.")) + `</span></div></aside></div>` +
+		`<section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "最近留言", "Recent messages")) + `</h2><p class="meta">` + esc(tr(lang, "按时间倒序，最多显示 200 条。", "Newest first, up to 200 messages.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "共 ", "Total ")) + strconv.Itoa(count) + ` ` + esc(tr(lang, "条", "messages")) + `</span></div><div class="gb-list">` + list.String() + `</div></section>`
+	a.renderFront(w, r, tr(lang, "留言板", "Guestbook"), body, st, lang, "guestbook", "", "", false)
 }
 
 func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
@@ -453,55 +453,55 @@ func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
 		friendList.WriteString(`<a class="friend-mini" href="` + esc(f.URL) + `" target="_blank" rel="noopener"><span>` + esc(firstGlyph(f.Name)) + `</span><b>` + esc(f.Name) + `</b></a>`)
 	}
 	if friendList.Len() == 0 {
-		friendList.WriteString(`<p class="empty">还没有收录友站。</p>`)
+		friendList.WriteString(`<p class="empty">` + esc(tr(lang, "还没有收录友站。", "No friend sites yet.")) + `</p>`)
 	}
 	msg := ""
 	if r.URL.Query().Get("ok") == "1" {
-		msg = `<p class="form-flash ok">申请已提交，站长审核后会显示在友链里。</p>`
+		msg = `<p class="form-flash ok">` + esc(tr(lang, "申请已提交，站长审核后会显示在友链里。", "Request submitted; it will appear once approved.")) + `</p>`
 	}
 	if e := r.URL.Query().Get("err"); e != "" {
-		msg = `<p class="form-flash bad">` + esc(e) + `</p>`
+		msg = `<p class="form-flash bad">` + esc(uiText(lang, e)) + `</p>`
 	}
 	siteURL := publicBase(a.Cfg)
 	body := `<section class="page-hero">` +
 		`<span class="page-hero-icon">🤝</span>` +
-		`<div class="page-hero-main"><p class="eyebrow">LINK REQUEST</p><h1>友链申请</h1><p class="page-hero-sub">` + esc(st["apply_intro"]) + `</p></div>` +
-		`<div class="page-hero-stat"><b>` + strconv.Itoa(len(friends)) + `</b><span>个已收录友站</span></div>` +
+		`<div class="page-hero-main"><p class="eyebrow">LINK REQUEST</p><h1>` + esc(tr(lang, "友链申请", "Link request")) + `</h1><p class="page-hero-sub">` + esc(st["apply_intro"]) + `</p></div>` +
+		`<div class="page-hero-stat"><b>` + strconv.Itoa(len(friends)) + `</b><span>` + esc(tr(lang, "个已收录友站", "sites listed")) + `</span></div>` +
 		`</section>` +
-		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>提交申请</h2><p class="meta">标注「必填」的字段不能留空，审核通过后自动加入友链。</p></div><span class="card-badge">人工审核</span></div>` + msg +
+		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "提交申请", "Submit request")) + `</h2><p class="meta">` + esc(tr(lang, "标注「必填」的字段不能留空，审核通过后自动加入友链。", "Required fields cannot be empty; approved sites are added automatically.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "人工审核", "Manual review")) + `</span></div>` + msg +
 		`<form method="post" action="/apply-link" class="stack-form">` +
-		`<div class="field-grid"><label class="field"><span>网站名称 <em>必填</em></span><input name="name" maxlength="60" required placeholder="例如：运维笔记"></label><label class="field"><span>网站地址 <em>必填</em></span><input name="url" maxlength="200" required placeholder="https://example.com"></label></div>` +
-		`<div class="field-grid"><label class="field"><span>Logo 外链 <em>可选</em></span><input name="logo" maxlength="200" placeholder="https://example.com/logo.png"></label><label class="field"><span>联系方式 <em>可选</em></span><input name="contact" maxlength="80" placeholder="邮箱 / QQ"></label></div>` +
-		`<label class="field"><span>网站简介 <em>可选</em></span><textarea name="note" rows="4" maxlength="300" placeholder="一句话介绍你的站点，最多 300 字"></textarea></label>` +
-		`<div class="form-foot"><span class="form-hint">提交前请先在自己站点加上本站链接。</span><button class="btn" type="submit">提交申请</button></div></form></section>` +
-		`<aside class="plain-card interact-side"><h3>申请条件</h3><ul class="tip-list"><li>站点能正常访问，内容以原创或技术分享为主。</li><li>已在本站友链或页面显眼位置加上本站链接。</li><li>不接受纯采集、广告站和违法内容站点。</li><li>审核通过后会自动显示在友链列表。</li></ul><div class="side-callout"><b>本站信息</b><span>` + esc(st["site_title"]) + `</span><code>` + esc(siteURL) + `</code></div><h3>已收录友站</h3><div class="friend-mini-list">` + friendList.String() + `</div></aside></div>`
-	a.renderFront(w, r, "友链申请", body, st, lang, "apply", "", "", false)
+		`<div class="field-grid"><label class="field"><span>` + esc(tr(lang, "网站名称", "Site name")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><input name="name" maxlength="60" required placeholder="` + esc(tr(lang, "例如：运维笔记", "e.g. Tech Notes")) + `"></label><label class="field"><span>` + esc(tr(lang, "网站地址", "Site URL")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><input name="url" maxlength="200" required placeholder="https://example.com"></label></div>` +
+		`<div class="field-grid"><label class="field"><span>` + esc(tr(lang, "Logo 外链", "Logo URL")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><input name="logo" maxlength="200" placeholder="https://example.com/logo.png"></label><label class="field"><span>` + esc(tr(lang, "联系方式", "Contact")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><input name="contact" maxlength="80" placeholder="` + esc(tr(lang, "邮箱 / QQ", "Email / QQ")) + `"></label></div>` +
+		`<label class="field"><span>` + esc(tr(lang, "网站简介", "Site description")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><textarea name="note" rows="4" maxlength="300" placeholder="` + esc(tr(lang, "一句话介绍你的站点，最多 300 字", "One sentence about your site (max 300 characters)")) + `"></textarea></label>` +
+		`<div class="form-foot"><span class="form-hint">` + esc(tr(lang, "提交前请先在自己站点加上本站链接。", "Please add this site's link before submitting.")) + `</span><button class="btn" type="submit">` + esc(tr(lang, "提交申请", "Submit request")) + `</button></div></form></section>` +
+		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "申请条件", "Requirements")) + `</h3><ul class="tip-list"><li>` + esc(tr(lang, "站点能正常访问，内容以原创或技术分享为主。", "The site is reachable and focuses on original or technical content.")) + `</li><li>` + esc(tr(lang, "已在本站友链或页面显眼位置加上本站链接。", "This site's link is already in your friend links or another prominent place.")) + `</li><li>` + esc(tr(lang, "不接受纯采集、广告站和违法内容站点。", "Scraped, ad-only and illegal-content sites are not accepted.")) + `</li><li>` + esc(tr(lang, "审核通过后会自动显示在友链列表。", "Approved sites appear in the friend-link list automatically.")) + `</li></ul><div class="side-callout"><b>` + esc(tr(lang, "本站信息", "This site")) + `</b><span>` + esc(st["site_title"]) + `</span><code>` + esc(siteURL) + `</code></div><h3>` + esc(tr(lang, "已收录友站", "Listed sites")) + `</h3><div class="friend-mini-list">` + friendList.String() + `</div></aside></div>`
+	a.renderFront(w, r, tr(lang, "友链申请", "Link request"), body, st, lang, "apply", "", "", false)
 }
 
 func (a *App) submittedPage(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
 	kind := r.URL.Query().Get("kind")
-	icon, kicker, title, sub, again, againLabel := "✅", "DONE", "提交成功", "已经收到，谢谢。", "/", "返回首页"
+	icon, kicker, title, sub, again, againLabel := "✅", "DONE", tr(lang, "提交成功", "Submitted"), tr(lang, "已经收到，谢谢。", "Received. Thank you."), "/", tr(lang, "返回首页", "Back home")
 	switch kind {
 	case "guestbook":
-		icon, kicker, title, sub = "💬", "GUESTBOOK", "留言已提交", "谢谢留言，已经展示在留言板。"
-		again, againLabel = "/guestbook", "再写一条"
+		icon, kicker, title, sub = "💬", "GUESTBOOK", tr(lang, "留言已提交", "Message submitted"), tr(lang, "谢谢留言，已经展示在留言板。", "Thanks — your message is now on the guestbook.")
+		again, againLabel = "/guestbook", tr(lang, "再写一条", "Write another")
 	case "apply":
-		icon, kicker, title, sub = "🤝", "LINK REQUEST", "友链申请已提交", "站长审核通过后，会自动加入友链。"
-		again, againLabel = "/apply-link", "再提交一个"
+		icon, kicker, title, sub = "🤝", "LINK REQUEST", tr(lang, "友链申请已提交", "Link request submitted"), tr(lang, "站长审核通过后，会自动加入友链。", "It will be added after the owner approves it.")
+		again, againLabel = "/apply-link", tr(lang, "再提交一个", "Submit another")
 	case "feedback":
-		icon, kicker, title, sub = "✉", "FEEDBACK", "反馈已收到", "谢谢你的建议，站长会尽快查看。"
-		again, againLabel = "/feedback", "继续反馈"
+		icon, kicker, title, sub = "✉", "FEEDBACK", tr(lang, "反馈已收到", "Feedback received"), tr(lang, "谢谢你的建议，站长会尽快查看。", "Thanks — the owner will review it soon.")
+		again, againLabel = "/feedback", tr(lang, "继续反馈", "Send more feedback")
 	}
 	sec := formBackSeconds(st)
-	body := `<section class="done-card"><span class="done-icon">` + icon + `</span><p class="eyebrow">` + kicker + `</p><h1>` + title + `</h1><p class="done-sub">` + sub + `</p>`
+	body := `<section class="done-card"><span class="done-icon">` + icon + `</span><p class="eyebrow">` + kicker + `</p><h1>` + esc(title) + `</h1><p class="done-sub">` + esc(sub) + `</p>`
 	if sec > 0 {
-		body += `<p class="done-count"><b id="doneCd">` + strconv.Itoa(sec) + `</b> 秒后自动返回首页</p><div class="done-progress"><i style="animation-duration:` + strconv.Itoa(sec) + `s"></i></div>`
+		body += `<p class="done-count"><b id="doneCd">` + strconv.Itoa(sec) + `</b> ` + esc(tr(lang, "秒后自动返回首页", "seconds until returning home")) + `</p><div class="done-progress"><i style="animation-duration:` + strconv.Itoa(sec) + `s"></i></div>`
 	} else {
-		body += `<p class="done-count">不会自动跳转，可点击下方按钮返回</p>`
+		body += `<p class="done-count">` + esc(tr(lang, "不会自动跳转，可点击下方按钮返回", "No automatic redirect; use the button below")) + `</p>`
 	}
-	body += `<div class="done-actions"><a class="btn" href="/">返回首页</a><a class="btn ghost" href="` + again + `">` + againLabel + `</a></div></section>`
+	body += `<div class="done-actions"><a class="btn" href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a><a class="btn ghost" href="` + again + `">` + esc(againLabel) + `</a></div></section>`
 	if sec > 0 {
 		body += `<script>(function(){var n=` + strconv.Itoa(sec) + `;var el=document.getElementById("doneCd");var t=setInterval(function(){n--;if(n<=0){clearInterval(t);location.replace("/");return;}if(el)el.textContent=n;},1000);})();</script>`
 	}
@@ -528,23 +528,24 @@ func firstGlyph(s string) string {
 
 func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
+	lang := langFromRequest(r)
 	errv := r.URL.Query().Get("err")
 	msg := ""
 	switch errv {
 	case "1":
-		msg = `<p class="err">用户名或密码错误</p>`
+		msg = `<p class="err">` + esc(tr(lang, "用户名或密码错误", "Incorrect username or password")) + `</p>`
 	case "2":
-		msg = `<p class="err">该账号已被禁用</p>`
+		msg = `<p class="err">` + esc(tr(lang, "该账号已被禁用", "This account is disabled")) + `</p>`
 	case "3":
-		msg = `<p class="err">登录失败次数过多，账号已临时锁定，请稍后再试。</p>`
+		msg = `<p class="err">` + esc(tr(lang, "登录失败次数过多，账号已临时锁定，请稍后再试。", "Too many failed attempts; the account is temporarily locked. Try again later.")) + `</p>`
 	case "4":
-		msg = `<p class="err">两步验证会话已过期，请重新登录。</p>`
+		msg = `<p class="err">` + esc(tr(lang, "两步验证会话已过期，请重新登录。", "The two-step verification session expired. Please sign in again.")) + `</p>`
 	case "5":
-		msg = `<p class="err">动态码/恢复码错误次数过多，请重新登录。</p>`
+		msg = `<p class="err">` + esc(tr(lang, "动态码/恢复码错误次数过多，请重新登录。", "Too many incorrect codes. Please sign in again.")) + `</p>`
 	}
-	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">ADMIN</p><h1>后台登录</h1><p class="meta">IT 运维笔记 · 管理入口</p>` + msg +
-		`<form method="post" action="/admin/login" class="stack-form"><input name="username" value="admin" maxlength="40" required placeholder="用户名"><input name="password" type="password" required placeholder="密码"><button class="btn" type="submit">登录</button></form><p class="meta"><a href="/">返回首页</a></p></div></div>`
-	a.renderFront(w, r, "后台登录", body, st, "zh", "", "", "", true)
+	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">ADMIN</p><h1>` + esc(tr(lang, "后台登录", "Admin sign in")) + `</h1><p class="meta">` + esc(tr(lang, "IT 运维笔记 · 管理入口", "IT Operations Notes · admin access")) + `</p>` + msg +
+		`<form method="post" action="/admin/login" class="stack-form"><input name="username" value="admin" maxlength="40" required placeholder="` + esc(tr(lang, "用户名", "Username")) + `"><input name="password" type="password" required placeholder="` + esc(tr(lang, "密码", "Password")) + `"><button class="btn" type="submit">` + esc(tr(lang, "登录", "Sign in")) + `</button></form><p class="meta"><a href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a></p>` + adminLangSwitch(lang, "/admin") + `</div></div>`
+	a.renderFront(w, r, tr(lang, "后台登录", "Admin sign in"), body, st, lang, "", "", "", true)
 	w.Header().Set("Cache-Control", "no-store")
 }
 

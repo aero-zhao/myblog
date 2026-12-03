@@ -117,7 +117,7 @@ var themeList = [][3]string{
 
 func themeSwitch(st Settings, lang string) string {
 	var b strings.Builder
-	b.WriteString(`<label class="theme-switch" title="` + esc(tr(lang, "切换主题", "Switch theme")) + `"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select class="theme-sel" aria-label="主题">`)
+	b.WriteString(`<label class="theme-switch" title="` + esc(tr(lang, "切换主题", "Switch theme")) + `"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select class="theme-sel" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
 	for _, t := range themeList {
 		sel := ""
 		if st["default_theme"] == t[0] {
@@ -305,7 +305,11 @@ func visitMapSVG(vm visitMapData, lang, class string) string {
 			continue
 		}
 		n := vm.Provinces[s.Name]
-		title := s.Name + "：" + strconv.Itoa(n) + " " + tr(lang, "次", "views")
+		sep := "："
+		if lang == "en" {
+			sep = ": "
+		}
+		title := placeName(lang, s.Name) + sep + strconv.Itoa(n) + " " + tr(lang, "次", "views")
 		svg.WriteString(`<path class="vm-p vm-l` + strconv.Itoa(visitMapLevel(n, maxN)) + `" d="` + s.Path + `" data-region="` + esc(s.Name) + `" aria-label="` + esc(title) + `"><title>` + esc(title) + `</title></path>`)
 	}
 	svg.WriteString(`</svg>`)
@@ -327,12 +331,12 @@ func visitMapRankList(vm visitMapData, lang string, limit int) string {
 				width = 3
 			}
 		}
-		top.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+		top.WriteString(`<div class="vm-rank"><span>` + esc(placeName(lang, item.Name)) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
 	}
 	return top.String()
 }
 
-func visitMapCountryList(countries []visitMapRank, limit int) string {
+func visitMapCountryList(countries []visitMapRank, limit int, lang string) string {
 	maxN := 0
 	for _, item := range countries {
 		if item.Count > maxN {
@@ -352,7 +356,7 @@ func visitMapCountryList(countries []visitMapRank, limit int) string {
 				width = 3
 			}
 		}
-		list.WriteString(`<div class="vm-rank"><span>` + esc(item.Name) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+		list.WriteString(`<div class="vm-rank"><span>` + esc(placeName(lang, item.Name)) + `</span><div class="vm-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(item.Count) + `</b></div>`)
 	}
 	return list.String()
 }
@@ -362,7 +366,7 @@ func visitMapCountriesHTML(vm visitMapData, lang string) string {
 		return ""
 	}
 	head := `<div class="vm-regions-head"><div><h2>` + esc(tr(lang, "境外访问来源", "Overseas sources")) + `</h2><p class="meta">` + esc(tr(lang, "按近 30 天访问次数汇总国家/地区；只显示国家，不展示城市和 IP。", "Countries and regions ranked by views in the last 30 days; no cities or IPs are shown.")) + `</p></div><span class="vm-updated">` + strconv.Itoa(len(vm.Countries)) + ` ` + esc(tr(lang, "个国家/地区", "countries/regions")) + `</span></div>`
-	body := visitMapCountryList(vm.Countries, 12)
+	body := visitMapCountryList(vm.Countries, 12, lang)
 	if len(vm.Countries) == 0 {
 		body = `<p class="vm-rank-empty">` + esc(tr(lang, "境外访问暂未识别到具体国家。", "No specific overseas country was recognized.")) + `</p>`
 	}
@@ -370,7 +374,7 @@ func visitMapCountriesHTML(vm visitMapData, lang string) string {
 	if len(vm.Countries) > 12 {
 		var rest strings.Builder
 		for _, item := range vm.Countries[12:] {
-			rest.WriteString(`<div><span>` + esc(item.Name) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+			rest.WriteString(`<div><span>` + esc(placeName(lang, item.Name)) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
 		}
 		details = `<details class="vm-all vm-country-all"><summary>` + esc(tr(lang, "查看全部国家/地区", "All countries/regions")) + `<em>` + strconv.Itoa(len(vm.Countries)) + `</em></summary><div class="vm-all-list">` + rest.String() + `</div></details>`
 	}
@@ -399,7 +403,7 @@ func visitMapHTML(vm visitMapData, lang string, current bool) string {
 	if len(vm.Top) > 5 {
 		all.WriteString(`<details class="vm-all"><summary>` + esc(tr(lang, "查看已访问地区", "All visited regions")) + `<em>` + strconv.Itoa(len(vm.Top)) + `</em></summary><div class="vm-all-list">`)
 		for _, item := range vm.Top {
-			all.WriteString(`<div><span>` + esc(item.Name) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
+			all.WriteString(`<div><span>` + esc(placeName(lang, item.Name)) + `</span><b>` + strconv.Itoa(item.Count) + `</b></div>`)
 		}
 		all.WriteString(`</div></details>`)
 	}
@@ -475,7 +479,7 @@ func visitMapPageHTML(vm visitMapData, lang string) string {
 		if n == 0 {
 			zero = " is-zero"
 		}
-		rows.WriteString(`<div class="vm-region` + zero + `"><span>` + esc(name) + `</span><div class="vm-region-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(n) + `</b></div>`)
+		rows.WriteString(`<div class="vm-region` + zero + `"><span>` + esc(placeName(lang, name)) + `</span><div class="vm-region-bar"><i style="width:` + strconv.Itoa(width) + `%"></i></div><b>` + strconv.Itoa(n) + `</b></div>`)
 	}
 	regions += `<div class="vm-region-grid">` + rows.String() + `</div>` + visitMapExtra(vm, lang) + `</section>`
 
@@ -646,7 +650,7 @@ func feedbackTab(st Settings, lang string) string {
 	}
 	title := tr(lang, "反馈建议", "Feedback")
 	return `<a class="fb-tab" id="fbTab" href="/feedback" title="` + esc(title) + `"><span class="fb-ic">💬</span><span class="fb-txt">` + esc(title) + `</span></a>` +
-		`<div class="fb-mask" id="fbMask" hidden><div class="fb-card" role="dialog" aria-modal="true" aria-label="` + esc(title) + `"><button type="button" class="fb-x" id="fbClose" aria-label="关闭">×</button><div class="fb-head"><span class="fb-head-ic">✉</span><div><h3>` + esc(title) + `</h3><p class="fb-sub">` + esc(tr(lang, "站点是个人维护的，每条我都会看。", "This site is run by one person. I read every message.")) + `</p></div></div><form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "") + `</form></div></div>`
+		`<div class="fb-mask" id="fbMask" hidden><div class="fb-card" role="dialog" aria-modal="true" aria-label="` + esc(title) + `"><button type="button" class="fb-x" id="fbClose" aria-label="` + esc(tr(lang, "关闭", "Close")) + `">×</button><div class="fb-head"><span class="fb-head-ic">✉</span><div><h3>` + esc(title) + `</h3><p class="fb-sub">` + esc(tr(lang, "站点是个人维护的，每条我都会看。", "This site is run by one person. I read every message.")) + `</p></div></div><form method="post" action="/feedback" class="fb-form">` + feedbackFields(lang, "") + `</form></div></div>`
 }
 
 func feedbackFields(lang, firstLabel string) string {
@@ -712,7 +716,7 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 	return t.layout.Execute(w, ctx)
 }
 
-func adminNav(u *User, active string, counts map[string]int, st Settings) string {
+func adminNav(u *User, active string, counts map[string]int, st Settings, lang string) string {
 	type item struct {
 		key, href, label string
 		badge            int
@@ -763,8 +767,9 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 		realname = u.Username
 	}
 	role := map[string]string{"admin": "管理员", "editor": "编辑"}[u.Role]
+	role = uiText(lang, role)
 	var b strings.Builder
-	b.WriteString(`<aside class="adm-side"><div class="adm-brand"><a href="/admin">` + logo + `<b>` + esc(firstNonEmpty(st["site_title"], "IT 运维笔记")) + `</b><i>` + esc(realname) + ` · ` + esc(role) + `</i></a><a class="adm-site" href="/" target="_blank">查看前台 ↗</a></div><nav class="adm-nav">`)
+	b.WriteString(`<aside class="adm-side"><div class="adm-brand"><a href="/admin">` + logo + `<b>` + esc(firstNonEmpty(st["site_title"], "IT 运维笔记")) + `</b><i>` + esc(realname) + ` · ` + esc(role) + `</i></a><a class="adm-site" href="/" target="_blank">` + esc(uiText(lang, "查看前台 ↗")) + `</a></div><nav class="adm-nav">`)
 	for _, g := range groups {
 		var visible []item
 		for _, it := range g.items {
@@ -776,7 +781,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 		if len(visible) == 0 {
 			continue
 		}
-		b.WriteString(`<div class="adm-group">` + esc(g.name) + `</div>`)
+		b.WriteString(`<div class="adm-group">` + esc(uiText(lang, g.name)) + `</div>`)
 		for _, it := range visible {
 			on := ""
 			if active == it.key {
@@ -786,20 +791,27 @@ func adminNav(u *User, active string, counts map[string]int, st Settings) string
 			if it.badge > 0 {
 				badge = `<em>` + strconv.Itoa(it.badge) + `</em>`
 			}
-			b.WriteString(`<a class="adm-navitem` + on + `" href="` + it.href + `">` + esc(it.label) + badge + `</a>`)
+			b.WriteString(`<a class="adm-navitem` + on + `" href="` + it.href + `">` + esc(uiText(lang, it.label)) + badge + `</a>`)
 		}
 	}
-	b.WriteString(`</nav><a class="adm-logout" href="/admin/logout">退出登录</a></aside>`)
+	b.WriteString(`</nav><a class="adm-logout" href="/admin/logout">` + esc(uiText(lang, "退出登录")) + `</a></aside>`)
 	return b.String()
 }
 
-func adminShell(t *Templates, u *User, title, sub, active string, body template.HTML, msg string, st Settings, counts map[string]int) template.HTML {
+func adminLangSwitch(lang, next string) string {
+	if lang == "en" {
+		return `<span class="lang-switch adm-lang"><a class="lang-pill" href="/lang/zh?next=` + esc(next) + `">中文</a><a class="lang-pill on" href="/lang/en?next=` + esc(next) + `">EN</a></span>`
+	}
+	return `<span class="lang-switch adm-lang"><a class="lang-pill on" href="/lang/zh?next=` + esc(next) + `">中文</a><a class="lang-pill" href="/lang/en?next=` + esc(next) + `">EN</a></span>`
+}
+
+func adminShell(t *Templates, u *User, title, sub, active string, body template.HTML, msg string, st Settings, counts map[string]int, lang, next string) template.HTML {
 	var b strings.Builder
-	b.WriteString(`<div class="adm">` + adminNav(u, active, counts, st) + `<div class="adm-main"><div class="adm-head"><div><h1>` + esc(title) + `</h1>`)
+	b.WriteString(`<div class="adm">` + adminNav(u, active, counts, st, lang) + `<div class="adm-main"><div class="adm-head"><div><h1>` + esc(title) + `</h1>`)
 	if sub != "" {
 		b.WriteString(`<p class="adm-sub">` + esc(sub) + `</p>`)
 	}
-	b.WriteString(`</div><div class="adm-actions"><a class="btn ghost" href="/" target="_blank">看前台</a></div></div>`)
+	b.WriteString(`</div><div class="adm-actions">` + adminLangSwitch(lang, next) + `<a class="btn ghost" href="/" target="_blank">` + esc(uiText(lang, "看前台")) + `</a></div></div>`)
 	if msg != "" {
 		b.WriteString(`<div class="flash">` + esc(msg) + `</div>`)
 	}

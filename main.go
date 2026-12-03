@@ -613,7 +613,7 @@ func (a *App) forbidden(w http.ResponseWriter, msg string) {
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
-	a.renderFront(w, r, "404", `<h2>404</h2><p>页面不存在，<a href="/">返回首页</a></p>`, st, lang, "", "", "", true)
+	a.renderFront(w, r, "404", `<h2>404</h2><p>`+esc(tr(lang, "页面不存在，", "Page not found. "))+`<a href="/">`+esc(tr(lang, "返回首页", "Back home"))+`</a></p>`, st, lang, "", "", "", true)
 }
 
 func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool) {
@@ -664,10 +664,19 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM link_apps WHERE status='pending'").Scan(&la)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE deleted_at<>''").Scan(&trash)
 	counts["pend"], counts["fb"], counts["la"], counts["trash"] = pend, fb, la, trash
+	lang := langFromRequest(r)
+	title = localizeText(lang, title)
+	sub = localizeText(lang, sub)
+	msg = localizeText(lang, msg)
+	body = localizeHTML(lang, body)
+	pageLang := "zh-CN"
+	if lang == "en" {
+		pageLang = "en"
+	}
 	ctx := PageCtx{
 		Title:      title,
-		Body:       adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts),
-		Lang:       "zh-CN",
+		Body:       adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts, lang, r.URL.RequestURI()),
+		Lang:       pageLang,
 		Theme:      st["default_theme"],
 		BodyClass:  "admin-mode",
 		MainClass:  "plain-main",
