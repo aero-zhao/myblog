@@ -181,7 +181,7 @@ func TestRestoreArchiveApply(t *testing.T) {
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyPendingRestore(targetCfg); err != nil {
+	if _, err := applyPendingRestore(targetCfg); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(restorePendingPath(targetCfg)); !os.IsNotExist(err) {
@@ -212,6 +212,115 @@ func TestRestoreArchiveApply(t *testing.T) {
 	result, ok := readRestoreResult(targetCfg)
 	if !ok || result.Status != "success" {
 		t.Fatalf("restore result = %+v ok=%v", result, ok)
+	}
+}
+
+func TestRestoreConfigSwitch(t *testing.T) {
+	source := t.TempDir()
+	sourceCfg := Config{
+		BaseDir:   source,
+		DBPath:    filepath.Join(source, "data", "blog.db"),
+		UploadDir: filepath.Join(source, "static", "uploads"),
+		BackupDir: filepath.Join(source, "backup"),
+		EnvFile:   filepath.Join(source, ".env"),
+		PortFile:  filepath.Join(source, "data", "port.conf"),
+		NginxConf: filepath.Join(source, "nginx.conf"),
+	}
+	for _, dir := range []string{filepath.Dir(sourceCfg.DBPath), sourceCfg.UploadDir, sourceCfg.BackupDir, filepath.Join(source, "static")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sourceDB, err := openDB(sourceCfg.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := initDB(sourceDB); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		sourceCfg.EnvFile:   "MYBLOG_DOMAIN=example.com\n",
+		sourceCfg.PortFile:  "8080\n",
+		sourceCfg.NginxConf: "server { listen 80; }\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sourceApp := &App{Cfg: sourceCfg, DB: sourceDB}
+	if err := sourceApp.runAutoBackup("配置恢复测试"); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(sourceCfg.BackupDir, sourceApp.autoBackupFiles()[0].Name)
+	sourceDB.Close()
+
+	target := t.TempDir()
+	targetCfg := Config{
+		BaseDir:   target,
+		DBPath:    filepath.Join(target, "data", "blog.db"),
+		UploadDir: filepath.Join(target, "static", "uploads"),
+		BackupDir: filepath.Join(target, "backup"),
+		EnvFile:   filepath.Join(target, ".env"),
+		PortFile:  filepath.Join(target, "data", "port.conf"),
+		NginxConf: filepath.Join(target, "nginx.conf"),
+	}
+	for _, dir := range []string{filepath.Dir(targetCfg.DBPath), targetCfg.UploadDir, targetCfg.BackupDir, filepath.Join(target, "static")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	targetDB, err := openDB(targetCfg.DBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := initDB(targetDB); err != nil {
+		t.Fatal(err)
+	}
+	targetDB.Close()
+	for path, text := range map[string]string{
+		targetCfg.EnvFile:   "MYBLOG_DOMAIN=old.example\n",
+		targetCfg.PortFile:  "9999\n",
+		targetCfg.NginxConf: "server { listen 9999; }\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staging := filepath.Join(restoreStateDir(targetCfg), "staging-config")
+	if _, err := extractBackupArchive(archivePath, staging); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSONAtomic(restorePendingPath(targetCfg), pendingRestore{
+		Source: "config-test.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), RestoreConfig: true,
+	}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := applyPendingRestore(targetCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !restored {
+		t.Fatal("config restore flag not reported")
+	}
+	env, _ := os.ReadFile(targetCfg.EnvFile)
+	if !strings.Contains(string(env), "example.com") {
+		t.Fatalf("env not restored: %s", env)
+	}
+	port, _ := os.ReadFile(targetCfg.PortFile)
+	if strings.TrimSpace(string(port)) != "8080" {
+		t.Fatalf("port not restored: %s", port)
+	}
+	nginx, _ := os.ReadFile(targetCfg.NginxConf)
+	if !strings.Contains(string(nginx), "listen 80") {
+		t.Fatalf("nginx not restored: %s", nginx)
+	}
+}
+
+func TestRestoreConfigRejectsPathChange(t *testing.T) {
+	cfg := Config{BaseDir: "/opt/myblog", EnvFile: "/opt/myblog/.env", NginxConf: "/etc/nginx/conf.d/myblog.conf", ServiceName: "myblog"}
+	env := []byte("MYBLOG_BASE_DIR=/srv/other\n")
+	if err := validateRestoredConfig("env", env, cfg); err == nil {
+		t.Fatal("env with different base dir should be rejected")
 	}
 }
 

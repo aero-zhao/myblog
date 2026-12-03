@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.3.9 — 2026-12-03
+
+- 数据恢复新增显式开关“同时恢复服务器配置”：勾选后才覆盖 `.env`、端口文件、Nginx、systemd 和 TLS 文件
+- 配置恢复前校验路径一致性、端口范围、Nginx `server/listen`、systemd `Restart=always` 与 `ExecStart`、TLS 证书私钥匹配
+- systemd 单元写入后执行 `daemon-reload`，Nginx 配置写入后执行 `nginx -t` 和热重载；检查失败自动回滚配置文件
+- 配置恢复成功后主动再重启一次以加载新的 `.env`；非 systemd 或非 `Restart=always` 环境改为提示手动重启
+- 默认仍只恢复数据库、上传文件和主题样式，配置文件保留在备份包内供人工核对
+
 ## 2.3.8 — 2026-12-02
 
 - 整站备份与自动备份新增完整运行配置：`.env`、端口文件、Nginx、systemd 服务与 TLS 证书/私钥

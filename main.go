@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -33,8 +34,17 @@ func main() {
 	if err := os.MkdirAll(cfg.LogDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
-	if err := applyPendingRestore(cfg); err != nil {
+	configRestored, err := applyPendingRestore(cfg)
+	if err != nil {
 		log.Printf("执行待恢复任务失败，继续使用当前数据: %v", err)
+	}
+	if configRestored {
+		if runtime.GOOS == "linux" && os.Getenv("INVOCATION_ID") != "" && systemdRestartEnabled(cfg) {
+			log.Printf("服务器配置已恢复，2 秒后再次重启以加载新的 .env")
+			time.Sleep(2 * time.Second)
+			os.Exit(0)
+		}
+		log.Printf("服务器配置已恢复，请手动重启服务以加载新的 .env")
 	}
 	db, err := openDB(cfg.DBPath)
 	if err != nil {

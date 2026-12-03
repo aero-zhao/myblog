@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -11,8 +12,11 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,19 +27,21 @@ const (
 )
 
 type pendingRestore struct {
-	Source     string `json:"source"`
-	Archive    string `json:"archive"`
-	Dir        string `json:"dir"`
-	CreatedAt  string `json:"created_at"`
-	HasUploads bool   `json:"has_uploads"`
-	HasConfig  bool   `json:"has_config"`
+	Source        string `json:"source"`
+	Archive       string `json:"archive"`
+	Dir           string `json:"dir"`
+	CreatedAt     string `json:"created_at"`
+	HasUploads    bool   `json:"has_uploads"`
+	HasConfig     bool   `json:"has_config"`
+	RestoreConfig bool   `json:"restore_config"`
 }
 
 type restoreResult struct {
-	Status  string `json:"status"`
-	At      string `json:"at"`
-	Source  string `json:"source"`
-	Message string `json:"message"`
+	Status         string `json:"status"`
+	At             string `json:"at"`
+	Source         string `json:"source"`
+	Message        string `json:"message"`
+	ConfigRestored bool   `json:"config_restored,omitempty"`
 }
 
 type stagedRestoreInfo struct {
@@ -317,12 +323,27 @@ func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
-	if _, err := readPendingRestore(a.Cfg); err != nil {
+	p, err := readPendingRestore(a.Cfg)
+	if err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("没有待执行的恢复任务"), http.StatusSeeOther)
 		return
 	}
+	wantConfig := r.FormValue("restore_config") == "1"
+	if wantConfig && !p.HasConfig {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复失败：备份包内没有可恢复的服务器配置"), http.StatusSeeOther)
+		return
+	}
+	p.RestoreConfig = wantConfig
+	if err := writeJSONAtomic(restorePendingPath(a.Cfg), p, 0o600); err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("保存恢复选项失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	configNote := ""
+	if wantConfig {
+		configNote = "服务器配置也会一并恢复，配置应用后会再重启一次以加载新的 .env。"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在恢复数据</title><style>body{margin:0;background:#0f141b;color:#dbe5f1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}.box{max-width:560px;padding:32px;border:1px solid #2c3a4d;border-radius:12px;background:#151d27;line-height:1.9}h1{font-size:22px;margin:0 0 16px}p{color:#9fb0c5;margin:8px 0}a{color:#8bc4ff}</style></head><body><div class="box"><h1>恢复已开始</h1><p>服务将在约 2 秒后重启，并在启动前恢复数据库、上传文件和主题样式。</p><p>恢复完成后本页不会自动刷新，请稍后打开 <a href="/admin/backup">备份与迁移</a> 查看结果。</p><p>如果服务没有自动启动，请手动重启 myblog 服务。</p></div></body></html>`)
+	_, _ = fmt.Fprint(w, `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在恢复数据</title><style>body{margin:0;background:#0f141b;color:#dbe5f1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}.box{max-width:560px;padding:32px;border:1px solid #2c3a4d;border-radius:12px;background:#151d27;line-height:1.9}h1{font-size:22px;margin:0 0 16px}p{color:#9fb0c5;margin:8px 0}a{color:#8bc4ff}</style></head><body><div class="box"><h1>恢复已开始</h1><p>服务将在约 2 秒后重启，并在启动前恢复数据库、上传文件和主题样式。`+configNote+`</p><p>恢复完成后本页不会自动刷新，请稍后打开 <a href="/admin/backup">备份与迁移</a> 查看结果。</p><p>如果服务没有自动启动，请手动重启 myblog 服务。</p></div></body></html>`)
 	go func() {
 		time.Sleep(2 * time.Second)
 		p, _ := os.FindProcess(os.Getpid())
@@ -343,26 +364,323 @@ func (a *App) adminRestoreCancel(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/backup?msg="+urlq("已取消待执行的恢复任务"), http.StatusSeeOther)
 }
 
-func applyPendingRestore(cfg Config) error {
+type restoreConfigItem struct {
+	Archive string
+	Target  string
+	Kind    string
+	Mode    os.FileMode
+}
+
+type savedConfigFile struct {
+	Path    string
+	Data    []byte
+	Mode    os.FileMode
+	Existed bool
+}
+
+type restoreConfigSnapshot struct {
+	Saved          []savedConfigFile
+	NginxChanged   bool
+	ServiceChanged bool
+}
+
+func applyRestoreConfig(cfg Config, p pendingRestore) (*restoreConfigSnapshot, error) {
+	items := []restoreConfigItem{
+		{Archive: "config/myblog.env", Target: cfg.EnvFile, Kind: "env", Mode: 0o600},
+		{Archive: "config/port.conf", Target: cfg.PortFile, Kind: "port", Mode: 0o644},
+		{Archive: "config/public_port.conf", Target: cfg.PublicPortFile, Kind: "port", Mode: 0o644},
+		{Archive: "config/nginx.conf", Target: cfg.NginxConf, Kind: "nginx", Mode: 0o644},
+		{Archive: "config/myblog.service", Target: filepath.Join("/etc/systemd/system", cfg.ServiceName+".service"), Kind: "service", Mode: 0o644},
+		{Archive: "config/tls-cert.pem", Target: cfg.TLSCert, Kind: "tls-cert", Mode: 0o644},
+		{Archive: "config/tls-key.pem", Target: cfg.TLSKey, Kind: "tls-key", Mode: 0o600},
+	}
+	type pendingConfig struct {
+		item restoreConfigItem
+		data []byte
+	}
+	var pendingFiles []pendingConfig
+	var certPEM, keyPEM []byte
+	for _, item := range items {
+		src := filepath.Join(p.Dir, filepath.FromSlash(item.Archive))
+		data, err := os.ReadFile(src)
+		if err != nil {
+			continue
+		}
+		if item.Target == "" {
+			return nil, fmt.Errorf("当前配置没有 %s 的目标路径", item.Archive)
+		}
+		if fi, err := os.Lstat(item.Target); err == nil {
+			if fi.Mode()&os.ModeSymlink != 0 {
+				return nil, fmt.Errorf("%s 是符号链接，无法安全自动覆盖，请人工恢复", item.Target)
+			}
+			if !fi.Mode().IsRegular() {
+				return nil, fmt.Errorf("%s 不是普通文件，无法自动覆盖", item.Target)
+			}
+		}
+		if err := validateRestoredConfig(item.Kind, data, cfg); err != nil {
+			return nil, fmt.Errorf("%s 校验失败：%w", item.Archive, err)
+		}
+		if item.Kind == "tls-cert" {
+			certPEM = data
+		}
+		if item.Kind == "tls-key" {
+			keyPEM = data
+		}
+		pendingFiles = append(pendingFiles, pendingConfig{item: item, data: data})
+	}
+	if len(pendingFiles) == 0 {
+		return nil, errors.New("备份包内没有可自动恢复的配置")
+	}
+	if certPEM != nil && keyPEM != nil {
+		if _, err := tls.X509KeyPair(certPEM, keyPEM); err != nil {
+			return nil, fmt.Errorf("TLS 证书和私钥不匹配：%w", err)
+		}
+	}
+
+	snapshot := &restoreConfigSnapshot{}
+	for _, f := range pendingFiles {
+		old, err := os.ReadFile(f.item.Target)
+		fi, statErr := os.Lstat(f.item.Target)
+		existed := err == nil && statErr == nil
+		mode := f.item.Mode
+		if existed {
+			mode = fi.Mode().Perm()
+			if mode == 0 {
+				mode = f.item.Mode
+			}
+		}
+		snapshot.Saved = append(snapshot.Saved, savedConfigFile{Path: f.item.Target, Data: old, Mode: mode, Existed: existed})
+	}
+	for _, f := range pendingFiles {
+		if err := writeBytesAtomic(f.item.Target, f.data, f.item.Mode); err != nil {
+			snapshot.Rollback()
+			return nil, fmt.Errorf("写入 %s 失败：%w", f.item.Target, err)
+		}
+		switch f.item.Kind {
+		case "nginx":
+			snapshot.NginxChanged = true
+		case "service":
+			snapshot.ServiceChanged = true
+		}
+	}
+
+	if runtime.GOOS == "linux" {
+		if snapshot.ServiceChanged {
+			if err := runSystemCommand("systemctl", "daemon-reload"); err != nil {
+				snapshot.Rollback()
+				return nil, fmt.Errorf("systemd 重新加载失败：%w", err)
+			}
+		}
+		if snapshot.NginxChanged {
+			if err := runSystemCommand("nginx", "-t"); err != nil {
+				snapshot.Rollback()
+				return nil, fmt.Errorf("Nginx 配置检查失败：%w", err)
+			}
+			if err := runSystemCommand("nginx", "-s", "reload"); err != nil {
+				snapshot.Rollback()
+				return nil, fmt.Errorf("Nginx 重载失败：%w", err)
+			}
+		}
+	}
+	return snapshot, nil
+}
+
+func (s *restoreConfigSnapshot) Rollback() {
+	if s == nil {
+		return
+	}
+	for _, f := range s.Saved {
+		if f.Existed {
+			if err := writeBytesAtomic(f.Path, f.Data, f.Mode); err != nil {
+				log.Printf("回滚配置 %s 失败: %v", f.Path, err)
+			}
+		} else {
+			_ = os.Remove(f.Path)
+		}
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	if s.ServiceChanged {
+		if err := runSystemCommand("systemctl", "daemon-reload"); err != nil {
+			log.Printf("回滚 systemd 配置失败: %v", err)
+		}
+	}
+	if s.NginxChanged {
+		if err := runSystemCommand("nginx", "-t"); err != nil {
+			log.Printf("回滚后 Nginx 检查失败: %v", err)
+			return
+		}
+		if err := runSystemCommand("nginx", "-s", "reload"); err != nil {
+			log.Printf("回滚后 Nginx 重载失败: %v", err)
+		}
+	}
+}
+
+func validateRestoredConfig(kind string, data []byte, cfg Config) error {
+	if len(data) == 0 {
+		return errors.New("文件为空")
+	}
+	switch kind {
+	case "env":
+		values := parseEnvConfig(data)
+		if len(values) == 0 {
+			return errors.New("不是有效的 .env 文件")
+		}
+		checks := map[string]string{
+			"MYBLOG_BASE_DIR":     cfg.BaseDir,
+			"MYBLOG_ENV_FILE":     cfg.EnvFile,
+			"MYBLOG_NGINX_CONF":   cfg.NginxConf,
+			"MYBLOG_SERVICE_NAME": cfg.ServiceName,
+		}
+		for key, current := range checks {
+			if current == "" {
+				continue
+			}
+			if v := strings.TrimSpace(values[key]); v != "" && filepath.Clean(v) != filepath.Clean(current) {
+				return fmt.Errorf("%s=%s 与当前服务器 %s 不一致，禁止自动覆盖", key, v, current)
+			}
+		}
+	case "port":
+		v := strings.TrimSpace(string(data))
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 65535 {
+			return errors.New("端口不是 1-65535 的整数")
+		}
+	case "nginx":
+		text := string(data)
+		if !strings.Contains(text, "server") || !strings.Contains(text, "listen") {
+			return errors.New("缺少 server/listen 配置")
+		}
+	case "service":
+		text := string(data)
+		if !strings.Contains(text, "[Service]") || !strings.Contains(text, "ExecStart=") {
+			return errors.New("缺少 [Service] 或 ExecStart")
+		}
+		if !strings.Contains(text, "Restart=always") {
+			return errors.New("systemd 单元不是 Restart=always，无法保证恢复后自动重启")
+		}
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "ExecStart=") {
+				fields := strings.Fields(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "ExecStart=")))
+				if len(fields) == 0 || !filepath.IsAbs(fields[0]) {
+					return errors.New("ExecStart 缺少绝对路径")
+				}
+				if runtime.GOOS == "linux" {
+					if fi, err := os.Stat(fields[0]); err != nil || fi.IsDir() {
+						return fmt.Errorf("ExecStart 指向的程序不存在：%s", fields[0])
+					}
+				}
+			}
+		}
+	case "tls-cert":
+		if !strings.Contains(string(data), "BEGIN CERTIFICATE") {
+			return errors.New("不是 PEM 证书")
+		}
+	case "tls-key":
+		if !strings.Contains(string(data), "PRIVATE KEY") {
+			return errors.New("不是 PEM 私钥")
+		}
+	}
+	return nil
+}
+
+func parseEnvConfig(data []byte) map[string]string {
+	out := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		out[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
+	}
+	return out
+}
+
+func writeBytesAtomic(path string, data []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".restore-" + time.Now().Format("20060102-150405.000000000")
+	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	_ = os.Chmod(tmp, mode)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func runSystemCommand(name string, args ...string) error {
+	out, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return errors.New(truncate(msg, 220))
+	}
+	return nil
+}
+
+func systemdRestartEnabled(cfg Config) bool {
+	if cfg.ServiceName == "" {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join("/etc/systemd/system", cfg.ServiceName+".service"))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "Restart=always" {
+			return true
+		}
+	}
+	return false
+}
+
+func applyPendingRestore(cfg Config) (bool, error) {
 	p, err := readPendingRestore(cfg)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	stagedDB := filepath.Join(p.Dir, "data", "blog.db")
 	if fi, err := os.Stat(stagedDB); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
-		return finishRestoreFailure(cfg, p, "暂存数据库不存在")
+		return false, finishRestoreFailure(cfg, p, "暂存数据库不存在")
 	}
 	if err := validateRestoreDB(stagedDB); err != nil {
-		return finishRestoreFailure(cfg, p, err.Error())
+		return false, finishRestoreFailure(cfg, p, err.Error())
+	}
+
+	var configSnapshot *restoreConfigSnapshot
+	if p.RestoreConfig {
+		snapshot, err := applyRestoreConfig(cfg, p)
+		if err != nil {
+			return false, finishRestoreFailure(cfg, p, "恢复服务器配置失败："+err.Error())
+		}
+		configSnapshot = snapshot
+	}
+	fail := func(msg string) error {
+		if configSnapshot != nil {
+			configSnapshot.Rollback()
+		}
+		return finishRestoreFailure(cfg, p, msg)
 	}
 
 	stamp := time.Now().Format("20060102-150405.000000000")
 	newDB := cfg.DBPath + ".restore-" + stamp
 	if err := copyFile(stagedDB, newDB, 0o600); err != nil {
-		return finishRestoreFailure(cfg, p, "复制数据库失败："+err.Error())
+		return false, fail("复制数据库失败：" + err.Error())
 	}
 	oldDB := cfg.DBPath + ".before-restore-" + stamp
 	oldUploads := cfg.UploadDir + ".before-restore-" + stamp
@@ -371,7 +689,7 @@ func applyPendingRestore(cfg Config) error {
 	if _, err := os.Stat(cfg.DBPath); err == nil {
 		if err := os.Rename(cfg.DBPath, oldDB); err != nil {
 			_ = os.Remove(newDB)
-			return finishRestoreFailure(cfg, p, "替换数据库失败："+err.Error())
+			return false, fail("替换数据库失败：" + err.Error())
 		}
 		dbMoved = true
 		for _, suffix := range []string{"-wal", "-shm"} {
@@ -385,14 +703,14 @@ func applyPendingRestore(cfg Config) error {
 			_ = os.Rename(oldDB, cfg.DBPath)
 		}
 		_ = os.Remove(newDB)
-		return finishRestoreFailure(cfg, p, "启用恢复数据库失败："+err.Error())
+		return false, fail("启用恢复数据库失败：" + err.Error())
 	}
 
 	stagedUploads := filepath.Join(p.Dir, "static", "uploads")
 	if _, err := os.Stat(stagedUploads); err == nil {
 		if _, err := os.Stat(cfg.UploadDir); err == nil {
 			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return finishRestoreFailure(cfg, p, "备份原上传目录失败："+err.Error())
+				return false, fail("备份原上传目录失败：" + err.Error())
 			}
 			uploadsMoved = true
 		}
@@ -400,17 +718,17 @@ func applyPendingRestore(cfg Config) error {
 			if uploadsMoved {
 				_ = os.Rename(oldUploads, cfg.UploadDir)
 			}
-			return finishRestoreFailure(cfg, p, "恢复上传目录失败："+err.Error())
+			return false, fail("恢复上传目录失败：" + err.Error())
 		}
 	} else {
 		if _, err := os.Stat(cfg.UploadDir); err == nil {
 			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return finishRestoreFailure(cfg, p, "备份原上传目录失败："+err.Error())
+				return false, fail("备份原上传目录失败：" + err.Error())
 			}
 			uploadsMoved = true
 		}
 		if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
-			return finishRestoreFailure(cfg, p, "创建上传目录失败："+err.Error())
+			return false, fail("创建上传目录失败：" + err.Error())
 		}
 	}
 
@@ -419,7 +737,7 @@ func applyPendingRestore(cfg Config) error {
 		if _, err := os.Stat(src); err == nil {
 			dst := filepath.Join(cfg.BaseDir, "static", name)
 			if err := copyFileAtomic(src, dst, 0o644); err != nil {
-				return finishRestoreFailure(cfg, p, "恢复 "+name+" 失败："+err.Error())
+				return false, fail("恢复 " + name + " 失败：" + err.Error())
 			}
 		}
 	}
@@ -435,13 +753,22 @@ func applyPendingRestore(cfg Config) error {
 	_ = os.Remove(restorePendingPath(cfg))
 	_ = os.RemoveAll(p.Dir)
 	_ = os.Remove(p.Archive)
+	msg := "恢复完成"
+	configRestored := configSnapshot != nil
+	if configRestored {
+		if runtime.GOOS == "linux" && systemdRestartEnabled(cfg) {
+			msg = "恢复完成（含服务器配置），配置已写入，服务将再重启一次"
+		} else {
+			msg = "恢复完成（含服务器配置），配置已写入；请手动重启服务以加载新配置"
+		}
+	}
 	if err := writeJSONAtomic(restoreResultPath(cfg), restoreResult{
-		Status: "success", At: time.Now().Format(autoBackupTimeLayout), Source: p.Source, Message: "恢复完成",
+		Status: "success", At: time.Now().Format(autoBackupTimeLayout), Source: p.Source, Message: msg, ConfigRestored: configRestored,
 	}, 0o600); err != nil {
 		log.Printf("写入恢复结果失败: %v", err)
 	}
-	log.Printf("已从备份 %s 恢复数据", p.Source)
-	return nil
+	log.Printf("已从备份 %s 恢复数据，配置恢复=%v", p.Source, configRestored)
+	return configRestored, nil
 }
 
 func finishRestoreFailure(cfg Config, p pendingRestore, msg string) error {
@@ -501,20 +828,35 @@ func (a *App) adminRestoreHTML() string {
 	var body strings.Builder
 	body.WriteString(`<section class="panel"><h2>数据恢复 <span class="adm-hint">从整站备份包恢复</span></h2>`)
 	if hasPending {
-		body.WriteString(`<div class="sec-warn"><b>恢复包已就绪</b><ul><li>文件：` + esc(p.Source) + `</li><li>上传时间：` + esc(p.CreatedAt) + `</li><li>重启后先恢复数据库、上传文件和主题样式；当前服务器的 .env、端口和 Nginx 配置不会被自动覆盖。</li><li>恢复后账号密码和站点设置以备份包内数据库为准。</li></ul></div>`)
-		body.WriteString(`<div class="formrow"><form method="post" action="/admin/backup/restore/apply" onsubmit="return confirm('立即重启服务并恢复数据？恢复期间站点会短暂中断。')"><button class="btn" type="submit">重启并恢复</button></form>`)
-		body.WriteString(`<form method="post" action="/admin/backup/restore/cancel" onsubmit="return confirm('取消本次恢复？暂存的恢复包会被删除。')"><button class="btn ghost" type="submit">取消恢复</button></form></div>`)
+		body.WriteString(`<div class="sec-warn"><b>恢复包已就绪</b><ul><li>文件：` + esc(p.Source) + `</li><li>上传时间：` + esc(p.CreatedAt) + `</li><li>包内服务器配置：` + map[bool]string{true: "有", false: "无"}[p.HasConfig] + `</li><li>重启后先恢复数据库、上传文件和主题样式；未勾选下方选项时，不覆盖当前服务器的 .env、端口和 Nginx 配置。</li><li>恢复后账号密码和站点设置以备份包内数据库为准。</li></ul></div>`)
+		confirmText := `return confirm('将恢复数据库、上传文件、主题样式，服务会重启，确认继续？')`
+		if p.HasConfig {
+			confirmText = `return confirm(document.getElementById('restore-config').checked ? '将同时恢复服务器配置，服务会连续重启两次，配置不兼容可能导致站点不可访问，确认继续？' : '将恢复数据库、上传文件、主题样式，服务会重启，确认继续？')`
+		}
+		body.WriteString(`<form method="post" action="/admin/backup/restore/apply" class="form" onsubmit="` + confirmText + `">`)
+		if p.HasConfig {
+			checked := ""
+			if p.RestoreConfig {
+				checked = " checked"
+			}
+			body.WriteString(`<label class="chk"><input id="restore-config" type="checkbox" name="restore_config" value="1"` + checked + `>同时恢复服务器配置（.env、端口、Nginx、systemd、TLS）</label>`)
+			body.WriteString(`<p class="meta">勾选后才会覆盖当前服务器配置；默认只恢复数据，配置文件仍保留在备份包内供人工核对。自动应用要求 systemd 单元为 <b>Restart=always</b>，Nginx 配置需通过 <b>nginx -t</b>。</p>`)
+		}
+		body.WriteString(`<div class="formrow"><button class="btn" type="submit">重启并恢复</button><a class="btn ghost" href="/admin/backup">返回</a></div></form>`)
+		body.WriteString(`<form method="post" action="/admin/backup/restore/cancel" onsubmit="return confirm('取消本次恢复？暂存的恢复包会被删除。')"><button class="btn ghost" type="submit">取消恢复</button></form>`)
 	} else {
 		body.WriteString(`<form method="post" action="/admin/backup/restore" enctype="multipart/form-data" class="form">` +
 			`<label>整站备份包<input type="file" name="file" accept=".tar.gz,application/gzip" required></label>` +
 			`<label>当前管理员密码<input type="password" name="password" autocomplete="current-password" required></label>` +
 			`<button class="btn" type="submit">上传并校验恢复包</button></form>`)
 	}
-	body.WriteString(`<p class="meta">恢复会覆盖数据库、上传文件和主题样式，并在执行前自动备份当前状态。包内数据库中的账号密码、站点设置和自动备份设置也会一并恢复，请确认记得备份包的管理员密码。备份包中的 <b>config/</b> 配置用于迁移时人工核对，不会自动覆盖服务器配置。建议在维护窗口执行。</p>`)
+	body.WriteString(`<p class="meta">恢复会覆盖数据库、上传文件和主题样式，并在执行前自动备份当前状态。包内数据库中的账号密码、站点设置和自动备份设置也会一并恢复，请确认记得备份包的管理员密码。备份包中的 <b>config/</b> 默认只用于人工核对；只有在上方显式勾选“同时恢复服务器配置”时才会自动覆盖。建议在维护窗口执行。</p>`)
 	if hasResult {
 		status := "成功"
 		if result.Status != "success" {
 			status = "失败"
+		} else if result.ConfigRestored {
+			status = "成功（含配置）"
 		}
 		body.WriteString(`<p class="meta">上次恢复：<b>` + status + `</b> ｜ ` + esc(result.At) + ` ｜ ` + esc(result.Source) + ` ｜ ` + esc(result.Message) + `</p>`)
 	}
