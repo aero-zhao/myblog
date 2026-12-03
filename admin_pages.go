@@ -22,6 +22,8 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	if status == "" {
 		status = "all"
 	}
+	lang := langFromRequest(r)
+	sharedIDs := sharedPostIDs(a.DB, u.ID)
 	pg, _ := strconv.Atoi(r.URL.Query().Get("pg"))
 	if pg < 1 {
 		pg = 1
@@ -45,7 +47,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	catCounts := map[string]int{}
 	visibleAll := 0
 	for _, p := range all {
-		if u.Role != "admin" && p.AuthorID != u.ID {
+		if u.Role != "admin" && p.AuthorID != u.ID && !sharedIDs[p.ID] {
 			continue
 		}
 		visibleAll++
@@ -103,7 +105,11 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		if p.PendingReview == 1 {
 			state = `<span class="ufail">待审核</span>`
 		}
-		rows.WriteString(`<tr><td class="pick"><input type="checkbox" name="ids" value="` + strconv.FormatInt(p.ID, 10) + `"></td><td>` + strconv.FormatInt(p.ID, 10) + `</td><td><a href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></td><td>` + esc(p.Category) + `</td><td>` + esc(p.Author) + `</td><td>` + state + `</td><td>` + esc(cutDate(p.CreatedAt)) + `</td><td class="ops"><a class="mini" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">编辑</a><a class="mini" href="/admin/links?post_id=` + strconv.FormatInt(p.ID, 10) + `">资源</a></td></tr>`)
+		authorCell := esc(p.Author)
+		if p.AuthorID != u.ID && sharedIDs[p.ID] {
+			authorCell += ` <span class="status-badge muted">` + esc(tr(lang, "共享", "Shared")) + `</span>`
+		}
+		rows.WriteString(`<tr><td class="pick"><input type="checkbox" name="ids" value="` + strconv.FormatInt(p.ID, 10) + `"></td><td>` + strconv.FormatInt(p.ID, 10) + `</td><td><a href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></td><td>` + esc(p.Category) + `</td><td>` + authorCell + `</td><td>` + state + `</td><td>` + esc(cutDate(p.CreatedAt)) + `</td><td class="ops"><a class="mini" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">编辑</a><a class="mini" href="/admin/links?post_id=` + strconv.FormatInt(p.ID, 10) + `">资源</a></td></tr>`)
 	}
 	if rows.Len() == 0 {
 		rows.WriteString(`<tr><td colspan="8" class="meta">暂无文章</td></tr>`)
@@ -112,7 +118,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	type sf struct{ k, label, count string }
 	var pub, draft, pending int
 	for _, p := range all {
-		if u.Role != "admin" && p.AuthorID != u.ID {
+		if u.Role != "admin" && p.AuthorID != u.ID && !sharedIDs[p.ID] {
 			continue
 		}
 		if p.Published == 1 {
@@ -500,6 +506,9 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
 	_ = p
 	_ = id
+	if p.ID > 0 {
+		body += a.postShareHTML(&p, u, langFromRequest(r))
+	}
 	pageTitle, pageSub := "编辑文章", "支持 Markdown、标签与多条下载资源"
 	if p.ID == 0 {
 		pageTitle, pageSub = "写新文章", "正文已填入默认模板，按格式规范替换即可"

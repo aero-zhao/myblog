@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.4** (2026-12-03)
+Applies to: **Go 2.4.5** (2026-12-03)
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -136,14 +136,14 @@ The administrator maintains **Enabled / Disabled** and **Requires review** in **
 
 A post can be shared with other accounts:
 
-1. Open the post editor and choose an account in **Shared editing permissions**.
-2. Click **Add permission**; revoke it from the same table with **Revoke**.
+1. Open the post editor and choose an account in **Shared editing**.
+2. Click **Add grant**; revoke it from the same table with **Revoke**.
 3. Shared posts show a **Shared** marker after the author name in the list.
 
 | Identity | Permissions |
 |---|---|
-| Author / administrator | Edit body, downloads and date; grant or revoke sharing; delete the post |
-| Grantee | Edit body and downloads; cannot change the author, delete the post or re-share it |
+| Author / administrator | Edit body, category, downloads and date; grant or revoke sharing; delete the post |
+| Grantee | Edit body, category and downloads; cannot change the author, delete the post or re-share it |
 
 Deleting a post moves it to Trash and keeps sharing records. Sharing records are removed only on permanent deletion or automatic expiry. Deleting an account removes its sharing grants, but its posts remain.
 

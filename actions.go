@@ -502,6 +502,9 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		case "draft":
 			_, _ = a.DB.Exec("UPDATE posts SET published=0 WHERE id=?", id)
 		case "delete":
+			if u.Role != "admin" && p.AuthorID != u.ID {
+				continue
+			}
 			a.softDeletePost(id)
 		case "grant":
 			_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
@@ -536,7 +539,7 @@ func (a *App) reviewPost(w http.ResponseWriter, r *http.Request, u *User) {
 func (a *App) deletePost(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	p, err := findPost(a.DB, id)
-	if err != nil || !a.canEditPost(u, p) {
+	if err != nil || (u.Role != "admin" && p.AuthorID != u.ID) {
 		http.Redirect(w, r, "/admin?msg="+urlq("无权删除"), http.StatusSeeOther)
 		return
 	}
@@ -655,21 +658,49 @@ func (a *App) adminTrashEmpty(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func (a *App) grantPost(w http.ResponseWriter, r *http.Request, u *User) {
-	if u.Role != "admin" {
-		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以授权"), http.StatusSeeOther)
-		return
-	}
 	pid, _ := strconv.ParseInt(r.FormValue("post_id"), 10, 64)
 	uid, _ := strconv.ParseInt(r.FormValue("user_id"), 10, 64)
-	if pid > 0 && uid > 0 {
-		if r.FormValue("act") == "del" {
-			_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=? AND user_id=?", pid, uid)
-			http.Redirect(w, r, "/admin/perms?msg="+urlq("已撤销授权"), http.StatusSeeOther)
-			return
-		}
-		_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
+	p, err := findPost(a.DB, pid)
+	if err != nil {
+		http.Redirect(w, r, "/admin?msg="+urlq("文章不存在"), http.StatusSeeOther)
+		return
 	}
-	http.Redirect(w, r, "/admin/perms?msg="+urlq("已授权"), http.StatusSeeOther)
+	if u.Role != "admin" && p.AuthorID != u.ID {
+		http.Redirect(w, r, "/admin?msg="+urlq("只有作者本人或管理员可以授权"), http.StatusSeeOther)
+		return
+	}
+	back := "perms"
+	if r.FormValue("back") == "post" {
+		back = "post"
+	}
+	if uid <= 0 {
+		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(pid, 10)+"&msg="+urlq("请选择账号"), http.StatusSeeOther)
+		return
+	}
+	if r.FormValue("act") == "del" {
+		_, _ = a.DB.Exec("DELETE FROM post_perms WHERE post_id=? AND user_id=?", pid, uid)
+		if back == "post" {
+			http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(pid, 10)+"&msg="+urlq("已撤销授权"), http.StatusSeeOther)
+		} else {
+			http.Redirect(w, r, "/admin/perms?msg="+urlq("已撤销授权"), http.StatusSeeOther)
+		}
+		return
+	}
+	if uid == p.AuthorID {
+		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(pid, 10)+"&msg="+urlq("不能给作者本人授权"), http.StatusSeeOther)
+		return
+	}
+	var enabled int
+	if err := a.DB.QueryRow("SELECT COALESCE(enabled,0) FROM users WHERE id=?", uid).Scan(&enabled); err != nil || enabled != 1 {
+		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(pid, 10)+"&msg="+urlq("目标账号不存在或已停用"), http.StatusSeeOther)
+		return
+	}
+	_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", pid, uid, u.ID, nowStr())
+	if back == "post" {
+		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(pid, 10)+"&msg="+urlq("已授权"), http.StatusSeeOther)
+	} else {
+		http.Redirect(w, r, "/admin/perms?msg="+urlq("已授权"), http.StatusSeeOther)
+	}
 }
 
 func (a *App) saveLink(w http.ResponseWriter, r *http.Request, u *User) {

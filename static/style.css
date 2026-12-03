@@ -404,6 +404,7 @@ body.admin-mode .foot{display:none}
   overflow:hidden;text-overflow:ellipsis}
 .adm .panel{margin-bottom:0}
 .adm .formrow{align-items:start}
+.adm .post-share .formrow{align-items:end}
 .adm .dlbox{border:1px dashed var(--line);border-radius:10px;padding:12px 14px 6px;margin:4px 0 16px;background:var(--panel2)}
 .adm .dlbox h3{font-size:14px;margin:0 0 6px;color:var(--title)}
 .adm .dlbox .meta{margin:0 0 10px}

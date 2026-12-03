@@ -167,6 +167,7 @@ var uiEN = map[string]string{
 
 	// Admin editor and download links
 	"写新文章": "Write new post", "正文已填入默认模板，按格式规范替换即可": "The body is pre-filled with the default template; replace it using the format guide",
+	"支持 Markdown、标签与多条下载资源": "Markdown, tags and multiple download resources",
 	"发布日期": "Publish date", "摘要": "Summary", "正文格式": "Body format",
 	"Markdown（推荐）": "Markdown (recommended)", "正文格式规范": "Body format guide",
 	"Markdown 常用写法与推荐结构": "Common Markdown and recommended structure", "展开 / 收起": "Expand / collapse",
