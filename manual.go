@@ -10,15 +10,16 @@ import (
 type manualDoc struct {
 	Key      string
 	File     string
+	FileEN   string
 	Title    string
 	Subtitle string
 	Public   bool
 }
 
 var manualDocs = []manualDoc{
-	{Key: "user", File: "MANUAL.md", Title: "使用手册", Subtitle: "访客、编辑与前台功能", Public: true},
-	{Key: "admin", File: "ADMIN_MANUAL.md", Title: "管理手册", Subtitle: "后台操作与内容管理", Public: true},
-	{Key: "deploy", File: "DEPLOY.md", Title: "部署手册", Subtitle: "安装、升级、服务器运维与排障", Public: false},
+	{Key: "user", File: "MANUAL.md", FileEN: "MANUAL.en.md", Title: "使用手册", Subtitle: "访客、编辑与前台功能", Public: true},
+	{Key: "admin", File: "ADMIN_MANUAL.md", FileEN: "ADMIN_MANUAL.en.md", Title: "管理手册", Subtitle: "后台操作与内容管理", Public: true},
+	{Key: "deploy", File: "DEPLOY.md", FileEN: "DEPLOY.en.md", Title: "部署手册", Subtitle: "安装、升级、服务器运维与排障", Public: false},
 }
 
 func pickManualDoc(key string, admin bool) manualDoc {
@@ -63,16 +64,28 @@ func manualTitleEN(key string) string {
 	}
 }
 
-func (a *App) readManual(d manualDoc, lang string) string {
-	data, err := os.ReadFile(filepath.Join(a.Cfg.BaseDir, d.File))
-	if err != nil {
-		return "# " + tr(lang, d.Title, manualTitleEN(d.Key)) + "\n\n" + tr(lang, "手册文件未找到，请检查发布包中的 "+d.File+"。", "Manual file not found. Check "+d.File+" in the release package.")
+func (a *App) readManual(d manualDoc, lang string) (string, bool) {
+	file := d.File
+	english := false
+	if lang == "en" && d.FileEN != "" {
+		if _, err := os.Stat(filepath.Join(a.Cfg.BaseDir, d.FileEN)); err == nil {
+			file = d.FileEN
+			english = true
+		}
 	}
-	return string(data)
+	data, err := os.ReadFile(filepath.Join(a.Cfg.BaseDir, file))
+	if err != nil {
+		return "# " + tr(lang, d.Title, manualTitleEN(d.Key)) + "\n\n" + tr(lang, "手册文件未找到，请检查发布包中的 "+file+"。", "Manual file not found. Check "+file+" in the release package."), english
+	}
+	return string(data), english
 }
 
 func (a *App) manualHubHTML(d manualDoc, lang string, admin bool) string {
-	content := `<x-manual class="manual-body">` + mdToHTML(a.readManual(d, lang)) + `</x-manual>`
+	text, english := a.readManual(d, lang)
+	content := `<x-manual class="manual-body">` + mdToHTML(text) + `</x-manual>`
+	if lang == "en" && !english {
+		content = `<p class="manual-lang-note">English version unavailable; showing the Chinese original.</p>` + content
+	}
 	tabs := manualTabs(lang, d.Key, admin)
 	sub := tr(lang, d.Subtitle, manualSubtitleEN(d.Key))
 	if admin {

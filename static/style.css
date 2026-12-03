@@ -770,6 +770,7 @@ body.plain-mode .foot{display:none}
 .manual-hub-head h2{margin:4px 0 6px}
 .manual-kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .manual-content{max-width:920px}
+.manual-lang-note{font-size:12.5px;line-height:1.7;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:0 0 16px}
 .manual-content > h1{font-size:24px;line-height:1.45;margin:8px 0 18px;color:var(--title)}
 .adm-lang{display:inline-flex;align-items:center;gap:4px}
 x-manual{display:block}

@@ -1,0 +1,271 @@
+Applies to: **Go 2.4.2** (2026-12-03)
+
+This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
+
+> This manual contains no server accounts, SSH keys, initial passwords or database paths, so it can be shown publicly in the Manual Center. Server operations live in the Deployment Manual and are visible only to signed-in administrators.
+
+## Contents
+
+1. Login and account security
+2. Admin navigation and dashboard
+3. Content management
+4. Users, groups and permissions
+5. Interaction review
+6. Site settings
+7. Analytics and IP policy
+8. System status and logs
+9. Backup, restore and migration
+10. Language and Manual Center
+11. Launch checklist
+
+## 1. Login and account security
+
+### 1.1 Login
+
+The admin entry is `/admin`; unauthenticated requests go to `/admin/login`. Accounts are created by administrators and registration is closed.
+
+- Repeated login failures trigger a temporary lock. The failure limit and lock duration are configured in **Users**.
+- Sessions are stored in the database and last up to 12 hours by default. A service restart does not immediately sign accounts out.
+- Session lifetime and idle timeout are configured in **Site settings → Sessions and security**.
+
+### 1.2 Passwords
+
+- 12–64 characters by default, with upper case, lower case, digits and a special character. Spaces, the username and common weak fragments are rejected. Administrators can adjust the minimum to 8–64 in **Users → Password policy**; changes take effect immediately.
+- A password change invalidates the old password immediately. Initial-password logins may be forced to change it first.
+- If a password is lost, another administrator resets it in **Users**, or the server-side procedure in the Deployment Manual is used.
+
+### 1.3 FreeOTP two-factor authentication
+
+Administrators can bind FreeOTP in **Account → Account security**, and can require it for administrators or all accounts in **Site settings → Sessions and security**.
+
+1. Open **Account security** and start FreeOTP binding.
+2. Scan the QR code with FreeOTP, or enter the key manually.
+3. The algorithm is TOTP / SHA1 / 6 digits / 30 seconds.
+4. After binding, each login requires a 6-digit code.
+5. If the device is lost, an administrator resets two-factor for that account in **Users**, then the account binds again.
+
+With **Required** enabled, an unbound account is sent to the binding page after login and cannot access other admin pages.
+
+## 2. Admin navigation and dashboard
+
+The left navigation has five groups:
+
+| Group | Pages |
+|---|---|
+| Content | Posts, New post, Import posts, Categories, Trash |
+| Account | Users, Groups, Permissions, Account security |
+| Operations | Feedback, Guestbook, Link requests, Friend links, Analytics |
+| Site | Site settings, IP database, System & services, Logs, Backup & migration |
+| Help | Manual Center (User, Admin and Deployment manuals) |
+
+The top right has the **中文 / EN** switch and **View site**. `/admin` shows quick actions, post-status counts, today's traffic and security notices; administrators also see permissions, system services and logs shortcuts.
+
+Handle security notices first:
+
+- The initial administrator password is still in use.
+- Direct Go mode exposes the app port publicly; use Nginx with HTTPS in production.
+- An account has not bound two-factor while the site requires it.
+
+## 3. Content management
+
+### 3.1 Post list
+
+**Posts** supports:
+
+- Status filter: All / Published / Draft / Pending review.
+- Category chips and a category dropdown, combined with status and keyword filters.
+- Keywords matching title, summary, body, tags, category and author.
+- 10 / 20 / 50 / 100 items per page, remembered.
+- Query, category, status, page size and page number stored in the URL.
+
+Bulk actions: select all, publish, unpublish, move to Trash and bulk grant. Administrators can also auto-tag untagged posts; existing tags are never overwritten.
+
+### 3.2 Writing
+
+Editor fields: title, category, summary, tags, publication date, body format, body and publish switch.
+
+- Separate tags with commas, e.g. `K8s,troubleshooting,containerd`.
+- Dates accept `2024-08-15` or `2024-08-15 10:20:00`; empty means now.
+- Markdown is the default body format; HTML should be used only for trusted content.
+- New posts start with a Background → Steps → Configuration example → Verification → Notes template.
+- Leaving **Publish** unchecked saves a draft hidden from the public site.
+
+### 3.3 Downloads
+
+Each post supports up to 20 download rows, each independently enabled.
+
+1. Fill the resource name, provider, access code, sort order and note.
+2. Rows with an empty name are skipped.
+3. After saving, open **Downloads (n)** in the post list to maintain them separately.
+4. The public site shows enabled rows only; when all are disabled it shows the unavailable notice.
+5. Provider options are maintained in **Site settings → Download providers**, one per line; an empty value restores defaults.
+
+### 3.4 Shared editing
+
+A post can be shared with other accounts:
+
+- The author and administrators can grant or revoke sharing, change the date and delete the post.
+- Grantees can edit the body and downloads but cannot change the author, delete or re-share.
+- Shared posts show a **Shared** marker in the grantee's list.
+- Sharing records survive a move to Trash and are removed on permanent deletion or expiry.
+
+### 3.5 Review
+
+With review enabled, an editor's published post becomes **Pending review** and is hidden. An administrator clicks **Approve** to publish or **Return** to turn it into a draft. Administrator posts are exempt.
+
+### 3.6 Trash
+
+Deleted posts move to Trash and can be restored or permanently deleted; the whole trash can be emptied.
+
+- Retention is 0–3650 days; 0 keeps items forever.
+- The backend checks every 30 minutes and permanently deletes expired items.
+- Emptying or permanent deletion also removes downloads and sharing grants, after confirmation.
+- Trash is administrator-only.
+
+### 3.7 Import
+
+- **Import posts** fetches URLs, one per line, up to 20 at a time; choose a default category and whether to publish.
+- **Backup & migration → Import posts JSON** merges by title and creation time without duplicates.
+- Import only content you may use; URL imports append the source link.
+
+## 4. Users, groups and permissions
+
+### 4.1 Users
+
+Create and edit accounts, reset passwords, enable/disable, set roles, set review requirements and adjust login lockout on the same page.
+
+| Role | Scope |
+|---|---|
+| Administrator | All posts, users, categories, interactions, analytics, settings, system, logs and backups |
+| Editor | Own posts and downloads; review depends on site settings |
+
+Disabled accounts cannot sign in but keep their posts. Deleting an account removes sharing grants; posts remain.
+
+### 4.2 Groups
+
+Groups label accounts for team or responsibility management. A group does not grant page permissions by itself.
+
+### 4.3 Permissions
+
+**Permissions** summarises administrators, editors, enabled accounts and shared grants so you can see who can edit which post. If an account should no longer have access, disable it first and then revoke its sharing grants.
+
+## 5. Interaction review
+
+| Page | Actions |
+|---|---|
+| Feedback | View all/pending, mark handled or delete; see the source page and contact details |
+| Guestbook | View all/hidden, see IP and region, toggle visibility or delete |
+| Link requests | Review all/pending/approved/rejected; approval adds a friend link |
+| Friend links | Maintain name, URL, logo, sort order and enabled state |
+
+- Contact details in messages and feedback are visible only in the admin area.
+- Withdrawing or deleting an approved link request hides the matching friend link.
+- Deleted interaction content cannot be restored; confirm there is nothing left to answer first.
+
+## 6. Site settings
+
+| Group | Main items |
+|---|---|
+| Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL |
+| Appearance and lists | Default theme, posts per page, two/one column, friend-link note in the top-right |
+| Content | Download providers, trash retention, review scope |
+| Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
+| Interaction | Guestbook / link request / feedback switches, region display, page descriptions, success-page countdown |
+
+Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
+
+## 7. Analytics and IP policy
+
+Analytics records page and API requests, not form contents, excludes `/static/` assets and counts blocked requests.
+
+### 7.1 Summary and regions
+
+- Summary cards: total views, unique IPs, today, blocked, active rules.
+- Trend range: today / 7 days / 30 days.
+- The region panel embeds a China province map and summarises covered regions, domestic, overseas, internal and all 34 provincial-level counts.
+- Overseas sources are grouped by country/region with the top 12; expand for the full list.
+- **Top IPs** includes a region column; long values show fully on hover.
+
+### 7.2 Raw and aggregated views
+
+- Raw rows show time, IP, method, request, status and referrer, useful for investigating anomalies.
+- Aggregated rows group by `IP + path without query + status` and show count, first/last visit and active days.
+- Both paginate at 20 rows; out-of-range pages fall back to the last page.
+
+### 7.3 IP allow/block lists
+
+Supports single IPs, prefix wildcards (`1.2.3.*`), CIDR (`1.2.3.0/24`) and `*`. Rules can have an expiry in hours (0 = permanent) and can be enabled, disabled, deleted or cleaned when expired.
+
+Evaluation order:
+
+1. `127.0.0.1` and `::1` are always allowed.
+2. Allow-listed IPs bypass the blacklist, rate limits and suspicious-path blocking.
+3. Blacklisted requests receive 403.
+4. Suspicious paths and over-limit requests enter a temporary blacklist with an expiry.
+
+Do not blacklist `*`; whitelisting `*` disables the security policy.
+
+### 7.4 Log cleanup and IP database
+
+- **Clean old logs by policy** uses the retention configured in site settings; 0 is treated as 30 days.
+- **Clear access logs** deletes every record and cannot be undone; posts, accounts and IP rules are unaffected.
+- **IP database** supports automatic checks, check now, local upload, backup rollback and restoring the built-in database; **Recompute historical message regions** refreshes old messages after a change.
+
+## 8. System status and logs
+
+**System & services** shows run mode, public URL, listen address, process, memory and uptime. The public URL prefers `MYBLOG_PUBLIC_URL`; otherwise it is composed from domain, scheme and port.
+
+**Logs** configures level, maximum file size, rotation count, retention and cleanup interval, and shows recent lines. The level is currently stored as configuration only; the standard library still writes every line and level filtering is not implemented.
+
+Restarting the app, changing ports, expanding disks and systemd operations are server tasks covered by the Deployment Manual; the admin page only shows status and provides entry points.
+
+## 9. Backup, restore and migration
+
+### 9.1 Backup
+
+- **Download full-site package** contains a consistent SQLite snapshot, uploads, theme CSS and `.env`, port, Nginx, systemd and TLS configuration; logs and old backups are excluded.
+- **Automatic backup** supports daily / every 3 days / weekly and 3 / 7 / 14 / 30 copies; cleanup removes only backups generated by this app.
+- The panel shows the last run, result and next run; **Back up now** creates one immediately.
+- Do not place backups in a web-accessible directory. In production, back up daily and keep the last 7 days.
+
+### 9.2 Restore
+
+1. Upload a full-site package; the system validates database integrity and package paths.
+2. Valid packages are staged; confirm and click **Restart and restore**.
+3. The database, uploads and theme CSS are replaced during restart; a pre-restore backup is created automatically.
+4. Only data is restored by default. To restore server configuration, tick **Also restore server configuration**; the system validates `.env`, ports, Nginx, systemd and TLS and rolls back on failure.
+5. Accounts, passwords and settings come from the package database; confirm you know its administrator password.
+
+Incompatible configuration can still make the site unreachable; use a maintenance window.
+
+### 9.3 Initialise and migrate posts
+
+- **Initialise data** clears posts, trash, downloads, messages, link requests, feedback and access logs while keeping accounts, site settings, categories, friend links and IP rules. Uploads can be cleared optionally and are kept by default.
+- A pre-initialise backup is created and the administrator password is required.
+- **Export posts JSON** is for migration or archiving; **Import posts JSON** merges by title and creation time without duplicates.
+
+## 10. Language and Manual Center
+
+The admin header switches **中文 / EN**. Language affects buttons, menus, form labels, statuses, notices and pagination only; post titles, bodies, category names, tags and site setting values are not translated.
+
+**Help → Manual Center** contains:
+
+| Manual | Content | Public |
+|---|---|---|
+| User Manual | Visitors, editors, post format and public features | Yes |
+| Admin Manual | Admin operations, review, users, settings, backup | Yes |
+| Deployment Manual | Install, upgrade, Nginx, SSL, systemd, troubleshooting | No, admin only |
+
+The manuals read Markdown files from the application directory. Replacing a file and refreshing the page is enough; no service restart is required. English mode reads `MANUAL.en.md`, `ADMIN_MANUAL.en.md` and `DEPLOY.en.md`.
+
+## 11. Launch checklist
+
+Before publishing or changing the site:
+
+1. The post is **Published**, the category and tags are correct, and downloads are enabled.
+2. Check the home page, post detail and mobile layout; images, tables and code blocks render correctly.
+3. New account roles, review settings and sharing grants match expectations.
+4. Two-factor and security policy have not locked you out.
+5. The latest backup succeeded and its administrator password is known.
+6. Analytics shows no unusual 403 spike, and IP rules do not block normal visitors.
+7. Switch between Chinese and English once and confirm the interface is complete. Post content staying in its original language is expected.

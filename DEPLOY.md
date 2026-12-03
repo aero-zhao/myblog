@@ -1,4 +1,4 @@
-适用版本：**Go 2.4.1**（2026-12-03）
+适用版本：**Go 2.4.2**（2026-12-03）
 
 面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和前台功能见《使用手册》，后台账号、权限、审核、备份见《管理手册》。
 
@@ -78,8 +78,11 @@ static/style.css
 static/themes.css
 static/uploads/.gitkeep
 MANUAL.md
+MANUAL.en.md
 ADMIN_MANUAL.md
+ADMIN_MANUAL.en.md
 DEPLOY.md
+DEPLOY.en.md
 VERSION
 .env.example
 deploy/env.sh
@@ -90,7 +93,7 @@ deploy/upgrade-2.2.sh
 deploy/myblog.service
 ```
 
-`MANUAL.md`、`ADMIN_MANUAL.md` 和 `DEPLOY.md` 分别提供使用手册、管理手册和部署手册，统一在前台/后台 `/manual`、`/admin/manual` 的“手册中心”中读取。发布包必须同时带这三个文件，否则对应手册会停留在旧版本。
+`MANUAL.md` / `MANUAL.en.md`、`ADMIN_MANUAL.md` / `ADMIN_MANUAL.en.md`、`DEPLOY.md` / `DEPLOY.en.md` 分别提供使用手册、管理手册和部署手册的中英文版本，统一在前台/后台 `/manual`、`/admin/manual` 的“手册中心”中读取。发布包必须同时带这六个文件，否则对应手册会停留在旧版本或回退中文。
 
 ## 3. 首次安装
 
@@ -155,12 +158,12 @@ cp -a /opt/myblog/MANUAL.md /opt/myblog/backup/$TS/MANUAL.md
 cp -a /opt/myblog/ADMIN_MANUAL.md /opt/myblog/backup/$TS/ADMIN_MANUAL.md
 cp -a /opt/myblog/DEPLOY.md /opt/myblog/backup/$TS/DEPLOY.md
 cp -a /opt/myblog/VERSION /opt/myblog/backup/$TS/VERSION
-cp -a /tmp/myblog-2.4.1-stage/myblog-linux-amd64 /opt/myblog/myblog
-cp -a /tmp/myblog-2.4.1-stage/static/. /opt/myblog/static/
-cp -a /tmp/myblog-2.4.1-stage/MANUAL.md /opt/myblog/MANUAL.md
-cp -a /tmp/myblog-2.4.1-stage/ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
-cp -a /tmp/myblog-2.4.1-stage/DEPLOY.md /opt/myblog/DEPLOY.md
-cp -a /tmp/myblog-2.4.1-stage/VERSION /opt/myblog/VERSION
+cp -a /tmp/myblog-2.4.2-stage/myblog-linux-amd64 /opt/myblog/myblog
+cp -a /tmp/myblog-2.4.2-stage/static/. /opt/myblog/static/
+cp -a /tmp/myblog-2.4.2-stage/MANUAL.md /opt/myblog/MANUAL.md
+cp -a /tmp/myblog-2.4.2-stage/ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
+cp -a /tmp/myblog-2.4.2-stage/DEPLOY.md /opt/myblog/DEPLOY.md
+cp -a /tmp/myblog-2.4.2-stage/VERSION /opt/myblog/VERSION
 systemctl start myblog
 curl -fsS http://127.0.0.1:8080/healthz
 ```
@@ -366,5 +369,5 @@ journalctl -u myblog -n 50 --no-pager | grep -i ipdb
 | 证书签发失败 | 80 端口被安全组挡住，或域名未解析/未备案 |
 | 上传失败 | 检查 `client_max_body_size` 和 `MYBLOG_UPLOADS` 权限 |
 | 登录后立刻退出 | `MYBLOG_BEHIND_PROXY=1` 时要传 `X-Forwarded-Proto`；Secure Cookie 必须走 HTTPS |
-| 手册还是旧内容 | `/opt/myblog/MANUAL.md`、`ADMIN_MANUAL.md`、`DEPLOY.md` 没替换，或浏览器缓存；前台 Ctrl+F5 |
+| 手册还是旧内容 | `/opt/myblog/MANUAL.md`、`MANUAL.en.md`、`ADMIN_MANUAL.md`、`ADMIN_MANUAL.en.md`、`DEPLOY.md`、`DEPLOY.en.md` 没替换，或浏览器缓存；前台 Ctrl+F5 |
 | 访问统计空白 | 「站点设置 → 访问统计」未开启，或日志保留天数过短 |

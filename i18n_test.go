@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -57,12 +59,33 @@ func TestManualHubVisibilityAndLanguage(t *testing.T) {
 	if !strings.Contains(front, "doc=admin") || !strings.Contains(front, "管理手册") {
 		t.Fatalf("front manual hub should expose admin manual")
 	}
+	if !strings.Contains(front, "适用版本") {
+		t.Fatalf("zh manual body should be Chinese")
+	}
 	en := app.manualHubHTML(manualDocs[1], "en", true)
 	if !strings.Contains(en, "Admin manual") {
 		t.Fatalf("admin manual tab should be English in en mode")
 	}
-	if !strings.Contains(en, "适用版本") {
-		t.Fatalf("manual body should stay Chinese")
+	if strings.Contains(en, "适用版本") {
+		t.Fatalf("en manual body should not contain the Chinese preamble")
+	}
+	if !strings.Contains(en, "This manual is for administrators and editors") {
+		t.Fatalf("en manual body should come from ADMIN_MANUAL.en.md")
+	}
+}
+
+func TestManualEnglishFallback(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "MANUAL.md"), []byte("# 中文手册\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{Cfg: Config{BaseDir: dir}}
+	page := app.manualHubHTML(manualDocs[0], "en", false)
+	if !strings.Contains(page, "English version unavailable") {
+		t.Fatalf("missing English manual should show a fallback notice")
+	}
+	if !strings.Contains(page, "中文手册") {
+		t.Fatalf("missing English manual should fall back to Chinese")
 	}
 }
 
