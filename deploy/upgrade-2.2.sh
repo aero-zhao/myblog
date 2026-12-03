@@ -43,7 +43,7 @@ if [[ ! -f "$DIR/.env" ]]; then
   exit 1
 fi
 
-tar czf "$DIR/backup/myblog-before-$OLD_VERSION-$STAMP.tar.gz" -C "$DIR" data logs .env myblog.env MANUAL.md DEPLOY.md VERSION 2>/dev/null || true
+tar czf "$DIR/backup/myblog-before-$OLD_VERSION-$STAMP.tar.gz" -C "$DIR" data logs .env myblog.env MANUAL.md ADMIN_MANUAL.md DEPLOY.md VERSION 2>/dev/null || true
 link_legacy_env "$DIR"
 point_env_file "$DIR"
 if [[ -f "$DIR/myblog" ]]; then
@@ -54,6 +54,7 @@ install -m 755 "$BIN_SRC" "$DIR/myblog"
 install -m 644 "$REPO/static/style.css" "$DIR/static/style.css"
 [[ -f "$REPO/static/themes.css" ]] && install -m 644 "$REPO/static/themes.css" "$DIR/static/themes.css"
 install -m 644 "$REPO/MANUAL.md" "$DIR/MANUAL.md"
+install -m 644 "$REPO/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"
 install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$REPO/VERSION" "$DIR/VERSION"
 

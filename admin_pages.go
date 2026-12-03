@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -187,7 +185,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		{"/admin/settings", "站点设置", "主题、联系与安全策略"},
 		{"/admin/backup", "数据备份", "快照、JSON 导入导出"},
 		{"/admin/access", "访问统计", "日志、聚合与黑白名单"},
-		{"/admin/manual", "使用手册", "后台操作说明"},
+		{"/admin/manual", "手册中心", "使用、管理与部署说明"},
 	} {
 		quick.WriteString(`<a class="quick-card" href="` + x.href + `"><b>` + x.name + `</b><span>` + x.note + `</span></a>`)
 	}
@@ -1339,16 +1337,6 @@ func (a *App) adminExportPosts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	_, _ = w.Write(data)
-}
-
-func (a *App) adminManual(w http.ResponseWriter, r *http.Request) {
-	u, ok := requireAdmin(a, w, r)
-	if !ok {
-		return
-	}
-	data, _ := os.ReadFile(filepath.Join(a.Cfg.BaseDir, "DEPLOY.md"))
-	body := `<article class="panel"><div class="content">` + mdToHTML(string(data)) + `</div></article>`
-	a.renderAdmin(w, r, u, "部署手册", "生产部署、Nginx、SSL 与排障", "manual", body, "")
 }
 
 func (a *App) adminImport(w http.ResponseWriter, r *http.Request) {

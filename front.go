@@ -6,8 +6,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -334,17 +332,6 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
-}
-
-func (a *App) manual(w http.ResponseWriter, r *http.Request) {
-	st := getSettings(a.DB)
-	lang := langFromRequest(r)
-	data, err := os.ReadFile(filepath.Join(a.Cfg.BaseDir, "MANUAL.md"))
-	if err != nil {
-		data = []byte("# " + tr(lang, "使用手册", "User manual") + "\n\n" + tr(lang, "手册文件未找到，请查看仓库中的 MANUAL.md。", "Manual file not found. See MANUAL.md in the repository."))
-	}
-	body := `<article class="article-card"><header class="ahead"><span class="pcat">` + esc(tr(lang, "手册", "Manual")) + `</span><h1>` + esc(tr(lang, "使用手册", "User manual")) + `</h1></header><div class="content">` + mdToHTML(string(data)) + `</div></article>`
-	a.renderFront(w, r, tr(lang, "使用手册", "User manual"), body, st, lang, "manual", "", "", false)
 }
 
 func (a *App) visitMapPage(w http.ResponseWriter, r *http.Request) {

@@ -763,6 +763,16 @@ body.plain-mode .foot{display:none}
 /* 文章详情 */
 .article-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
   padding:30px 38px 34px;box-shadow:0 14px 40px rgba(30,25,15,.06)}
+.manual-hub .ahead{margin-bottom:18px}
+.manual-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.manual-tabs .chip{font-size:13px;padding:5px 15px}
+.manual-hub-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin:0 0 16px}
+.manual-hub-head h2{margin:4px 0 6px}
+.manual-kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.manual-content{max-width:920px}
+.manual-content > h1{font-size:24px;line-height:1.45;margin:8px 0 18px;color:var(--title)}
+.adm-lang{display:inline-flex;align-items:center;gap:4px}
+x-manual{display:block}
 .crumb{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin:0 0 18px}
 .crumb i{font-style:normal;opacity:.5}
 .crumb a{color:var(--muted)}

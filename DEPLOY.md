@@ -1,4 +1,6 @@
-面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和管理员的后台操作见《使用手册》。
+适用版本：**Go 2.4.1**（2026-12-03）
+
+面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和前台功能见《使用手册》，后台账号、权限、审核、备份见《管理手册》。
 
 2.1.0 起服务按 **root** 运行，同一个二进制支持两种部署形态：
 
@@ -76,6 +78,7 @@ static/style.css
 static/themes.css
 static/uploads/.gitkeep
 MANUAL.md
+ADMIN_MANUAL.md
 DEPLOY.md
 VERSION
 .env.example
@@ -87,7 +90,7 @@ deploy/upgrade-2.2.sh
 deploy/myblog.service
 ```
 
-`MANUAL.md` 是前台 `/manual`；`DEPLOY.md` 是后台 `/admin/manual`。发布包必须同时带这两个文件，否则线上海报/部署手册会停留在旧版本。
+`MANUAL.md`、`ADMIN_MANUAL.md` 和 `DEPLOY.md` 分别提供使用手册、管理手册和部署手册，统一在前台/后台 `/manual`、`/admin/manual` 的“手册中心”中读取。发布包必须同时带这三个文件，否则对应手册会停留在旧版本。
 
 ## 3. 首次安装
 
@@ -115,7 +118,7 @@ sudo bash deploy/install-nginx.sh
 sudo bash deploy/install-direct.sh
 ```
 
-脚本动作：安装 `/opt/myblog/myblog`、静态资源、两份手册和 `VERSION`；生成 `/opt/myblog/.env`；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用，释放端口；最后启动并打印状态。
+脚本动作：安装 `/opt/myblog/myblog`、静态资源、三份手册和 `VERSION`；生成 `/opt/myblog/.env`；安装 root 的 systemd 单元；如 Nginx 正在运行会停止并禁用，释放端口；最后启动并打印状态。
 
 后台「系统与服务」可直接修改 Go 监听端口，写入 `data/port.conf`，重启后生效。
 
@@ -149,13 +152,15 @@ mkdir -p /opt/myblog/backup/$TS
 cp -a /opt/myblog/myblog /opt/myblog/backup/$TS/myblog
 cp -a /opt/myblog/static /opt/myblog/backup/$TS/static
 cp -a /opt/myblog/MANUAL.md /opt/myblog/backup/$TS/MANUAL.md
+cp -a /opt/myblog/ADMIN_MANUAL.md /opt/myblog/backup/$TS/ADMIN_MANUAL.md
 cp -a /opt/myblog/DEPLOY.md /opt/myblog/backup/$TS/DEPLOY.md
 cp -a /opt/myblog/VERSION /opt/myblog/backup/$TS/VERSION
-cp -a /tmp/myblog-2.2.15-stage/myblog-linux-amd64 /opt/myblog/myblog
-cp -a /tmp/myblog-2.2.15-stage/static/. /opt/myblog/static/
-cp -a /tmp/myblog-2.2.15-stage/MANUAL.md /opt/myblog/MANUAL.md
-cp -a /tmp/myblog-2.2.15-stage/DEPLOY.md /opt/myblog/DEPLOY.md
-cp -a /tmp/myblog-2.2.15-stage/VERSION /opt/myblog/VERSION
+cp -a /tmp/myblog-2.4.1-stage/myblog-linux-amd64 /opt/myblog/myblog
+cp -a /tmp/myblog-2.4.1-stage/static/. /opt/myblog/static/
+cp -a /tmp/myblog-2.4.1-stage/MANUAL.md /opt/myblog/MANUAL.md
+cp -a /tmp/myblog-2.4.1-stage/ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
+cp -a /tmp/myblog-2.4.1-stage/DEPLOY.md /opt/myblog/DEPLOY.md
+cp -a /tmp/myblog-2.4.1-stage/VERSION /opt/myblog/VERSION
 systemctl start myblog
 curl -fsS http://127.0.0.1:8080/healthz
 ```
@@ -198,10 +203,11 @@ bash deploy/deploy-release.sh --tag v2.3.0
 
 ```bash
 install -m 644 MANUAL.md /opt/myblog/MANUAL.md
+install -m 644 ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
 install -m 644 DEPLOY.md /opt/myblog/DEPLOY.md
 ```
 
-前台 `/manual` 和后台 `/admin/manual` 刷新即生效；不需要重启服务。若同时换了版本号，记得同步 `VERSION` 和二进制。
+前台 `/manual` 和后台 `/admin/manual` 刷新即生效；不需要重启服务。前台“手册中心”只展示使用手册和管理手册，部署手册仅在后台可见。若同时换了版本号，记得同步 `VERSION` 和二进制。
 
 ### 4.5 回滚
 
@@ -360,5 +366,5 @@ journalctl -u myblog -n 50 --no-pager | grep -i ipdb
 | 证书签发失败 | 80 端口被安全组挡住，或域名未解析/未备案 |
 | 上传失败 | 检查 `client_max_body_size` 和 `MYBLOG_UPLOADS` 权限 |
 | 登录后立刻退出 | `MYBLOG_BEHIND_PROXY=1` 时要传 `X-Forwarded-Proto`；Secure Cookie 必须走 HTTPS |
-| 手册还是旧内容 | `/opt/myblog/MANUAL.md`、`DEPLOY.md` 没替换，或浏览器缓存；前台 Ctrl+F5 |
+| 手册还是旧内容 | `/opt/myblog/MANUAL.md`、`ADMIN_MANUAL.md`、`DEPLOY.md` 没替换，或浏览器缓存；前台 Ctrl+F5 |
 | 访问统计空白 | 「站点设置 → 访问统计」未开启，或日志保留天数过短 |

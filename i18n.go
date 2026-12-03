@@ -278,7 +278,9 @@ var uiEN = map[string]string{
 	// Remaining admin labels
 	"发布": "Publish", "重置2FA": "Reset 2FA", "导入文章 JSON": "Import posts JSON",
 	"12–128 位，必须包含大写字母、小写字母、数字、特殊字符，不能包含空格，不能包含用户名，不能使用常见弱密码。": "12–128 characters with uppercase, lowercase, digits and symbols; no spaces, no username, and no common weak passwords.",
-	"使用手册": "Manual", "Go 直连": "Direct Go", "Markdown / 标签 / 下载资源": "Markdown / tags / downloads",
+	"使用手册": "User manual", "管理手册": "Admin manual", "手册中心": "Manual center", "手册": "Manuals",
+	"使用、管理与部署说明": "User, admin and deployment guides", "后台操作与内容管理": "Admin operations and content management", "访客、编辑与前台功能": "Visitor, editor and front-end guide", "安装、升级、服务器运维与排障": "Installation, upgrades, server operations and troubleshooting",
+	"Go 直连": "Direct Go", "Markdown / 标签 / 下载资源": "Markdown / tags / downloads",
 	"每页": "Per page", "篇": "posts", "选": "Sel.",
 	"保留策略": "Retention policy", "被授权文章": "Shared posts", "简介": "Description",
 	"Logo 上传": "Logo upload", "说明": "Description", "新增 / 编辑用户组": "New / edit group",
@@ -476,7 +478,7 @@ func localizeText(lang, s string) string {
 }
 
 var skipLocalizeTags = map[string]bool{
-	"textarea": true, "script": true, "style": true, "pre": true, "code": true,
+	"textarea": true, "script": true, "style": true, "pre": true, "code": true, "x-manual": true,
 }
 
 var localizeAttrRe = regexp.MustCompile(`(placeholder|title|aria-label|alt)="([^"]*)"`)
@@ -490,8 +492,9 @@ func localizeTagAttrs(lang, tag string) string {
 }
 
 // localizeHTML translates exact interface text nodes and common aria/placeholder
-// attributes. Textarea, script, style, pre and code bodies are kept verbatim so
-// article content, code samples and settings values are never rewritten.
+// attributes. Textarea, script, style, pre, code and manual bodies are kept
+// verbatim so article content, code samples, settings values and manual prose
+// are never rewritten.
 func localizeHTML(lang, s string) string {
 	if lang != "en" || s == "" {
 		return s

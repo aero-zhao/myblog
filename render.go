@@ -528,7 +528,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	if st["link_apply_on"] == "1" {
 		nav = append(nav, navItem{"apply", "/apply-link", "🤝", tr(lang, "友链申请", "Link request")})
 	}
-	nav = append(nav, navItem{"manual", "/manual", "✎", tr(lang, "使用手册", "Manual")})
+	nav = append(nav, navItem{"manual", "/manual", "✎", tr(lang, "手册中心", "Manual center")})
 	nav = append(nav, navItem{"feedback", "/feedback", "✉", tr(lang, "反馈建议", "Feedback")})
 	var navHTML strings.Builder
 	for _, n := range nav {
@@ -754,7 +754,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 			{"backup", "/admin/backup", "备份与迁移", 0},
 		}},
 		{"帮助", []item{
-			{"manual", "/admin/manual", "部署手册", 0},
+			{"manual", "/admin/manual", "手册中心", 0},
 		}},
 	}
 	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "ipdb": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}

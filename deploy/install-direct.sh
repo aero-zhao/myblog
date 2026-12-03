@@ -37,6 +37,7 @@ install -m 755 "$BIN_SRC" "$DIR/myblog"
 install -m 644 "$REPO/static/style.css" "$DIR/static/style.css"
 install -m 644 "$REPO/static/themes.css" "$DIR/static/themes.css"
 install -m 644 "$REPO/MANUAL.md" "$DIR/MANUAL.md"
+install -m 644 "$REPO/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"
 install -m 644 "$REPO/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$REPO/VERSION" "$DIR/VERSION"
 

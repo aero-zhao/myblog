@@ -191,7 +191,7 @@ echo "停止服务..."
 systemctl stop "$SERVICE" 2>/dev/null || true
 
 echo "备份当前版本到 $BACKUP"
-for f in myblog .env myblog.env MANUAL.md DEPLOY.md VERSION; do
+for f in myblog .env myblog.env MANUAL.md ADMIN_MANUAL.md DEPLOY.md VERSION; do
   [[ -e "$DIR/$f" ]] && cp -a "$DIR/$f" "$BACKUP/"
 done
 for f in style.css themes.css; do
@@ -213,6 +213,7 @@ install -m 755 "$STAGE/myblog-linux-amd64" "$DIR/myblog"
 install -m 644 "$STAGE/static/style.css" "$DIR/static/style.css"
 [[ -f "$STAGE/static/themes.css" ]] && install -m 644 "$STAGE/static/themes.css" "$DIR/static/themes.css"
 install -m 644 "$STAGE/MANUAL.md" "$DIR/MANUAL.md"
+install -m 644 "$STAGE/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"
 install -m 644 "$STAGE/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$STAGE/VERSION" "$DIR/VERSION"
 
