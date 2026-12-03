@@ -24,6 +24,7 @@ func (a *App) adminIPDB(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	lang := langFromRequest(r)
 	st := getSettings(a.DB)
 	info := currentIPDBInfo()
 	sourceURL := firstNonEmpty(st["ipdb_source_url"], ipdbDefaultSourceURL)
@@ -53,7 +54,7 @@ func (a *App) adminIPDB(w http.ResponseWriter, r *http.Request) {
 		raw := lookupIPRegion(testIP)
 		result := "查询失败或不是有效 IP"
 		if raw != "" {
-			result = firstNonEmpty(adminIPRegion(raw), "未知") + "（原始：" + raw + "）"
+			result = firstNonEmpty(adminIPRegionLang(raw, lang), tr(lang, "未知", "Unknown")) + "（" + tr(lang, "原始", "raw") + "：" + raw + "）"
 		}
 		testBox = `<p class="meta">测试 <b>` + esc(testIP) + `</b>：` + esc(result) + `</p>`
 	}

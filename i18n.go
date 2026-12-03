@@ -417,12 +417,33 @@ var placeEN = map[string]string{
 	"海南": "Hainan", "重庆": "Chongqing", "四川": "Sichuan", "贵州": "Guizhou", "云南": "Yunnan",
 	"西藏": "Tibet", "陕西": "Shaanxi", "甘肃": "Gansu", "青海": "Qinghai", "宁夏": "Ningxia",
 	"新疆": "Xinjiang", "台湾": "Taiwan", "香港": "Hong Kong", "澳门": "Macao",
-	"未识别": "Unknown", "内网": "Internal",
+	"未识别": "Unknown", "内网": "Internal", "未知": "Unknown", "中国": "China",
+
 	"美国": "United States", "日本": "Japan", "韩国": "South Korea", "新加坡": "Singapore",
 	"英国": "United Kingdom", "德国": "Germany", "法国": "France", "加拿大": "Canada",
 	"澳大利亚": "Australia", "俄罗斯": "Russia", "印度": "India", "巴西": "Brazil",
 	"荷兰": "Netherlands", "瑞士": "Switzerland", "瑞典": "Sweden", "马来西亚": "Malaysia",
 	"泰国": "Thailand", "越南": "Vietnam", "菲律宾": "Philippines", "印度尼西亚": "Indonesia",
+	"比利时": "Belgium", "伊朗": "Iran", "阿根廷": "Argentina", "以色列": "Israel",
+	"蒙古": "Mongolia", "塞舌尔": "Seychelles", "阿联酋": "United Arab Emirates",
+	"沙特阿拉伯": "Saudi Arabia", "土耳其": "Türkiye", "南非": "South Africa", "埃及": "Egypt",
+	"墨西哥": "Mexico", "智利": "Chile", "秘鲁": "Peru", "哥伦比亚": "Colombia",
+	"波兰": "Poland", "奥地利": "Austria", "爱尔兰": "Ireland", "丹麦": "Denmark",
+	"挪威": "Norway", "芬兰": "Finland", "葡萄牙": "Portugal", "希腊": "Greece",
+	"捷克": "Czechia", "匈牙利": "Hungary", "罗马尼亚": "Romania", "乌克兰": "Ukraine",
+	"巴基斯坦": "Pakistan", "孟加拉国": "Bangladesh", "斯里兰卡": "Sri Lanka", "尼泊尔": "Nepal",
+	"柬埔寨": "Cambodia", "缅甸": "Myanmar", "老挝": "Laos", "文莱": "Brunei",
+	"立陶宛": "Lithuania", "爱沙尼亚": "Estonia", "拉脱维亚": "Latvia", "白俄罗斯": "Belarus",
+	"摩尔多瓦": "Moldova", "塞尔维亚": "Serbia", "克罗地亚": "Croatia", "斯洛文尼亚": "Slovenia",
+	"斯洛伐克": "Slovakia", "保加利亚": "Bulgaria", "格鲁吉亚": "Georgia", "亚美尼亚": "Armenia",
+	"阿塞拜疆": "Azerbaijan", "哈萨克斯坦": "Kazakhstan", "乌兹别克斯坦": "Uzbekistan",
+
+	"意大利": "Italy", "西班牙": "Spain", "新西兰": "New Zealand", "中国香港": "Hong Kong",
+	"中国台湾": "Taiwan", "中国澳门": "Macao", "中华人民共和国": "China",
+	"电信": "Telecom", "联通": "Unicom", "移动": "Mobile", "铁通": "Tietong",
+	"教育网": "CERNET", "鹏博士": "Dr. Peng", "长城宽带": "Great Wall Broadband",
+	"广电网": "Cable Network", "阿里云": "Alibaba Cloud", "腾讯云": "Tencent Cloud",
+	"华为云": "Huawei Cloud", "亚马逊云": "AWS", "谷歌云": "Google Cloud", "微软云": "Azure",
 }
 
 func placeName(lang, name string) string {
@@ -433,6 +454,15 @@ func placeName(lang, name string) string {
 		return en
 	}
 	return name
+}
+
+func hasHan(s string) bool {
+	for _, r := range s {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
+		}
+	}
+	return false
 }
 
 func uiText(lang, zh string) string {

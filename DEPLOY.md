@@ -1,4 +1,4 @@
-适用版本：**Go 2.4.2**（2026-12-03）
+适用版本：**Go 2.4.3**（2026-12-03）
 
 面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和前台功能见《使用手册》，后台账号、权限、审核、备份见《管理手册》。
 
@@ -158,12 +158,12 @@ cp -a /opt/myblog/MANUAL.md /opt/myblog/backup/$TS/MANUAL.md
 cp -a /opt/myblog/ADMIN_MANUAL.md /opt/myblog/backup/$TS/ADMIN_MANUAL.md
 cp -a /opt/myblog/DEPLOY.md /opt/myblog/backup/$TS/DEPLOY.md
 cp -a /opt/myblog/VERSION /opt/myblog/backup/$TS/VERSION
-cp -a /tmp/myblog-2.4.2-stage/myblog-linux-amd64 /opt/myblog/myblog
-cp -a /tmp/myblog-2.4.2-stage/static/. /opt/myblog/static/
-cp -a /tmp/myblog-2.4.2-stage/MANUAL.md /opt/myblog/MANUAL.md
-cp -a /tmp/myblog-2.4.2-stage/ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
-cp -a /tmp/myblog-2.4.2-stage/DEPLOY.md /opt/myblog/DEPLOY.md
-cp -a /tmp/myblog-2.4.2-stage/VERSION /opt/myblog/VERSION
+cp -a /tmp/myblog-2.4.3-stage/myblog-linux-amd64 /opt/myblog/myblog
+cp -a /tmp/myblog-2.4.3-stage/static/. /opt/myblog/static/
+cp -a /tmp/myblog-2.4.3-stage/MANUAL.md /opt/myblog/MANUAL.md
+cp -a /tmp/myblog-2.4.3-stage/ADMIN_MANUAL.md /opt/myblog/ADMIN_MANUAL.md
+cp -a /tmp/myblog-2.4.3-stage/DEPLOY.md /opt/myblog/DEPLOY.md
+cp -a /tmp/myblog-2.4.3-stage/VERSION /opt/myblog/VERSION
 systemctl start myblog
 curl -fsS http://127.0.0.1:8080/healthz
 ```

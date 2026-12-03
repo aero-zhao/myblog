@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.2** (2026-12-03)
+Applies to: **Go 2.4.3** (2026-12-03)
 
 For site owners and operators. Targets CentOS 7 / 2C2G single-node servers, and also works on other Linux hosts that can run a static Go binary. Visitor, editor and public features are in the **User Manual**; admin accounts, permissions, review and backups are in the **Admin Manual**.
 

@@ -387,7 +387,7 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 				meta := `<time>` + esc(created) + `</time>`
 				if st["guestbook_show_loc"] == "1" {
 					if loc := publicIPRegion(region); loc != "" {
-						meta = `<span class="gb-loc">📍 ` + esc(loc) + `</span>` + meta
+						meta = `<span class="gb-loc">📍 ` + esc(placeName(lang, loc)) + `</span>` + meta
 					}
 				}
 				list.WriteString(`<div class="gb-item"><span class="gb-ava">` + esc(firstGlyph(name)) + `</span><div class="gb-main"><div class="gb-top"><b>` + esc(name) + `</b><div class="gb-meta">` + meta + `</div></div><p class="gb-text">` + esc(content) + `</p></div></div>`)

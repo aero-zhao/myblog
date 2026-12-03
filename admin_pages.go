@@ -642,6 +642,7 @@ func (a *App) adminGuestbook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	lang := langFromRequest(r)
 	only := r.URL.Query().Get("only")
 	q := "SELECT id,name,contact,content,ip,ip_region,ua,created_at,visible FROM guestbook"
 	if only == "hidden" {
@@ -654,7 +655,7 @@ func (a *App) adminGuestbook(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var x Guestbook
 			if rows.Scan(&x.ID, &x.Name, &x.Contact, &x.Content, &x.IP, &x.IPRegion, &x.UA, &x.CreatedAt, &x.Visible) == nil {
-				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="fbcell">` + esc(x.Content) + `</td><td>` + esc(x.Contact) + `</td><td>` + esc(x.IP) + `</td><td class="region-cell">` + esc(adminIPRegion(x.IPRegion)) + `</td><td>` + esc(cutDate(x.CreatedAt)) + `</td><td>` + map[bool]string{true: "显示", false: "隐藏"}[x.Visible == 1] + `</td><td class="ops"><form method="post" action="/admin/guestbook/toggle"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini">切换</button></form><form method="post" action="/admin/guestbook/delete"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini danger" onclick="return confirm('删除？')">删除</button></form></td></tr>`)
+				list.WriteString(`<tr><td>` + strconv.FormatInt(x.ID, 10) + `</td><td>` + esc(x.Name) + `</td><td class="fbcell">` + esc(x.Content) + `</td><td>` + esc(x.Contact) + `</td><td>` + esc(x.IP) + `</td><td class="region-cell">` + esc(adminIPRegionLang(x.IPRegion, lang)) + `</td><td>` + esc(cutDate(x.CreatedAt)) + `</td><td>` + map[bool]string{true: "显示", false: "隐藏"}[x.Visible == 1] + `</td><td class="ops"><form method="post" action="/admin/guestbook/toggle"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini">切换</button></form><form method="post" action="/admin/guestbook/delete"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><button class="mini danger" onclick="return confirm('删除？')">删除</button></form></td></tr>`)
 			}
 		}
 		rows.Close()
@@ -940,7 +941,7 @@ func (a *App) adminAccess(w http.ResponseWriter, r *http.Request) {
 			var ip, last string
 			var n int
 			if ipRows.Scan(&ip, &n, &last) == nil {
-				loc := adminIPRegionCity(lookupIPRegion(ip))
+				loc := adminIPRegionCityLang(lookupIPRegion(ip), lang)
 				tipRows.WriteString(`<tr><td>` + esc(ip) + `</td><td class="meta adm-ip-region" title="` + esc(loc) + `">` + esc(loc) + `</td><td>` + strconv.Itoa(n) + `</td><td class="meta">` + esc(shortClock(last)) + `</td><td class="ops">` + accessRuleButtons(ip) + `</td></tr>`)
 			}
 		}

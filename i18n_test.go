@@ -50,6 +50,18 @@ func TestManualDocVisibility(t *testing.T) {
 	}
 }
 
+func TestAdminIPRegionEnglish(t *testing.T) {
+	if got := adminIPRegionLang("比利时|0|0|0|BE", "en"); got != "Belgium" {
+		t.Fatalf("adminIPRegionLang Belgium = %q", got)
+	}
+	if got := adminIPRegionLang("中国|江苏|南京|电信|CN", "en"); got != "Jiangsu · Telecom" {
+		t.Fatalf("adminIPRegionLang China = %q", got)
+	}
+	if got := adminIPRegionLang("伊朗|0|0|0|IR", "zh"); got != "伊朗" {
+		t.Fatalf("adminIPRegionLang zh = %q", got)
+	}
+}
+
 func TestManualHubVisibilityAndLanguage(t *testing.T) {
 	app := &App{Cfg: Config{BaseDir: "."}}
 	front := app.manualHubHTML(manualDocs[0], "zh", false)
@@ -95,5 +107,10 @@ func TestPlaceName(t *testing.T) {
 	}
 	if got := placeName("zh", "北京"); got != "北京" {
 		t.Fatalf("placeName zh = %q", got)
+	}
+	for zh, want := range map[string]string{"比利时": "Belgium", "伊朗": "Iran", "蒙古": "Mongolia", "意大利": "Italy"} {
+		if got := placeName("en", zh); got != want {
+			t.Fatalf("placeName(%q) = %q, want %q", zh, got, want)
+		}
 	}
 }

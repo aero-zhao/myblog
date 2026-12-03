@@ -185,43 +185,65 @@ func adminIPRegion(raw string) string {
 	return adminIPRegionText(raw, true)
 }
 
+func adminIPRegionLang(raw, lang string) string {
+	return adminIPRegionTextLang(raw, true, lang)
+}
+
 // adminIPRegionCity 给列表类表格使用，只保留国家/省/市，避免运营商撑宽列宽。
 func adminIPRegionCity(raw string) string {
 	return adminIPRegionText(raw, false)
 }
 
+func adminIPRegionCityLang(raw, lang string) string {
+	return adminIPRegionTextLang(raw, false, lang)
+}
+
 func adminIPRegionText(raw string, withISP bool) string {
+	return adminIPRegionTextLang(raw, withISP, "")
+}
+
+func adminIPRegionTextLang(raw string, withISP bool, lang string) string {
 	if strings.TrimSpace(raw) == "内网" {
-		return "内网"
+		return tr(lang, "内网", "Internal")
 	}
 	p := splitIPRegion(raw)
 	var locality []string
 	if isChinaRegion(p) {
 		if p.Province != "" {
-			locality = append(locality, trimRegionSuffix(p.Province))
+			locality = append(locality, placeName(lang, trimRegionSuffix(p.Province)))
 		}
-		city := trimRegionSuffix(p.City)
-		if city != "" && city != trimRegionSuffix(p.Province) {
+		city := placeName(lang, trimRegionSuffix(p.City))
+		if city != "" && city != placeName(lang, trimRegionSuffix(p.Province)) && !(lang == "en" && hasHan(city)) {
 			locality = append(locality, city)
 		}
 	} else {
 		if p.Country != "" {
-			locality = append(locality, countryDisplay(p))
+			country := placeName(lang, countryDisplay(p))
+			if lang == "en" && hasHan(country) {
+				country = "Other"
+			}
+			locality = append(locality, country)
 		}
 		if p.Province != "" {
-			locality = append(locality, trimRegionSuffix(p.Province))
+			province := placeName(lang, trimRegionSuffix(p.Province))
+			if !(lang == "en" && hasHan(province)) {
+				locality = append(locality, province)
+			}
 		}
-		city := trimRegionSuffix(p.City)
-		if city != "" && city != trimRegionSuffix(p.Province) {
+		city := placeName(lang, trimRegionSuffix(p.City))
+		if city != "" && city != placeName(lang, trimRegionSuffix(p.Province)) && !(lang == "en" && hasHan(city)) {
 			locality = append(locality, city)
 		}
 	}
 	out := strings.Join(locality, " · ")
 	if out == "" {
-		out = "未知"
+		out = tr(lang, "未知", "Unknown")
 	}
 	if withISP && p.ISP != "" {
-		out += " · " + p.ISP
+		isp := placeName(lang, p.ISP)
+		if !(lang == "en" && hasHan(isp)) {
+			out += " · " + isp
+		}
 	}
 	return out
 }
