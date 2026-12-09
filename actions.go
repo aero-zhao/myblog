@@ -306,7 +306,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -344,6 +344,11 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 			v = strconv.Itoa(n)
 		}
+		if k == "weather_lat" || k == "weather_lon" {
+			if _, err := strconv.ParseFloat(v, 64); err != nil {
+				continue
+			}
+		}
 		if k == "review_mode" {
 			if v == "some" {
 				v = "specific"
@@ -354,7 +359,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"

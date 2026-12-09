@@ -216,6 +216,10 @@ UC网盘
 直链下载
 其他`,
 	"trash_keep_days":    "30",
+	"weather_on":         "1",
+	"weather_city":       "北京",
+	"weather_lat":        "39.9042",
+	"weather_lon":        "116.4074",
 	"icp_no":             "",
 	"icp_url":            "https://beian.miit.gov.cn/",
 	"police_no":          "",

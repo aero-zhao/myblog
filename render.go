@@ -564,27 +564,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		mapSection + `</aside>`
 }
 
-func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string {
-	tagKeys := make([]string, 0, len(sum.Tags))
-	for k := range sum.Tags {
-		tagKeys = append(tagKeys, k)
-	}
-	sort.Slice(tagKeys, func(i, j int) bool {
-		if sum.Tags[tagKeys[i]] != sum.Tags[tagKeys[j]] {
-			return sum.Tags[tagKeys[i]] > sum.Tags[tagKeys[j]]
-		}
-		return tagKeys[i] < tagKeys[j]
-	})
-	if len(tagKeys) > 22 {
-		tagKeys = tagKeys[:22]
-	}
-	var tags strings.Builder
-	for i, k := range tagKeys {
-		tags.WriteString(`<a class="wtag wc` + strconv.Itoa(i%5) + `" href="/?tag=` + urlq(k) + `">` + esc(k) + `<em>` + strconv.Itoa(sum.Tags[k]) + `</em></a>`)
-	}
-	if tags.Len() == 0 {
-		tags.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无标签", "No tags yet")) + `</p>`)
-	}
+func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string) string {
 	var recent strings.Builder
 	for _, p := range sum.Recent {
 		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
@@ -600,12 +580,8 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string 
 		`<div class="winfo"><span>` + esc(tr(lang, "运行天数", "Days online")) + `</span><em class="p">` + strconv.Itoa(sum.Days) + `</em></div>` +
 		`</div></section>` +
 		`<section class="widget"><h3>` + esc(tr(lang, "最近更新", "Recent posts")) + `</h3><div class="wposts">` + recent.String() + `</div></section>` +
-		`<section class="widget"><h3>` + esc(tr(lang, "时间进度", "Time progress")) + `</h3><div class="wprog">` +
-		`<div class="wrow"><span>` + esc(tr(lang, "今日", "Today")) + `</span><div class="wbar"><i data-w="day"></i></div><b data-p="day">--</b></div>` +
-		`<div class="wrow"><span>` + esc(tr(lang, "本周", "This week")) + `</span><div class="wbar"><i data-w="week"></i></div><b data-p="week">--</b></div>` +
-		`<div class="wrow"><span>` + esc(tr(lang, "本月", "This month")) + `</span><div class="wbar"><i data-w="month"></i></div><b data-p="month">--</b></div>` +
-		`<div class="wrow"><span>` + esc(tr(lang, "今年", "This year")) + `</span><div class="wbar"><i data-w="year"></i></div><b data-p="year">--</b></div>` +
-		`</div></section><section class="widget"><h3>` + esc(tr(lang, "标签云", "Tag cloud")) + `</h3><div class="wcloud">` + tags.String() + `</div></section></aside>`
+		`<section class="widget"><h3>` + esc(tr(lang, "日历", "Calendar")) + `</h3>` + calendarHTML(lang) + `</section>` +
+		weather + `</aside>`
 }
 
 // footContactItem 是页脚里的一条联系信息；href 为空时渲染成纯文本。

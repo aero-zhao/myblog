@@ -525,7 +525,7 @@ func TestAdminPagerPrevNext(t *testing.T) {
 func TestRailInfoOmitsBuildNote(t *testing.T) {
 	st := Settings{"default_theme": "dark"}
 	sum := Summary{Total: 224, CatTotal: 10, TagTotal: 218, Days: 5, Start: "2026-11-27", Max: "2026-11-26 14:54:42"}
-	rail := frontRail(st, sum, nil, "zh", "/")
+	rail := frontRail(st, sum, nil, "zh", "/", "")
 	if strings.Contains(rail, "建于") || strings.Contains(rail, "最近更新 2026-11-26") {
 		t.Fatalf("build note should be removed from blog info: %s", rail)
 	}
