@@ -647,15 +647,9 @@ func footHTML(st Settings, lang string) string {
 	}
 	beian.WriteString(`</div>`)
 
-	title := strings.TrimSpace(st["site_title"])
-	copyText := "© " + strconv.Itoa(time.Now().Year())
-	if title != "" {
-		copyText += " " + title
-	}
-	// 版权行单独占一行，和备案号之间留出间距，避免两行挤在一起。
-	copyLine := `<span class="foot-copy">` + esc(copyText) + `</span>`
-	return `<div class="foot-main">` + left.String() +
-		`<div class="foot-block foot-block-end">` + beian.String() + copyLine + `</div></div>`
+	// 备案信息单独占一行并居中；版权行不再输出（站点名已在页头，重复显示显得啰嗦）。
+	beianLine := `<div class="foot-block foot-block-beian">` + beian.String() + `</div>`
+	return `<div class="foot-main">` + left.String() + beianLine + `</div>`
 }
 
 func feedbackTab(st Settings, lang string) string {
