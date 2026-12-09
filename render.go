@@ -608,39 +608,78 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path string) string 
 		`</div></section><section class="widget"><h3>` + esc(tr(lang, "标签云", "Tag cloud")) + `</h3><div class="wcloud">` + tags.String() + `</div></section></aside>`
 }
 
+// footContactItem 是页脚里的一条联系信息；href 为空时渲染成纯文本。
+type footContactItem struct {
+	key   string
+	value string
+	href  string
+}
+
 func footHTML(st Settings, lang string) string {
-	var b strings.Builder
+	var items []footContactItem
 	if email := strings.TrimSpace(st["contact_email"]); email != "" {
-		b.WriteString(`<a href="mailto:` + esc(email) + `">📮 ` + esc(email) + `</a>`)
+		items = append(items, footContactItem{tr(lang, "邮箱", "Email"), email, "mailto:" + email})
 	}
 	if qq := strings.TrimSpace(st["contact_qq"]); qq != "" {
-		b.WriteString(`<span>QQ：` + esc(qq) + `</span>`)
+		items = append(items, footContactItem{"QQ", qq, ""})
 	}
 	if wx := strings.TrimSpace(st["contact_wechat"]); wx != "" {
-		b.WriteString(`<span>` + esc(tr(lang, "微信", "WeChat")) + `：` + esc(wx) + `</span>`)
+		items = append(items, footContactItem{tr(lang, "微信", "WeChat"), wx, ""})
 	}
 	if other := strings.TrimSpace(st["contact_other"]); other != "" {
-		b.WriteString(`<span>` + esc(other) + `</span>`)
+		items = append(items, footContactItem{tr(lang, "其他", "Other"), other, ""})
 	}
+
+	var left strings.Builder
+	left.WriteString(`<div class="foot-block"><span class="foot-h">` + esc(tr(lang, "联系", "Contact")) + `</span><div class="foot-items">`)
+	if len(items) == 0 {
+		left.WriteString(`<span class="foot-item"><b>` + esc(tr(lang, "个人技术博客 · 精简、稳定、可迁移", "Personal tech blog · lean, stable, portable")) + `</b></span>`)
+	}
+	for i, it := range items {
+		if i > 0 {
+			left.WriteString(`<span class="foot-sep" aria-hidden="true">·</span>`)
+		}
+		if it.href != "" {
+			left.WriteString(`<a class="foot-item" href="` + esc(it.href) + `"><span>` + esc(it.key) + `</span><b>` + esc(it.value) + `</b></a>`)
+		} else {
+			left.WriteString(`<span class="foot-item"><span>` + esc(it.key) + `</span><b>` + esc(it.value) + `</b></span>`)
+		}
+	}
+	left.WriteString(`</div></div>`)
+
+	var beian strings.Builder
+	beian.WriteString(`<div class="foot-beian">`)
+	wrote := false
 	if icp := strings.TrimSpace(st["icp_no"]); icp != "" {
 		u := normURL(st["icp_url"])
 		if u == "" {
 			u = "https://beian.miit.gov.cn/"
 		}
-		b.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener">` + esc(icp) + `</a>`)
+		beian.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener noreferrer">` + esc(icp) + `</a>`)
+		wrote = true
 	}
 	if police := strings.TrimSpace(st["police_no"]); police != "" {
-		u := normURL(st["police_url"])
-		if u != "" {
-			b.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener">` + esc(police) + `</a>`)
-		} else {
-			b.WriteString(`<span>` + esc(police) + `</span>`)
+		if wrote {
+			beian.WriteString(`<span class="foot-sep" aria-hidden="true">·</span>`)
 		}
+		if u := normURL(st["police_url"]); u != "" {
+			beian.WriteString(`<a href="` + esc(u) + `" target="_blank" rel="noopener noreferrer">` + esc(police) + `</a>`)
+		} else {
+			beian.WriteString(`<span>` + esc(police) + `</span>`)
+		}
+		wrote = true
 	}
-	if b.Len() == 0 {
-		b.WriteString(`<span>` + esc(tr(lang, "个人技术博客 · 精简、稳定、可迁移", "Personal tech blog · lean, stable, portable")) + `</span>`)
+	beian.WriteString(`</div>`)
+
+	title := strings.TrimSpace(st["site_title"])
+	copyText := "© " + strconv.Itoa(time.Now().Year())
+	if title != "" {
+		copyText += " " + title
 	}
-	return b.String()
+	// 版权行单独占一行，和备案号之间留出间距，避免两行挤在一起。
+	copyLine := `<span class="foot-copy">` + esc(copyText) + `</span>`
+	return `<div class="foot-main">` + left.String() +
+		`<div class="foot-block foot-block-end">` + beian.String() + copyLine + `</div></div>`
 }
 
 func feedbackTab(st Settings, lang string) string {

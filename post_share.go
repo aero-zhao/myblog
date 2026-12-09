@@ -97,12 +97,12 @@ func (a *App) postShareHTML(p *Post, u *User, lang string) string {
 		if opts.Len() > 0 {
 			add = `<form method="post" action="/admin/post/grant" class="formrow post-share-add"><input type="hidden" name="back" value="post"><input type="hidden" name="post_id" value="` + strconv.FormatInt(p.ID, 10) + `"><label>` + esc(tr(lang, "选择账号", "Account")) + `<select name="user_id" required><option value="">` + esc(tr(lang, "请选择账号", "Select an account")) + `</option>` + opts.String() + `</select></label><button class="btn" type="submit">` + esc(tr(lang, "添加授权", "Add grant")) + `</button></form>`
 		} else {
-			add = `<p class="meta">` + esc(tr(lang, "没有可授权的启用账号。", "No enabled accounts available to grant.")) + `</p>`
+			add = `<p class="meta">` + esc(tr(lang, "没有可授权的启用账号。先到 ", "No enabled accounts available to grant. Create one in ")) + `<a href="/admin/users">` + esc(tr(lang, "用户管理", "Users")) + `</a>` + esc(tr(lang, " 添加，再回来授权。", " first, then come back.")) + `</p>`
 		}
 	} else {
 		add = `<p class="meta">` + esc(tr(lang, "只有作者本人或管理员可以新增或撤销授权。", "Only the author or an admin can add or revoke grants.")) + `</p>`
 	}
-	return `<section class="panel form post-share"><h2>` + esc(tr(lang, "共享编辑权限", "Shared editing")) + ` <span class="adm-hint">` + esc(tr(lang, "只增加编辑权，不改变文章署名", "Adds edit permission without changing authorship")) + `</span></h2>` +
+	return `<section class="panel form post-share" id="post-share"><h2>` + esc(tr(lang, "共享编辑权限", "Shared editing")) + ` <span class="adm-hint">` + esc(tr(lang, "只增加编辑权，不改变文章署名", "Adds edit permission without changing authorship")) + `</span></h2>` +
 		`<p class="meta">` + esc(tr(lang, "被授权账号可以修改正文、分类和下载资源，不能删除文章或继续授权。", "Granted accounts can edit the body, category and downloads, but cannot delete the post or grant others.")) + `</p>` +
 		`<div class="adm-table"><table class="tbl"><thead><tr><th>` + esc(tr(lang, "账号", "Account")) + `</th><th>` + esc(tr(lang, "授权人", "Grantor")) + `</th><th>` + esc(tr(lang, "时间", "Date")) + `</th><th>` + esc(tr(lang, "操作", "Action")) + `</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` + add + `</section>`
 }

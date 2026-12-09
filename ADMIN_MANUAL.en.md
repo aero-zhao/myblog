@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.5** (2026-12-03)
+Applies to: **Go 2.4.6** (2026-12-09)
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -104,6 +104,8 @@ Each post supports up to 20 download rows, each independently enabled.
 
 A post can be shared with other accounts:
 
+- Entry point: **Shared editing (N)** next to the save button in the post editor jumps to the grant table at the bottom; it only appears for saved posts.
+- The account dropdown lists enabled accounts only, excluding yourself and the post author; when none qualify it points to **Users**.
 - The author and administrators can grant or revoke sharing, change the date and delete the post.
 - Grantees can edit the body, category and downloads but cannot change the author, delete or re-share.
 - Shared posts show a **Shared** marker in the grantee's list.

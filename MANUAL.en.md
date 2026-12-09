@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.5** (2026-12-03)
+Applies to: **Go 2.4.6** (2026-12-09)
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -136,9 +136,10 @@ The administrator maintains **Enabled / Disabled** and **Requires review** in **
 
 A post can be shared with other accounts:
 
-1. Open the post editor and choose an account in **Shared editing**.
-2. Click **Add grant**; revoke it from the same table with **Revoke**.
-3. Shared posts show a **Shared** marker after the author name in the list.
+1. Make sure an enabled account exists under **Users** (the grant list excludes yourself and the post author).
+2. Open an **existing** post, click **Edit**, then use **Shared editing (N)** next to the save button; the panel sits at the bottom of the page.
+3. Choose an account and click **Add grant**; revoke it from the same table with **Revoke**.
+4. Grantees see a **Shared** marker after the author name in the list; clicking it jumps straight to that post's grants.
 
 | Identity | Permissions |
 |---|---|

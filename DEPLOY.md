@@ -1,4 +1,4 @@
-适用版本：**Go 2.4.5**（2026-12-03）
+适用版本：**Go 2.4.6**（2026-12-09）
 
 面向站长和运维人员。适用于 CentOS 7 / 2C2G 单机，也适用于其它能运行静态 Go 二进制的 Linux。访客、编辑和前台功能见《使用手册》，后台账号、权限、审核、备份见《管理手册》。
 
@@ -268,6 +268,17 @@ sudo DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
 - `acme.sh --install-cert --reloadcmd "nginx -t && systemctl reload nginx"` 自动续期后重载。
 
 如果 Nginx 版本低于 1.19，删掉 `ssl_reject_handshake`，或用 nginx.org 官方源升级。
+
+443 端口还没在安全组放行时，先用 `SKIP_HTTPS=1` 把证书签下来，站点继续用 HTTP 提供服务；等放行后再切 HTTPS 配置：
+
+```bash
+sudo SKIP_HTTPS=1 DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
+# 安全组放行 443/TCP 后
+sed "s/__DOMAIN__/blog.example.com/g" deploy/nginx/myblog-https.conf > /etc/nginx/conf.d/myblog.conf
+nginx -t && systemctl reload nginx
+```
+
+只改 Nginx 不改 `.env` 会出现「域名访问 403、IP 访问正常」：`MYBLOG_ALLOWED_HOSTS` 还是旧 IP。改完 `.env` 要 `systemctl restart myblog`。
 
 启用 HTTPS 后在 `/opt/myblog/.env` 设置：
 

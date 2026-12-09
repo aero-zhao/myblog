@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.5** (2026-12-03)
+Applies to: **Go 2.4.6** (2026-12-09)
 
 For site owners and operators. Targets CentOS 7 / 2C2G single-node servers, and also works on other Linux hosts that can run a static Go binary. Visitor, editor and public features are in the **User Manual**; admin accounts, permissions, review and backups are in the **Admin Manual**.
 
@@ -273,6 +273,17 @@ Key behaviour:
 - `acme.sh --install-cert --reloadcmd "nginx -t && systemctl reload nginx"` reloads after renewal.
 
 If Nginx is older than 1.19, remove `ssl_reject_handshake` or upgrade from nginx.org.
+
+If 443 is not yet allowed in the security group, obtain the certificate first with `SKIP_HTTPS=1` and keep serving over HTTP; switch to the HTTPS config once the port is open:
+
+```bash
+sudo SKIP_HTTPS=1 DOMAIN=blog.example.com EMAIL=you@example.com bash deploy/ssl/issue-cert.sh
+# after allowing 443/TCP
+sed "s/__DOMAIN__/blog.example.com/g" deploy/nginx/myblog-https.conf > /etc/nginx/conf.d/myblog.conf
+nginx -t && systemctl reload nginx
+```
+
+Changing only Nginx without `.env` produces "403 on the domain, fine on the IP": `MYBLOG_ALLOWED_HOSTS` still lists the old IP. Restart the service after editing `.env`.
 
 After enabling HTTPS, set in `/opt/myblog/.env`:
 

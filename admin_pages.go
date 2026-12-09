@@ -107,7 +107,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		authorCell := esc(p.Author)
 		if p.AuthorID != u.ID && sharedIDs[p.ID] {
-			authorCell += ` <span class="status-badge muted">` + esc(tr(lang, "共享", "Shared")) + `</span>`
+			authorCell += ` <a class="status-badge muted" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `#post-share" title="` + esc(tr(lang, "我以共享编辑身份参与维护", "I maintain this post as a shared editor")) + `">` + esc(tr(lang, "共享", "Shared")) + `</a>`
 		}
 		rows.WriteString(`<tr><td class="pick"><input type="checkbox" name="ids" value="` + strconv.FormatInt(p.ID, 10) + `"></td><td>` + strconv.FormatInt(p.ID, 10) + `</td><td><a href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></td><td>` + esc(p.Category) + `</td><td>` + authorCell + `</td><td>` + state + `</td><td>` + esc(cutDate(p.CreatedAt)) + `</td><td class="ops"><a class="mini" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">编辑</a><a class="mini" href="/admin/links?post_id=` + strconv.FormatInt(p.ID, 10) + `">资源</a></td></tr>`)
 	}
@@ -493,6 +493,11 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 	if p.ID == 0 {
 		guideOpen = " open"
 	}
+	// 编辑已有文章时，在保存按钮旁给出共享编辑的入口（面板在页面底部，容易被长正文挡住）。
+	shareLink := ""
+	if p.ID > 0 {
+		shareLink = ` <a class="mini" href="#post-share">` + esc(tr(langFromRequest(r), "共享编辑", "Shared editing")) + `（` + strconv.Itoa(len(postGrants(a.DB, p.ID))) + `）</a>`
+	}
 	body := `<form method="post" action="/admin/post/save" class="panel form"><input type="hidden" name="id" value="` + editID + `">` +
 		`<div class="formrow"><label>标题<input name="title" value="` + esc(p.Title) + `" required maxlength="200"></label><label>分类<select name="category">` + catOpts.String() + `</select></label><label>发布日期<input name="created_at" value="` + esc(p.CreatedAt) + `" placeholder="2026-11-30 10:00"></label></div>` +
 		`<label>摘要<textarea name="summary" rows="2" maxlength="300">` + esc(p.Summary) + `</textarea></label>` +
@@ -502,7 +507,7 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		`<label>正文<textarea name="content" rows="22" class="code-editor" placeholder="Markdown：## 标题、1. 步骤、代码块、- 列表；新文章已填入默认模板，可直接替换。">` + esc(editContent) + `</textarea></label>` +
 		`<div class="chk"><label><input type="checkbox" name="published" value="1"` + checked(p.Published == 1) + `>发布</label></div>` +
 		`<h3>下载资源</h3><div id="dlRows">` + dlRows.String() + `</div><button type="button" class="mini" id="dlAdd">+ 添加下载项</button>` +
-		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a></div></form>` +
+		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a>` + shareLink + `</div></form>` +
 		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
 	_ = p
 	_ = id
