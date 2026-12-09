@@ -279,6 +279,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminSystem(w, r)
 	case path == "/admin/ipdb":
 		a.adminIPDB(w, r)
+	case path == "/admin/https":
+		a.adminHTTPS(w, r)
 	case path == "/admin/logs":
 		a.adminLogs(w, r)
 	case path == "/admin/access":

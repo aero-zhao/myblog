@@ -206,6 +206,22 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminSystemExpand(w, r, u)
 	case "/admin/ipdb/save":
 		a.saveIPDBConfig(w, r, u)
+	case "/admin/https/issue":
+		a.adminHTTPSAction(w, r, u, "issue")
+	case "/admin/https/install":
+		a.adminHTTPSAction(w, r, u, "install")
+	case "/admin/https/enable":
+		a.adminHTTPSAction(w, r, u, "enable")
+	case "/admin/https/disable":
+		a.adminHTTPSAction(w, r, u, "disable")
+	case "/admin/https/force":
+		a.adminHTTPSAction(w, r, u, "force")
+	case "/admin/https/renew":
+		a.adminHTTPSAction(w, r, u, "renew")
+	case "/admin/https/autorenew":
+		a.adminHTTPSAction(w, r, u, "autorenew")
+	case "/admin/https/config":
+		a.adminHTTPSAction(w, r, u, "config")
 	case "/admin/ipdb/update":
 		a.updateIPDBAction(w, r, u)
 	case "/admin/ipdb/rollback":

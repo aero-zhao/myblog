@@ -1,4 +1,4 @@
-Applies to: **Go 2.4.8** (2026-12-09)
+Applies to: **Go 2.5.0** (2026-12-09)
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -14,6 +14,7 @@ This manual is for administrators and editors. It explains every admin page, the
 6. Site settings
 7. Analytics and IP policy
 8. System status and logs
+8b. Domain & HTTPS
 9. Backup, restore and migration
 10. Language and Manual Center
 11. Launch checklist
@@ -220,6 +221,25 @@ Do not blacklist `*`; whitelisting `*` disables the security policy.
 **Logs** configures level, maximum file size, rotation count, retention and cleanup interval, and shows recent lines. The level is currently stored as configuration only; the standard library still writes every line and level filtering is not implemented.
 
 Restarting the app, changing ports, expanding disks and systemd operations are server tasks covered by the Deployment Manual; the admin page only shows status and provides entry points.
+
+## 8b. Domain & HTTPS
+
+**Site → Domain & HTTPS** brings certificate issuance, enabling 443 and renewal into the admin, so you no longer need to SSH in. It requires Nginx proxy mode (`MYBLOG_MODE=nginx`) and a process running as root.
+
+The status table shows the domain, listen address, Nginx config path, whether 443 is bound, certificate subject and expiry with days left, acme.sh path, certificate authority, renewal job, and the 443/80 probes. Fewer than 20 days left triggers a reminder; an expired certificate is highlighted in red.
+
+The workflow has four steps:
+
+1. **Issue certificate** runs `acme.sh --issue` with HTTP-01 validation against `/var/www/acme` by default. Port 80 must be reachable and the domain must point here.
+2. **Install to Nginx** copies the certificate to `/etc/nginx/ssl/<domain>/fullchain.pem` and `privkey.pem`, and registers the post-renewal reload command.
+3. **Enable HTTPS** writes the full config: 443 listener, www redirect, 444 for IP and unknown hosts, ACME directory always open. The old file is backed up as `.bak-<timestamp>` and a failed `nginx -t` rolls it back.
+4. Tick **Redirect all port 80 traffic to HTTPS** to force HTTPS. It is refused while the 443 probe fails, so the site cannot be locked out.
+
+**Renew now** forces a renewal; **Repair auto renewal** checks and restores the cron job (`35 5,11,17,23 * * *`) and re-registers the reload command. **Disable HTTPS** returns to port 80 only and keeps the certificate.
+
+**Advanced settings** edits the acme.sh path, certificate authority (letsencrypt / zerossl / buypass), ACME challenge directory and certificate directory, so moving servers needs no code change. Every action result, including the tail of the acme.sh output, appears under **Last action**.
+
+While the cloud security group blocks 443, HTTPS works locally on the server but not from outside; leave forced HTTPS off and keep HTTP alongside it.
 
 ## 9. Backup, restore and migration
 

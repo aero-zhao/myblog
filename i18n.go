@@ -16,7 +16,8 @@ var uiEN = map[string]string{
 	"账户安全": "Account security", "反馈建议": "Feedback", "留言板": "Guestbook",
 	"友链申请": "Link requests", "友情链接": "Friend links", "访问统计": "Analytics",
 	"站点设置": "Site settings", "IP 地址库": "IP database", "系统与服务": "System & services",
-	"运行日志": "Logs", "备份与迁移": "Backup & migration", "部署手册": "Deployment guide",
+	"域名与 HTTPS": "Domain & HTTPS",
+	"运行日志":      "Logs", "备份与迁移": "Backup & migration", "部署手册": "Deployment guide",
 	"查看前台 ↗": "View site ↗", "看前台": "View site", "退出登录": "Sign out",
 	"管理员": "Administrator", "编辑": "Editor", "站长 · 管理员": "Owner · Administrator",
 	"admin（站长）": "admin (owner)", "概览": "Overview", "系统服务": "System services",
@@ -306,6 +307,23 @@ var uiEN = map[string]string{
 	"上次恢复：": "Last restore: ", "恢复完成": "Restore completed",
 	"成功（手动）：": "Success (manual): ", "｜ 状态：": "｜ Status: ", "｜ 版本：": "｜ Version: ",
 	"｜ 应用监听": "｜ app listens on", "｜ 文件系统：": "｜ filesystem: ",
+
+	// Domain & HTTPS page
+	"证书申请、443 启用与自动续签都在这里": "Issue certificates, enable 443 and manage renewal here",
+	"证书与端口状态":              "Certificate and port status", "站点域名": "Site domain",
+	"HTTPS 状态": "HTTPS status", "证书": "Certificate", "证书文件": "Certificate files",
+	"签发机构": "Certificate authority", "自动续签": "Auto renewal", "443 探测": "443 probe",
+	"第一步：申请证书": "Step 1: Issue the certificate", "第二步：启用 HTTPS": "Step 2: Enable HTTPS",
+	"申请证书": "Issue certificate", "安装到 Nginx": "Install to Nginx", "立即续签": "Renew now",
+	"启用 HTTPS": "Enable HTTPS", "重新生成 443 配置": "Regenerate 443 config",
+	"关闭 HTTPS": "Disable HTTPS", "修复自动续签": "Repair auto renewal",
+	"回退到 HTTP": "Revert to HTTP", "最近一次操作": "Last action",
+	"未启用（只有 80 端口）": "Disabled (port 80 only)", "已启用 443 监听": "443 listener enabled",
+	"尚未安装证书": "No certificate installed", "未安装": "Not installed",
+	"未找到 acme.sh（需在服务器执行 curl https://get.acme.sh | sh）": "acme.sh not found (run curl https://get.acme.sh | sh on the server)",
+	"未检测到自动续签任务":                                         "No auto-renewal job detected",
+	"未找到配置文件":                                            "Config file not found", "可连接": "reachable", "不可达": "unreachable",
+	"把 80 端口全部 301 跳到 HTTPS": "Redirect all port 80 traffic to HTTPS",
 
 	// Front-end form errors and notices
 	"需要管理员权限": "Administrator permission required", "设置已保存": "Settings saved",

@@ -118,6 +118,7 @@ textarea{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px;line-hei
 .tbl .ops .inline{display:inline-flex;align-items:center;gap:4px;margin-right:6px}
 .tbl .ops .inline input,.tbl .ops .inline select{width:auto;max-width:120px;padding:2px 6px;font-size:12px}
 .formrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 14px;align-items:end}
+.btnrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 2px}
 .formrow label{margin-bottom:0}
 .formrow .btn{justify-self:start}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 14px}

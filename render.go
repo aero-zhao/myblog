@@ -757,6 +757,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 		{"站点", []item{
 			{"settings", "/admin/settings", "站点设置", 0},
 			{"ipdb", "/admin/ipdb", "IP 地址库", 0},
+			{"https", "/admin/https", "域名与 HTTPS", 0},
 			{"system", "/admin/system", "系统与服务", 0},
 			{"logs", "/admin/logs", "运行日志", 0},
 			{"backup", "/admin/backup", "备份与迁移", 0},
@@ -765,7 +766,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 			{"manual", "/admin/manual", "手册中心", 0},
 		}},
 	}
-	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "ipdb": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
+	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "ipdb": true, "https": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
 	logo := ""
 	if v := normLogo(st["site_logo"]); v != "" {
 		logo = `<span class="adm-logo"><img src="` + esc(v) + `" alt=""></span>`
