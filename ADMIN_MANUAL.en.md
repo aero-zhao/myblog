@@ -1,4 +1,4 @@
-Applies to: **Go 2.5.0** (2026-12-09)
+Applies to: **Go 2.5.1** (2026-12-09)
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 

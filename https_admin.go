@@ -630,6 +630,8 @@ func (a *App) adminHTTPS(w http.ResponseWriter, r *http.Request) {
 		t("写入 HTTPS 版 Nginx 配置并 reload？", "Write the HTTPS Nginx config and reload?") + `')"><div class="btnrow"><button class="btn" type="submit">` + enableLabel + `</button></div></form>` +
 		`<form method="post" action="/admin/https/force" class="form"><label class="chk"><input type="checkbox" name="https_force" value="1"` + checked(st["https_force"] == "1") + `>` +
 		t("把 80 端口全部 301 跳到 HTTPS（443 未放行时不要勾选）", "Redirect all port 80 traffic to HTTPS (keep unchecked while 443 is blocked)") +
+		`</label><label class="chk"><input type="checkbox" name="https_force_anyway" value="1">` +
+		t("443 探测不可达时仍强制开启（我已在安全组放行，只是服务器回连不通）", "Force it even when the 443 probe fails (I already opened it in the security group)") +
 		`</label><button class="btn ghost" type="submit">` + t("保存跳转设置", "Save redirect setting") + `</button></form>` +
 		`<p class="meta">` + t("当前检测到 443：", "Current 443 probe: ") + `<b>` + esc(portText(s.Port443, lang)) + `</b>` +
 		t("。云安全组未放行时保持不勾选，HTTP 与 HTTPS 可以同时可用。", ". While the security group blocks it, leave this unchecked so HTTP keeps working.") + `</p></section>` +
@@ -720,8 +722,10 @@ func (a *App) adminHTTPSAction(w http.ResponseWriter, r *http.Request, u *User, 
 		a.redirectHTTPS(w, r, nil, "已回退到 HTTP，证书文件保留")
 	case "force":
 		force := r.FormValue("https_force") == "1"
-		if force && readHTTPSStatus(a, getSettings(a.DB)).Port443 != "可连接" {
-			a.redirectHTTPS(w, r, fmt.Errorf("443 端口探测不可达，先放行云安全组 443/TCP 再开启强制跳转"), "")
+		// 服务器回连自己的公网 IP 常被安全组拦掉，探测不可达不代表外网不可用，
+		// 所以留一个显式确认开关，避免误锁站点也避免永远打不开强制跳转。
+		if force && readHTTPSStatus(a, getSettings(a.DB)).Port443 != "可连接" && r.FormValue("https_force_anyway") != "1" {
+			a.redirectHTTPS(w, r, fmt.Errorf("443 端口探测不可达：先放行云安全组 443/TCP；若确认已放行，请勾选「探测不可达时仍强制开启」再保存"), "")
 			return
 		}
 		val := "0"
