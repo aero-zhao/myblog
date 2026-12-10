@@ -165,6 +165,7 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 }
 .wposts { display:flex; flex-direction:column; }
 .wpost { border-left:1px solid var(--line); padding:6px 0 6px 12px; border-bottom:0; }
+.wpost,.wpost span,.wpost b { text-decoration:none; }
 .wpost:hover { border-left-color:var(--accent); }
 .wpost .pcode { display:block; margin-bottom:2px; font-size:9.5px; color:var(--muted); }
 .wpost b { color:var(--text); font-size:12.5px; line-height:1.5; }
