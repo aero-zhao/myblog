@@ -740,9 +740,14 @@ func footHTML(st Settings, lang string) string {
 	}
 	beian.WriteString(`</div>`)
 
-	// 备案信息单独占一行并居中；版权行不再输出（站点名已在页头，重复显示显得啰嗦）。
-	beianLine := `<div class="foot-block foot-block-beian">` + beian.String() + `</div>`
-	return `<div class="foot-main">` + left.String() + beianLine + unionBadge(st, lang) + `</div>`
+	// 底部一行：联盟标识靠左，备案信息保持页面正中；窄屏改为上下两行，备案在上。
+	beianLine := `<div class="foot-beian">` + beian.String() + `</div>`
+	bottomCls := "foot-bottom"
+	if st["feedback_on"] == "1" {
+		bottomCls += " has-fbtab"
+	}
+	bottom := `<div class="` + bottomCls + `"><div class="foot-bottom-union">` + unionBadge(st, lang) + `</div>` + beianLine + `<span class="foot-bottom-pad" aria-hidden="true"></span></div>`
+	return `<div class="foot-main">` + left.String() + bottom + `</div>`
 }
 
 // unionBadge 是页脚的联盟标识：一张小图 + 外链，可在站点设置里换图、换地址或整体关掉。
@@ -758,9 +763,9 @@ func unionBadge(st Settings, lang string) string {
 	alt := tr(lang, "联盟成员站点", "Member of the webring")
 	pic := `<img src="` + esc(img) + `" alt="` + esc(alt) + `" width="140" loading="lazy" decoding="async">`
 	if href == "" {
-		return `<div class="foot-union-line"><span class="foot-union">` + pic + `</span></div>`
+		return `<span class="foot-union">` + pic + `</span>`
 	}
-	return `<div class="foot-union-line"><a class="foot-union" href="` + esc(href) + `" target="_blank" rel="noopener noreferrer nofollow" title="` + esc(alt) + `">` + pic + `</a></div>`
+	return `<a class="foot-union" href="` + esc(href) + `" target="_blank" rel="noopener noreferrer nofollow" title="` + esc(alt) + `">` + pic + `</a>`
 }
 
 func feedbackTab(st Settings, lang string) string {

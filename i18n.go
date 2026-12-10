@@ -234,7 +234,7 @@ var uiEN = map[string]string{
 	"ICP 备案号": "ICP number", "ICP 链接": "ICP link", "公安备案链接": "Police registration link",
 	"GitHub 仓库地址（留空隐藏右上角入口）": "GitHub repository URL (leave blank to hide the header link)",
 	"页脚联盟标识": "Footer webring badge", "联盟标识链接": "Webring badge link", "联盟标识图片": "Webring badge image",
-	"联盟标识固定在页脚最下方、保持原图比例显示；图片建议宽度 140px 左右、深色背景也清晰。留空链接时只显示图片不可点击。": "The webring badge sits at the very bottom of the footer and keeps the image aspect ratio; roughly 140px wide reads best on a dark background. Leave the link empty to show the image only.",
+	"联盟标识在页脚底部靠左，与备案号同一行；图片按原比例显示，建议宽度 140px 左右、深色背景也清晰。留空链接时只显示图片不可点击。": "The webring badge sits at the bottom left of the footer, on the same line as the ICP filing number, and keeps the image aspect ratio; roughly 140px wide reads best on a dark background. Leave the link empty to show the image only.",
 	"右上角友链补充（每行 名称 | 链接）":           "Extra friend links (one per line: name | URL)",
 	"下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）": "Download drive options (one per line; leave blank for defaults)",
 	"回收站保留天数（0 表示不自动清理，默认 30 天）":    "Trash retention days (0 = never auto-delete; default 30)",
