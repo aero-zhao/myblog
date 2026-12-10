@@ -1328,3 +1328,73 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
   html[data-theme="sepia"] .dock-sec, html[data-theme="sepia"] .dock-name i,
   html[data-theme="sepia"] .dock-cat, html[data-theme="sepia"] .dock-nav-a { text-shadow:none; }
 }
+
+/* ============================================================================
+   2.11.3：顶栏从「横贯中栏的实底带」改成右上角一枚悬浮玻璃胶囊
+   ============================================================================ */
+
+/* 实底、分隔线、扫光一起撤掉：中栏顶部重新露出照片 */
+html[data-bg]:not([data-bg="plain"]) .mast { background:none; }
+
+@media (min-width:761px) {
+  .mast {
+    height:auto; min-height:0; padding-top:13px; padding-bottom:0;
+    background:none; border-bottom:0; box-shadow:none;
+    pointer-events:none;
+  }
+  .mast::after { display:none; }
+  .mast .site-tools { pointer-events:auto; }
+
+  /* 工具条本体：和左右两栏同一套玻璃，浮在照片上，而不是压出一条黑带 */
+  .mast .mast-tools {
+    gap:2px; height:34px; padding:0 7px;
+    border:1px solid color-mix(in srgb,var(--dock-line) 60%,transparent);
+    border-radius:999px;
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--dock) 92%,transparent),
+      color-mix(in srgb,var(--dock) 84%,transparent));
+    box-shadow:0 18px 36px -22px rgba(0,0,0,.85),
+               inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent);
+  }
+  .mast .mast-tools .fmenu { margin-left:0; }
+
+  /* 胶囊内统一走 dock 色板，浅色主题下不会出现白块压在深胶囊上 */
+  .mast .mast-tools .tool-link,
+  .mast .mast-tools .fmenu-btn,
+  .mast .mast-tools .lang-pill,
+  .mast .mast-tools .theme-opt { color:var(--dock-muted); background:transparent; }
+  .mast .mast-tools .tool-link { height:26px; border:0; border-radius:999px; }
+  .mast .mast-tools .fmenu-btn { height:26px; padding:0 8px; border-color:transparent; font-size:12px; }
+  .mast .mast-tools .fmenu-btn em {
+    background:color-mix(in srgb,var(--accent) 22%,transparent);
+    border-color:color-mix(in srgb,var(--accent) 34%,transparent);
+    color:color-mix(in srgb,var(--accent) 90%,#fff 10%);
+  }
+  .mast .mast-tools .tool-link:hover,
+  .mast .mast-tools .fmenu-btn:hover,
+  .mast .mast-tools .fmenu.open .fmenu-btn,
+  .mast .mast-tools .lang-pill:hover,
+  .mast .mast-tools .theme-opt:hover {
+    background:color-mix(in srgb,var(--dock-panel) 82%,transparent);
+    border-color:transparent; color:var(--dock-text);
+  }
+  .mast .mast-tools .tool-sep {
+    height:14px; background:color-mix(in srgb,var(--dock-line) 75%,transparent);
+  }
+  .mast .mast-tools .lang-seg,
+  .mast .mast-tools .theme-seg {
+    border-color:color-mix(in srgb,var(--dock-line) 62%,transparent);
+    border-radius:999px;
+    background:color-mix(in srgb,var(--dock-panel) 46%,transparent);
+  }
+  .mast .mast-tools .lang-pill { height:26px; font-size:10.5px; }
+  .mast .mast-tools .theme-opt { height:26px; font-size:11px; }
+  .mast .mast-tools .theme-opt + .theme-opt {
+    border-left-color:color-mix(in srgb,var(--dock-line) 55%,transparent);
+  }
+  .mast .mast-tools .lang-pill.on,
+  .mast .mast-tools .theme-opt.on {
+    background:color-mix(in srgb,var(--accent) 90%,transparent);
+    color:var(--accent-ink); box-shadow:none;
+  }
+}
