@@ -1179,12 +1179,15 @@ func cdockIcon(name string) string {
 // ---------- 2.12.0 动效层 + 背景音乐 ----------
 
 // animForTheme 是没有显式选择时，每套主题默认配的动效。
+// 2.13.0 起四套主题各配一种，互不重复：深色=星光，浅色=柔光，护眼=浮尘，樱花=花瓣。
 func animForTheme(theme string) string {
 	switch normalizeTheme(theme) {
 	case "sakura":
 		return "petals"
-	case "light", "sepia":
+	case "light":
 		return "orbs"
+	case "sepia":
+		return "dust"
 	}
 	return "stars"
 }
@@ -1192,7 +1195,7 @@ func animForTheme(theme string) string {
 // normalizeAnimSetting 把后台提交的动效值收敛到白名单，非法值回到 auto。
 func normalizeAnimSetting(v string) string {
 	switch v = strings.ToLower(strings.TrimSpace(v)); v {
-	case "off", "petals", "stars", "orbs":
+	case "off", "petals", "stars", "orbs", "dust":
 		return v
 	}
 	return "auto"
@@ -1201,8 +1204,12 @@ func normalizeAnimSetting(v string) string {
 // animStyle 读后台设置：auto 跟随主题，其余就是访客看到的那一种。
 func animStyle(st Settings, theme string) (style string, auto bool) {
 	switch v := strings.ToLower(strings.TrimSpace(st["anim_style"])); v {
-	case "off", "petals", "stars", "orbs":
+	case "off", "petals", "stars", "orbs", "dust":
 		return v, false
+	}
+	// 纯色背景不叠装饰层：整页只有底色，动效再淡也是噪点。
+	if normalizeBG(st["bg_style"]) == "plain" {
+		return "off", true
 	}
 	return animForTheme(theme), true
 }
@@ -1221,10 +1228,27 @@ func musicURLok(u string) bool {
 	return strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//")
 }
 
-// musicTracks 解析后台的曲目：一行一首「名称 | 地址」，只有地址也能用。
+// musicTracks 解析后台的通用曲目：一行一首「名称 | 地址」，只有地址也能用。
 func musicTracks(st Settings) []musicTrack {
+	return parseMusicTracks(st["music_tracks"])
+}
+
+// musicThemesTracks 读每套主题自己的曲目表（music_dark / music_light / music_sepia / music_sakura）。
+// 没配的主题不出现在 map 里，前台回落到通用曲目。
+func musicThemesTracks(st Settings) map[string][]musicTrack {
+	out := map[string][]musicTrack{}
+	for _, theme := range []string{"dark", "light", "sepia", "sakura"} {
+		if list := parseMusicTracks(st["music_"+theme]); len(list) > 0 {
+			out[theme] = list
+		}
+	}
+	return out
+}
+
+// parseMusicTracks 是 musicTracks 的实现：一行一首，井号开头当注释。
+func parseMusicTracks(text string) []musicTrack {
 	var out []musicTrack
-	for _, line := range strings.Split(st["music_tracks"], "\n") {
+	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -1257,15 +1281,20 @@ func musicDock(st Settings, lang string) string {
 	if st["music_on"] != "1" {
 		return ""
 	}
-	tracks := musicTracks(st)
-	if len(tracks) == 0 {
+	themes := musicThemesTracks(st)
+	all := musicTracks(st)
+	if len(all) == 0 && len(themes) == 0 {
 		return ""
 	}
 	vol := 55
 	if v, err := strconv.Atoi(strings.TrimSpace(st["music_volume"])); err == nil && v >= 0 && v <= 100 {
 		vol = v
 	}
-	data, err := json.Marshal(tracks)
+	payload := struct {
+		Themes map[string][]musicTrack `json:"themes,omitempty"`
+		All    []musicTrack            `json:"all,omitempty"`
+	}{Themes: themes, All: all}
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return ""
 	}
@@ -1294,7 +1323,11 @@ func musicDock(st Settings, lang string) string {
 	b.WriteString(`</div><audio preload="none"></audio>`)
 	b.WriteString(`<script type="application/json" class="mp-data">` + string(data) + `</script>`)
 	b.WriteString(`<script>(function(){var s=document.currentScript.parentNode;if(!s||!s.classList||!s.classList.contains("mplay"))return;` +
-		`var a=s.querySelector("audio"),dv=s.querySelector(".mp-data"),list=[];try{list=JSON.parse(dv.textContent||"[]");}catch(e){}if(!list.length)return;` +
+		`var a=s.querySelector("audio"),dv=s.querySelector(".mp-data"),themes={},fallback=[],list=[];` +
+		`try{var m=JSON.parse(dv.textContent||"null");if(Array.isArray(m)){fallback=m;}else if(m){themes=m.themes||{};fallback=m.all||[];}}catch(e){}` +
+		`function themeNow(){return document.documentElement.getAttribute("data-theme")||"dark";}` +
+		`function listFor(t){var l=themes[t];if(l&&l.length)return l;if(fallback.length)return fallback;for(var k in themes){if(themes[k]&&themes[k].length)return themes[k];}return [];}` +
+		`list=listFor(themeNow());if(!list.length)return;` +
 		`var btn=s.querySelector(".mplay-btn"),card=s.querySelector(".mplay-card"),pi=s.querySelector(".mp-play"),nm=s.querySelector(".mp-name"),sk=s.querySelector(".mp-seek"),vl=s.querySelector(".mp-vol"),tm=s.querySelector(".mp-time"),idx=0;` +
 		`function vol(){var v=parseInt(s.getAttribute("data-vol")||"55",10);try{var sv=localStorage.getItem("myblog_music_vol");if(sv!==null)v=parseInt(sv,10);}catch(e){}if(isNaN(v)||v<0||v>100)v=55;vl.value=v;a.volume=v/100;}` +
 		`vol();` +
@@ -1313,6 +1346,7 @@ func musicDock(st Settings, lang string) string {
 		`a.addEventListener("loadedmetadata",function(){load._t=1;});` +
 		`document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!card.hidden){card.hidden=true;}});` +
 		`load(0,false);` +
+		`if(window.MutationObserver){var lastTheme=themeNow();new MutationObserver(function(){var t=themeNow();if(t===lastTheme)return;lastTheme=t;var l=listFor(t);if(l===list)return;var playing=!a.paused&&!!a.src;list=l;if(!list.length){a.pause();return;}load(0,playing);}).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});}` +
 		`if(s.getAttribute("data-autoplay")==="1"){go();}` +
 		`})();</script></div>`)
 	return b.String()

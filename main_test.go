@@ -1014,7 +1014,7 @@ func TestAnimStyle(t *testing.T) {
 		{"", "sakura", "petals", true},
 		{"auto", "dark", "stars", true},
 		{"auto", "light", "orbs", true},
-		{"", "sepia", "orbs", true},
+		{"", "sepia", "dust", true},
 		{"off", "sakura", "off", false},
 		{"stars", "sakura", "stars", false},
 		{"petals", "dark", "petals", false},
@@ -1026,7 +1026,7 @@ func TestAnimStyle(t *testing.T) {
 			t.Fatalf("animStyle(%q,%q) = %q,%v want %q,%v", c.setting, c.theme, got, auto, c.want, c.auto)
 		}
 	}
-	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "": "auto", "nope": "auto"} {
+	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "dust": "dust", "": "auto", "nope": "auto"} {
 		if got := normalizeAnimSetting(in); got != want {
 			t.Fatalf("normalizeAnimSetting(%q) = %q want %q", in, got, want)
 		}
@@ -1176,5 +1176,46 @@ func TestBackupConfigSourcesSkipsMissing(t *testing.T) {
 	}
 	if names := a.backupConfigFiles(); len(names) != len(srcs) {
 		t.Fatalf("backupConfigFiles out of sync: %v vs %v", names, srcs)
+	}
+}
+
+func TestMusicPerTheme(t *testing.T) {
+	st := Settings{
+		"music_on":     "1",
+		"music_volume": "40",
+		"music_dark":   "夜航 | /static/music/dark.wav",
+		"music_sakura": "樱花 | /static/music/sakura.wav",
+		"music_tracks": "通用 | /static/music/all.wav",
+	}
+	h := musicDock(st, "zh")
+	for _, want := range []string{`"themes"`, `/static/music/dark.wav`, `/static/music/sakura.wav`, `/static/music/all.wav`, `MutationObserver`, `data-theme`} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("per-theme dock missing %q: %s", want, h)
+		}
+	}
+	th := musicThemesTracks(st)
+	if len(th) != 2 || len(th["dark"]) != 1 || len(th["sakura"]) != 1 {
+		t.Fatalf("theme tracks unexpected: %+v", th)
+	}
+	if _, ok := th["light"]; ok {
+		t.Fatalf("light should have no own tracks: %+v", th)
+	}
+	if got := musicDock(Settings{"music_on": "1", "music_dark": "/static/music/dark.wav"}, "zh"); got == "" {
+		t.Fatal("dock should render with only per-theme tracks")
+	}
+	if got := musicDock(Settings{"music_on": "1", "music_dark": "javascript:alert(1)"}, "zh"); got != "" {
+		t.Fatalf("unsafe per-theme url should be dropped: %s", got)
+	}
+}
+
+func TestPlainBackgroundDropsAnim(t *testing.T) {
+	if s, auto := animStyle(Settings{"anim_style": "auto", "bg_style": "plain"}, "dark"); s != "off" || !auto {
+		t.Fatalf("plain bg should turn anim off in auto mode, got %q %v", s, auto)
+	}
+	if s, _ := animStyle(Settings{"anim_style": "auto", "bg_style": "station"}, "sepia"); s != "dust" {
+		t.Fatalf("sepia should use dust, got %q", s)
+	}
+	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}, "dark"); s != "stars" {
+		t.Fatalf("explicit choice should still win, got %q", s)
 	}
 }

@@ -1565,7 +1565,8 @@ html[data-theme="sakura"] .ahead h1 {
 }
 html[data-anim="petals"] .fx-anim,
 html[data-anim="stars"] .fx-anim,
-html[data-anim="orbs"] .fx-anim { display:block; }
+html[data-anim="orbs"] .fx-anim,
+html[data-anim="dust"] .fx-anim { display:block; }
 .fx-anim > i { position:absolute; display:block; opacity:0; }
 
 /* 樱花花瓣：18 片，左/尺寸/节奏各不相同，旋转着斜落 */
@@ -1650,6 +1651,38 @@ html[data-anim="orbs"] .fx-anim::after {
 }
 @keyframes fxOrbA { from { transform:translate3d(0,0,0) scale(1); } to { transform:translate3d(-6vw,5vh,0) scale(1.16); } }
 @keyframes fxOrbB { from { transform:translate3d(0,0,0) scale(1.1); } to { transform:translate3d(7vw,-4vh,0) scale(.92); } }
+
+/* 浮尘：护眼主题用的暖色微尘，缓慢上浮，靠两层点阵错开节奏 */
+html[data-anim="dust"] .fx-anim > i { display:none; }
+html[data-anim="dust"] .fx-anim::before,
+html[data-anim="dust"] .fx-anim::after {
+  content:""; position:absolute; inset:-14%;
+  background-repeat:repeat;
+  animation:fxDust 34s linear infinite;
+  will-change:transform,opacity;
+}
+html[data-anim="dust"] .fx-anim::before {
+  opacity:.5;
+  background-image:
+    radial-gradient(1.6px 1.6px at 34px 52px, rgba(214,168,104,.62), transparent 62%),
+    radial-gradient(1.2px 1.2px at 118px 148px, rgba(198,150,92,.5), transparent 62%),
+    radial-gradient(1.8px 1.8px at 202px 88px, rgba(232,196,140,.55), transparent 62%),
+    radial-gradient(1.1px 1.1px at 246px 204px, rgba(180,138,86,.45), transparent 62%);
+  background-size:280px 280px;
+}
+html[data-anim="dust"] .fx-anim::after {
+  opacity:.34;
+  background-image:
+    radial-gradient(1.4px 1.4px at 74px 116px, rgba(226,186,128,.55), transparent 62%),
+    radial-gradient(1.1px 1.1px at 168px 42px, rgba(196,152,96,.45), transparent 62%),
+    radial-gradient(1.7px 1.7px at 36px 214px, rgba(240,206,152,.5), transparent 62%);
+  background-size:340px 340px;
+  animation-duration:47s; animation-direction:reverse;
+}
+@keyframes fxDust {
+  from { transform:translate3d(0, 6vh, 0); }
+  to   { transform:translate3d(1.2vw, -9vh, 0); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .fx-anim { display:none !important; }
