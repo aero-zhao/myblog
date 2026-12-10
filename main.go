@@ -695,22 +695,8 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 	} else {
 		ctx.Sidebar = template.HTML(frontSidebar(st, sum, fs, lang, active, cat, r.URL.RequestURI(), a.visitMapSnapshot()))
 		ctx.Rail = template.HTML(frontRail(st, sum, fs, lang, r.URL.RequestURI(), a.weatherHTML(st, lang), railExtra...))
-		var sec string
-		switch active {
-		case "home":
-			sec = tr(lang, "知识索引", "Index")
-		case "visitmap":
-			sec = tr(lang, "访问地图", "Visitor map")
-		case "guestbook":
-			sec = tr(lang, "留言板", "Guestbook")
-		case "apply":
-			sec = tr(lang, "友链申请", "Link requests")
-		case "feedback":
-			sec = tr(lang, "反馈建议", "Feedback")
-		default:
-			sec = tr(lang, "文档阅读", "Document")
-		}
-		mast := `<header class="mast"><div class="mast-id"><a class="mast-mark" href="/">KB</a><span class="mast-sec">` + esc(sec) + `</span></div>` +
+		// 顶栏只保留工具条：左上角那串「KB + 知识索引」跟左下角品牌重复，去掉。
+		mast := `<header class="mast">` +
 			siteTools(st, fs, lang, r.URL.RequestURI(), "mast-tools") + `</header>`
 		ctx.Body = template.HTML(mast + body)
 	}

@@ -1243,3 +1243,54 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
 @media (min-width:981px) {
   .rail:has(.doc-toc) { height:auto; max-height:calc(100vh - 32px); }
 }
+
+/* ============================================================================
+   2.11.1：顶栏去掉重复的「KB 知识索引」、左下角品牌块重新排版、右栏收紧让天气整块露出来
+   ============================================================================ */
+
+/* 顶栏只剩工具条，靠右站齐 */
+.mast { justify-content:flex-end; }
+
+/* 左下角品牌：方形标记圆一点、正文字号收一档、副标题单行省略不再折成两行 */
+.dock-brand { display:flex; align-items:center; gap:11px; padding:2px 4px 18px; }
+.dock-mark {
+  flex:0 0 42px; width:42px; height:42px; border-radius:12px;
+  font:700 12.5px/42px "Cascadia Code",Consolas,monospace; letter-spacing:.02em;
+  text-align:center; box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 14%,transparent);
+}
+.dock-name { min-width:0; }
+.dock-name b { font-size:16px; line-height:1.3; letter-spacing:-.01em; }
+.dock-name i {
+  display:block; margin-top:3px; font-size:9.5px; line-height:1.5;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* 右栏收紧：三则最近更新 + 更矮的日历，天气整块留在视口内 */
+@media (min-width:981px) {
+  .rail .widget { padding:12px 12px 13px; margin:0 0 8px; }
+  .rail .widget h3 { margin:0 0 9px; }
+  .rail .winfo { padding:5px 0; }
+  .rail .winfo span { font-size:10.5px; }
+  .rail .winfo em { font-size:13px; }
+  .rail .wpost { padding:4px 0 4px 10px; }
+  .rail .wpost b { font-size:12px; line-height:1.45; }
+  .rail .wcal-h { margin-bottom:6px; }
+  .rail .wcal-d { height:21px; line-height:21px; font-size:11px; border-radius:5px; }
+  .rail .wcal-w { font-size:9.5px; }
+}
+
+/* 右栏再收 20px：天气整块（含「更新」那行和卡片下边框）留在视口里 */
+@media (min-width:981px) {
+  .rail { padding-bottom:14px; }
+  .rail .widget { padding:11px 12px 12px; margin:0 0 7px; }
+  .rail .wnow { padding:2px 0 8px; }
+  .rail .wnow-t b { font-size:26px; }
+  .rail .wday { padding:4px 0; }
+  .rail .wcal-d { height:20px; line-height:20px; }
+  .rail .wmeta { margin:6px 0 0; font-size:9.5px; }
+  /* 内容已经放得下，底部渐隐收窄到 14px，别把天气卡的下边框也淡掉 */
+  .rail {
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),transparent 100%);
+    mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),transparent 100%);
+  }
+}

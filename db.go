@@ -875,7 +875,7 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 	}
 	s.TagTotal = len(s.Tags)
 	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at=''").Scan(&s.Min, &s.Max)
-	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 5")
+	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 3")
 	if rows3 != nil {
 		for rows3.Next() {
 			var p Post
