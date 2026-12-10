@@ -221,3 +221,37 @@ html[data-theme="ocean"] {
   .theme-switch select{font-size:12px;padding:2px 6px}
   .topbar nav a{margin-left:12px}
 }
+
+/* 7. 樱花（二次元）：粉紫浅底，强调色走玫红，次强调走薰衣草紫 */
+html[data-theme="sakura"] {
+  --bg: #fdf3f8;
+  --bg2: #fffafd;
+  --panel: #fffafd;
+  --panel2: #fbebf4;
+  --line: #f0d3e3;
+  --line2: #f7e3ee;
+  --text: #3a2c3d;
+  --title: #2a1b2f;
+  --muted: #8b7389;
+  --accent: #d9558d;
+  --accent-ink: #ffffff;
+  --accent2: #7a6cf0;
+  --chip-bg: #fceff6;
+  --chip-bd: #f0d3e3;
+  --tag-bg: #eeeffe;
+  --tag-bd: #d5d7fb;
+  --code-bg: #fbeff6;
+  --quote-bg: #fceff6;
+  --ok: #2f7d63;
+  --warn: #8f5c12;
+  --warn-bg: #fff5df;
+  --warn-bd: #dfc28e;
+  --danger: #b54035;
+  --shadow: 0 8px 26px rgba(190, 110, 155, .16);
+  --dock: #3a2b3f;
+  --dock-panel: #493552;
+  --dock-text: #fdf3f8;
+  --dock-muted: #c8afc2;
+  --dock-line: #5c4463;
+  color-scheme: light;
+}

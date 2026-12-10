@@ -219,6 +219,10 @@ if [[ -d "$STAGE/static/bg" ]]; then
   mkdir -p "$DIR/static/bg"
   install -m 644 "$STAGE"/static/bg/*.jpg "$DIR/static/bg/"
 fi
+if [[ -d "$STAGE/static/music" ]]; then
+  mkdir -p "$DIR/static/music"
+  install -m 644 "$STAGE"/static/music/* "$DIR/static/music/"
+fi
 install -m 644 "$STAGE/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$STAGE/MANUAL.en.md" "$DIR/MANUAL.en.md"
 install -m 644 "$STAGE/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"

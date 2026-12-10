@@ -24,9 +24,9 @@ func TestNormalizeBG(t *testing.T) {
 	}
 }
 
-func TestBGListHasTenStyles(t *testing.T) {
-	if len(bgList) != 10 {
-		t.Fatalf("bgList has %d entries, want 10", len(bgList))
+func TestBGListHasElevenStyles(t *testing.T) {
+	if len(bgList) != 11 {
+		t.Fatalf("bgList has %d entries, want 11", len(bgList))
 	}
 	seen := map[string]bool{}
 	for _, b := range bgList {
@@ -38,7 +38,7 @@ func TestBGListHasTenStyles(t *testing.T) {
 			t.Fatalf("bg %q missing label or description", b[0])
 		}
 	}
-	for _, id := range []string{"orbit", "station", "atrium", "stream", "mesh", "dusk", "scifi", "anime", "tech", "plain"} {
+	for _, id := range []string{"orbit", "station", "atrium", "stream", "mesh", "dusk", "scifi", "anime", "sakura", "tech", "plain"} {
 		if !seen[id] {
 			t.Fatalf("bg %q missing", id)
 		}

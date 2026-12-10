@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"html"
 	"html/template"
 	"io"
@@ -35,6 +36,8 @@ type PageCtx struct {
 	Background   string
 	Glass        string
 	ListCols     string
+	Anim         string
+	AnimAuto     bool
 	SkinID       string
 	SkinHead     template.HTML
 	SkinContact  string
@@ -108,6 +111,8 @@ func themeCN(theme string) string {
 		return "纯黑"
 	case "ocean":
 		return "深海青"
+	case "sakura":
+		return "樱花"
 	default:
 		return "深色"
 	}
@@ -125,6 +130,7 @@ var bgList = [][3]string{
 	{"dusk", "黄昏", "冷紫压到地平线，一条暖色收边，最像真实天色"},
 	{"scifi", "科幻", "深空星云 + 多层星点 + 地平线冷光"},
 	{"anime", "二次元", "粉蓝柔光、右上放射光与散景圆点"},
+	{"sakura", "樱花天空", "樱花枝、逆光与远处城市剪影，配樱花主题最正"},
 	{"tech", "秀技术", "主次双网格 + 角落辉光，工程图纸感"},
 	{"plain", "纯色", "不加任何背景层，只用主题底色"},
 }
@@ -176,6 +182,8 @@ func bgNameEN(id string) string {
 		return "Sci-Fi"
 	case "anime":
 		return "Anime"
+	case "sakura":
+		return "Sakura sky"
 	case "biz":
 		return "Business"
 	case "tech":
@@ -219,6 +227,8 @@ func bgDescEN(id string) string {
 		return "Deep-space stars, blue-violet glow and a faint scan grid"
 	case "anime":
 		return "Pink-blue soft light, diagonal beams and bokeh dots"
+	case "sakura":
+		return "Cherry blossoms, backlight and a faint city skyline"
 	case "biz":
 		return "Fine vertical lines and a top wash; formal and restrained"
 	case "tech":
@@ -254,6 +264,8 @@ func themeNameEN(id string) string {
 		return "Black"
 	case "ocean":
 		return "Deep teal"
+	case "sakura":
+		return "Sakura"
 	default:
 		return "Dark"
 	}
@@ -271,6 +283,8 @@ func themeDescEN(id string) string {
 		return "Pure black, saves power on OLED and stays dim at night"
 	case "ocean":
 		return "Deep teal, cool tone with a technical feel"
+	case "sakura":
+		return "Pastel sakura light, soft pink-violet with petals"
 	default:
 		return "Deep blue night; code and tables stay crisp"
 	}
@@ -282,6 +296,7 @@ var themeList = [][3]string{
 	{"dark", "深色", "深蓝夜色，代码与表格都清楚"},
 	{"light", "浅色", "干净白底，信息密度更高"},
 	{"sepia", "护眼米色", "米黄底色，长时间阅读不刺眼"},
+	{"sakura", "樱花", "粉紫浅底、柔光与花瓣，二次元感最足"},
 }
 
 var themeAlias = map[string]string{
@@ -310,6 +325,7 @@ func themeSwitch(st Settings, lang string) string {
 		{"dark", "深色", "Dark"},
 		{"light", "浅色", "Light"},
 		{"sepia", "护眼", "Sepia"},
+		{"sakura", "樱花", "Sakura"},
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="theme-seg" role="group" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
@@ -877,7 +893,7 @@ func footHTML(st Settings, lang string) string {
 		bottomCls += " has-fbtab"
 	}
 	bottom := `<div class="` + bottomCls + `"><div class="foot-bottom-union">` + unionBadge(st, lang) + `</div>` + beianLine + `<span class="foot-bottom-pad" aria-hidden="true"></span></div>`
-	return `<div class="foot-main">` + left.String() + bottom + `</div>` + contactDock(st, lang)
+	return `<div class="foot-main">` + left.String() + bottom + `</div>` + contactDock(st, lang) + musicDock(st, lang)
 }
 
 // unionBadge 是页脚的联盟标识：一张小图 + 外链，可在站点设置里换图、换地址或整体关掉。
@@ -1182,4 +1198,145 @@ func cdockIcon(name string) string {
 		body = `<g fill="currentColor" stroke="none"><circle cx="5.6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.4" cy="12" r="1.5"/></g>`
 	}
 	return head + body + `</svg>`
+}
+// ---------- 2.12.0 动效层 + 背景音乐 ----------
+
+// animForTheme 是没有显式选择时，每套主题默认配的动效。
+func animForTheme(theme string) string {
+	switch normalizeTheme(theme) {
+	case "sakura":
+		return "petals"
+	case "light", "sepia":
+		return "orbs"
+	}
+	return "stars"
+}
+
+// normalizeAnimSetting 把后台提交的动效值收敛到白名单，非法值回到 auto。
+func normalizeAnimSetting(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "off", "petals", "stars", "orbs":
+		return v
+	}
+	return "auto"
+}
+
+// animStyle 读后台设置：auto 跟随主题，其余就是访客看到的那一种。
+func animStyle(st Settings, theme string) (style string, auto bool) {
+	switch v := strings.ToLower(strings.TrimSpace(st["anim_style"])); v {
+	case "off", "petals", "stars", "orbs":
+		return v, false
+	}
+	return animForTheme(theme), true
+}
+
+type musicTrack struct {
+	Name string `json:"n"`
+	URL  string `json:"u"`
+}
+
+// musicURLok 只放行 http(s) 与站内绝对路径，挡掉 javascript: 之类的写法。
+func musicURLok(u string) bool {
+	lu := strings.ToLower(u)
+	if strings.HasPrefix(lu, "http://") || strings.HasPrefix(lu, "https://") {
+		return true
+	}
+	return strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//")
+}
+
+// musicTracks 解析后台的曲目：一行一首「名称 | 地址」，只有地址也能用。
+func musicTracks(st Settings) []musicTrack {
+	var out []musicTrack
+	for _, line := range strings.Split(st["music_tracks"], "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, u := "", line
+		if i := strings.LastIndex(line, "|"); i >= 0 {
+			name = strings.TrimSpace(line[:i])
+			u = strings.TrimSpace(line[i+1:])
+		}
+		if !musicURLok(u) {
+			continue
+		}
+		if name == "" {
+			if i := strings.LastIndex(u, "/"); i >= 0 && i+1 < len(u) {
+				name = u[i+1:]
+			} else {
+				name = u
+			}
+		}
+		out = append(out, musicTrack{Name: name, URL: u})
+		if len(out) >= 30 {
+			break
+		}
+	}
+	return out
+}
+
+// musicDock 是左下角的背景音乐圆钮：点开是一张播放卡，曲目来自站点设置。
+func musicDock(st Settings, lang string) string {
+	if st["music_on"] != "1" {
+		return ""
+	}
+	tracks := musicTracks(st)
+	if len(tracks) == 0 {
+		return ""
+	}
+	vol := 55
+	if v, err := strconv.Atoi(strings.TrimSpace(st["music_volume"])); err == nil && v >= 0 && v <= 100 {
+		vol = v
+	}
+	data, err := json.Marshal(tracks)
+	if err != nil {
+		return ""
+	}
+	auto := "0"
+	if st["music_autoplay"] == "1" {
+		auto = "1"
+	}
+	note := `<svg class="mp-note" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6.4l10-2v11.2"/><circle cx="6.6" cy="18" r="2.6"/><circle cx="16.6" cy="15.6" r="2.6"/></svg>`
+	prev := `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h2v14H7zM19 5v14l-9-7z"/></svg>`
+	next := `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5h2v14h-2zM5 5l9 7-9 7z"/></svg>`
+	playIco := `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2L19 12z"/></svg>`
+	pauseIco := `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5h3v14H8zm5 0h3v14h-3z"/></svg>`
+
+	var b strings.Builder
+	b.WriteString(`<div class="mplay" data-vol="` + strconv.Itoa(vol) + `" data-autoplay="` + auto + `">`)
+	b.WriteString(`<button class="mplay-btn" type="button" aria-controls="mplayCard" aria-expanded="false" aria-label="` + esc(tr(lang, "背景音乐", "Background music")) + `" title="` + esc(tr(lang, "背景音乐", "Background music")) + `">` + note + `<i class="mp-eq" aria-hidden="true"><i></i><i></i><i></i></i></button>`)
+	b.WriteString(`<div class="mplay-card" id="mplayCard" hidden>`)
+	b.WriteString(`<div class="mp-head"><span class="mp-k">` + esc(tr(lang, "背景音乐", "Background music")) + `</span><button class="mp-x" type="button" aria-label="` + esc(tr(lang, "收起", "Collapse")) + `">×</button></div>`)
+	b.WriteString(`<p class="mp-name">—</p>`)
+	b.WriteString(`<div class="mp-ctrl"><button class="mp-prev" type="button" aria-label="` + esc(tr(lang, "上一首", "Previous")) + `">` + prev + `</button>` +
+		`<button class="mp-play" type="button" aria-label="` + esc(tr(lang, "播放", "Play")) + `">` + playIco + pauseIco + `</button>` +
+		`<button class="mp-next" type="button" aria-label="` + esc(tr(lang, "下一首", "Next")) + `">` + next + `</button></div>`)
+	b.WriteString(`<input class="mp-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="` + esc(tr(lang, "播放进度", "Progress")) + `">`)
+	b.WriteString(`<div class="mp-foot"><span class="mp-time">0:00</span><input class="mp-vol" type="range" min="0" max="100" step="1" value="` + strconv.Itoa(vol) + `" aria-label="` + esc(tr(lang, "音量", "Volume")) + `"></div>`)
+	b.WriteString(`<p class="mp-hint">` + esc(tr(lang, "点左侧圆钮可随时暂停；音量会记住。", "Click the round button to pause anytime; volume is remembered.")) + `</p>`)
+	b.WriteString(`</div><audio preload="none"></audio>`)
+	b.WriteString(`<script type="application/json" class="mp-data">` + string(data) + `</script>`)
+	b.WriteString(`<script>(function(){var s=document.currentScript.parentNode;if(!s||!s.classList||!s.classList.contains("mplay"))return;` +
+		`var a=s.querySelector("audio"),dv=s.querySelector(".mp-data"),list=[];try{list=JSON.parse(dv.textContent||"[]");}catch(e){}if(!list.length)return;` +
+		`var btn=s.querySelector(".mplay-btn"),card=s.querySelector(".mplay-card"),pi=s.querySelector(".mp-play"),nm=s.querySelector(".mp-name"),sk=s.querySelector(".mp-seek"),vl=s.querySelector(".mp-vol"),tm=s.querySelector(".mp-time"),idx=0;` +
+		`function vol(){var v=parseInt(s.getAttribute("data-vol")||"55",10);try{var sv=localStorage.getItem("myblog_music_vol");if(sv!==null)v=parseInt(sv,10);}catch(e){}if(isNaN(v)||v<0||v>100)v=55;vl.value=v;a.volume=v/100;}` +
+		`vol();` +
+		`function fmt(n){if(!isFinite(n)||n<0)n=0;var m=Math.floor(n/60),x=Math.floor(n%60);return m+":"+(x<10?"0":"")+x;}` +
+		`function load(k,play){idx=(k%list.length+list.length)%list.length;a.src=list[idx].u;nm.textContent=list[idx].n;sk.value=0;tm.textContent="0:00";if(play){go();}}` +
+		`function go(){var p=a.play();if(p&&p.catch)p.catch(function(){s.classList.remove("on");s.classList.add("blocked");});}` +
+		`function ui(){var on=!a.paused&&!!a.src;s.classList.toggle("on",on);s.classList.toggle("blocked",false);btn.setAttribute("aria-expanded",card.hidden?"false":"true");pi.setAttribute("aria-label",on?"` + esc(tr(lang, "暂停", "Pause")) + `":"` + esc(tr(lang, "播放", "Play")) + `");}` +
+		`function toggle(){if(a.paused){if(!a.src)load(idx,false);go();}else{a.pause();}}` +
+		`btn.onclick=function(){if(card.hidden){card.hidden=false;}toggle();};` +
+		`s.querySelector(".mp-x").onclick=function(){card.hidden=true;btn.setAttribute("aria-expanded","false");};` +
+		`pi.onclick=toggle;s.querySelector(".mp-prev").onclick=function(){load(idx-1,!a.paused);};s.querySelector(".mp-next").onclick=function(){load(idx+1,!a.paused);};` +
+		`sk.oninput=function(){if(a.duration)a.currentTime=a.duration*sk.value/1000;};` +
+		`vl.oninput=function(){a.volume=vl.value/100;try{localStorage.setItem("myblog_music_vol",vl.value);}catch(e){}};` +
+		`a.addEventListener("play",ui);a.addEventListener("pause",ui);a.addEventListener("ended",function(){load(idx+1,true);});` +
+		`a.addEventListener("timeupdate",function(){if(a.duration)sk.value=Math.round(a.currentTime/a.duration*1000);tm.textContent=fmt(a.currentTime);});` +
+		`a.addEventListener("loadedmetadata",function(){load._t=1;});` +
+		`document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!card.hidden){card.hidden=true;}});` +
+		`load(0,false);` +
+		`if(s.getAttribute("data-autoplay")==="1"){go();}` +
+		`})();</script></div>`)
+	return b.String()
 }

@@ -27,6 +27,10 @@ if [[ -d static/bg ]]; then
   install -d -m 755 "$STAGE/static/bg"
   for f in static/bg/*.jpg; do [[ -f "$f" ]] && install -m 644 "$f" "$STAGE/static/bg/"; done
 fi
+if [[ -d static/music ]]; then
+  install -d -m 755 "$STAGE/static/music"
+  for f in static/music/*; do [[ -f "$f" ]] && install -m 644 "$f" "$STAGE/static/music/"; done
+fi
 [[ -f static/uploads/.gitkeep ]] && install -m 644 static/uploads/.gitkeep "$STAGE/static/uploads/.gitkeep"
 install -m 644 MANUAL.md "$STAGE/MANUAL.md"
 install -m 644 MANUAL.en.md "$STAGE/MANUAL.en.md"

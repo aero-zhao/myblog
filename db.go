@@ -223,6 +223,11 @@ var defaultSettings = map[string]string{
 	"contact_qq_qr":       "",
 	"contact_other":       "",
 	"contact_dock":        "1",
+	"anim_style":          "auto",
+	"music_on":            "0",
+	"music_tracks":        "",
+	"music_autoplay":      "0",
+	"music_volume":        "55",
 	"friend_links":       "",
 	"dl_providers": `百度网盘
 阿里云盘

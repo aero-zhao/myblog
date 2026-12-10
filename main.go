@@ -660,6 +660,7 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, railExtra ...string) {
 	fs := friendsAll(a.DB, true)
 	skin := a.skinPageCtx(st)
+	anim, animAuto := animStyle(st, normalizeTheme(st["default_theme"]))
 	ctx := PageCtx{
 		Title:        title,
 		Body:         template.HTML(body),
@@ -668,6 +669,8 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		Background:   normalizeBG(st["bg_style"]),
 		Glass:        normalizeGlass(st["glass"]),
 		ListCols:     listCols(st),
+		Anim:         anim,
+		AnimAuto:     animAuto,
 		SkinID:       skin.ID,
 		SkinHead:     skin.Head,
 		SkinContact:  skin.Contact,
@@ -736,6 +739,8 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 		Background:   normalizeBG(st["bg_style"]),
 		Glass:        normalizeGlass(st["glass"]),
 		ListCols:     listCols(st),
+		Anim:         "off",
+		AnimAuto:     false,
 		SkinID:       skin.ID,
 		SkinHead:     skin.Head,
 		SkinContact:  skin.Contact,

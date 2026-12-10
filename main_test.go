@@ -997,3 +997,81 @@ func TestContactDock(t *testing.T) {
 		t.Fatalf("phoneDigits = %q", got)
 	}
 }
+
+func TestAnimStyle(t *testing.T) {
+	cases := []struct {
+		setting string
+		theme   string
+		want    string
+		auto    bool
+	}{
+		{"", "sakura", "petals", true},
+		{"auto", "dark", "stars", true},
+		{"auto", "light", "orbs", true},
+		{"", "sepia", "orbs", true},
+		{"off", "sakura", "off", false},
+		{"stars", "sakura", "stars", false},
+		{"petals", "dark", "petals", false},
+		{"bogus", "dark", "stars", true},
+	}
+	for _, c := range cases {
+		got, auto := animStyle(Settings{"anim_style": c.setting}, c.theme)
+		if got != c.want || auto != c.auto {
+			t.Fatalf("animStyle(%q,%q) = %q,%v want %q,%v", c.setting, c.theme, got, auto, c.want, c.auto)
+		}
+	}
+	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "": "auto", "nope": "auto"} {
+		if got := normalizeAnimSetting(in); got != want {
+			t.Fatalf("normalizeAnimSetting(%q) = %q want %q", in, got, want)
+		}
+	}
+}
+
+func TestMusicDock(t *testing.T) {
+	st := Settings{
+		"music_on":     "1",
+		"music_volume": "48",
+		"music_tracks": "夜航 | /static/music/night.mp3\nhttps://cdn.example.com/a.mp3\njavascript:alert(1) | javascript:alert(1)",
+	}
+	h := musicDock(st, "zh")
+	for _, want := range []string{`class="mplay"`, `data-vol="48"`, `夜航`, `/static/music/night.mp3`, `https://cdn.example.com/a.mp3`} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("music dock missing %q: %s", want, h)
+		}
+	}
+	if strings.Contains(h, "javascript:") {
+		t.Fatalf("unsafe url leaked: %s", h)
+	}
+	if got := musicDock(Settings{"music_on": "0", "music_tracks": "/static/music/night.mp3"}, "zh"); got != "" {
+		t.Fatalf("music should hide when switched off, got %s", got)
+	}
+	if got := musicDock(Settings{"music_on": "1", "music_tracks": "  "}, "zh"); got != "" {
+		t.Fatalf("music should hide without tracks, got %s", got)
+	}
+}
+
+func TestSakuraTheme(t *testing.T) {
+	if got := normalizeTheme("sakura"); got != "sakura" {
+		t.Fatalf("normalizeTheme(sakura) = %q", got)
+	}
+	if got := themeCN("sakura"); got != "樱花" {
+		t.Fatalf("themeCN(sakura) = %q", got)
+	}
+	if got := normalizeBG("sakura"); got != "sakura" {
+		t.Fatalf("normalizeBG(sakura) = %q", got)
+	}
+}
+
+func TestMusicTracksParse(t *testing.T) {
+	st := Settings{"music_tracks": "a | /m/1.mp3\n\n/m/2.mp3\n# 注释 | /m/3.mp3"}
+	list := musicTracks(st)
+	if len(list) != 2 {
+		t.Fatalf("want 2 tracks, got %d: %+v", len(list), list)
+	}
+	if list[0].Name != "a" || list[0].URL != "/m/1.mp3" {
+		t.Fatalf("bad first track: %+v", list[0])
+	}
+	if list[1].Name != "2.mp3" {
+		t.Fatalf("name should fall back to filename, got %+v", list[1])
+	}
+}

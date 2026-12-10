@@ -406,7 +406,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "music_volume", "music_tracks", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -442,6 +442,14 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		if k == "glass" {
 			v = normalizeGlass(v)
+		}
+		if k == "anim_style" {
+			v = normalizeAnimSetting(v)
+		}
+		if k == "music_volume" {
+			if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 100 {
+				v = "55"
+			}
 		}
 		if k == "trash_keep_days" {
 			n, err := strconv.Atoi(v)
@@ -488,7 +496,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_dock"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_dock", "music_on", "music_autoplay"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"

@@ -343,6 +343,13 @@ html[data-bg="dusk"] .bg-fx { display: none; }
 }
 
 
+.bg-swatch.sw-sakura {
+  background-image:
+    radial-gradient(150px 92px at 16% -6%, rgba(255, 196, 220, .85), transparent 66%),
+    radial-gradient(130px 80px at 92% 0%, rgba(255, 236, 200, .70), transparent 64%),
+    linear-gradient(180deg, rgba(226, 214, 250, .55), rgba(255, 244, 249, .85));
+}
+
 .bg-swatch.sw-tech {
   background-image:
     radial-gradient(160px 84px at 50% -8%, rgba(78, 161, 255, .60), transparent 70%),
@@ -412,5 +419,6 @@ html[data-bg]:not([data-bg="plain"]) { --panel: rgba(22, 29, 44, .86); --panel2:
 html[data-theme="light"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 255, 255, .84); --panel2: rgba(239, 243, 249, .82); }
 html[data-theme="paper"][data-bg]:not([data-bg="plain"]) { --panel: rgba(251, 243, 226, .86); --panel2: rgba(238, 224, 197, .84); }
 html[data-theme="sepia"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 253, 249, .85); --panel2: rgba(245, 240, 229, .83); }
+html[data-theme="sakura"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 250, 253, .87); --panel2: rgba(251, 235, 244, .85); }
 html[data-theme="night"][data-bg]:not([data-bg="plain"]) { --panel: rgba(11, 11, 11, .85); --panel2: rgba(17, 17, 17, .83); }
 html[data-theme="ocean"][data-bg]:not([data-bg="plain"]) { --panel: rgba(14, 44, 53, .85); --panel2: rgba(8, 32, 41, .83); }

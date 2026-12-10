@@ -1,5 +1,25 @@
 # 变更记录
 
+## 2.12.0 — 2026-12-10
+
+- 新内置主题「樱花」（sakura）：粉紫浅底 + 柔光，二次元感最强的一套
+  - themeList / themeSwitch / themeCN / themeNameEN / themeDescEN 同步，后台主题卡自动多出第 4 张
+  - 实际生效的调色板写在 kb.css（它覆盖 themes.css），另在 backgrounds.css 补了「樱花 + 照片背景」的浅色面板变量，避免选背景后整站变深紫
+  - 侧栏改浅粉玻璃：--dock 一组 token 覆盖，并修掉 .dock-name b 写死的白字与阴影
+- 新增页面动效层：html[data-anim]，四档 petals（花瓣斜落）/ stars（星光闪烁）/ orbs（柔光浮动）/ off
+  - 设置项 anim_style 默认 auto，跟随主题：樱花→花瓣、浅色与护眼→柔光、深色→星光；访客切主题时前台自动重算
+  - 动效层是 position:fixed、z-index:-1 的装饰层，始终压在正文下面；系统开了「减少动态效果」时整层关闭
+- 新增左下角背景音乐播放器：圆钮 + 展开卡（曲名、上一首/播放/下一首、进度、时间、音量、提示）
+  - 曲目在后台按「名称 | 音频地址」逐行填写，最多 30 首，支持站内 /static/... 与 https 外链，非 http(s)/站内路径的写法直接丢弃
+  - 设置项 music_on / music_tracks / music_autoplay / music_volume；audio 用 preload="none"，只有点播放才下载
+  - 音量写 localStorage，不传服务器；一曲结束自动下一首；自动播放被浏览器拦截时静默降级
+  - 随机附一首 40 秒治愈系钢琴（static/music/sakura.wav，单声道 22.05kHz，1.7MB），可在后台换成自己的曲子
+- 新增背景「樱花天空」：日系插画 1920×1080（static/bg/sakura.jpg，155KB），bgList 增至 11 项
+  - 选它时关掉旧的 bg-fx 渐变层，避免与照片叠加发灰
+- 打包与部署脚本补 static/music：package-linux.sh 打进发布包，deploy-release.sh 安装到 $DIR/static/music
+- 补测试：animStyle / normalizeAnimSetting、musicTracks 解析与地址白名单、musicDock 开关与渲染、樱花主题与背景的归一化、bgList 11 项
+- 后台站点设置新增「页面动效（跟随主题/樱花飘落/星光闪烁/柔光浮动/关闭）」与「音乐音量」一行，下面接音乐开关、曲目、自动播放与说明
+
 ## 2.11.7 — 2026-12-10
 
 - 新增右侧悬浮联系栏：窗宽 ≥1241px 时在右缘立一列图标（微信 / QQ / 电话 / 邮箱 / 其他），悬停或键盘聚焦向左弹出内容
