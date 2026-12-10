@@ -406,7 +406,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -436,6 +436,9 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		if k == "bg_style" {
 			v = normalizeBG(v)
+		}
+		if k == "list_cols" {
+			v = normalizeListCols(v)
 		}
 		if k == "glass" {
 			v = normalizeGlass(v)

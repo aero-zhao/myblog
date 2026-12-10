@@ -1432,3 +1432,6 @@ html[data-glass="clear"] .dock-cat,
 html[data-glass="clear"] .dock-nav-a,
 html[data-glass="clear"] .rail .wpost .pcode,
 html[data-glass="clear"] .rail .winfo span { text-shadow:0 1px 6px rgba(0,0,0,.6); }
+
+/* ===== 2.11.6 列表版式可配置：后台「列表版式」= 单列时，宽屏也强制一行一篇 ===== */
+html[data-cols="1"] .post-grid { grid-template-columns:1fr; }

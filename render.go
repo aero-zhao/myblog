@@ -34,6 +34,7 @@ type PageCtx struct {
 	Theme        string
 	Background   string
 	Glass        string
+	ListCols     string
 	SkinID       string
 	SkinHead     template.HTML
 	SkinContact  string
@@ -158,6 +159,15 @@ func normalizeGlass(v string) string {
 		return "glass"
 	}
 	return "glass"
+}
+
+// normalizeListCols 首页列表版式："1" 单列 / "2" 双列（默认，宽屏自动两列）
+func normalizeListCols(v string) string {
+	switch strings.TrimSpace(v) {
+	case "1", "single", "one":
+		return "1"
+	}
+	return "2"
 }
 
 func bgNameEN(id string) string {
@@ -950,6 +960,7 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 	}
 	ctx.Background = normalizeBG(ctx.Background)
 	ctx.Glass = normalizeGlass(ctx.Glass)
+	ctx.ListCols = normalizeListCols(ctx.ListCols)
 	if ctx.SkinContact == "" {
 		ctx.SkinContact = "inline"
 	}

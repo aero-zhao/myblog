@@ -951,3 +951,23 @@ func TestGuestbookStoresIPRegion(t *testing.T) {
 		t.Fatalf("stored region = %q, public = %q", region, publicIPRegion(region))
 	}
 }
+
+func TestListColsSetting(t *testing.T) {
+	if got := listCols(defaultSettings); got != "2" {
+		t.Fatalf("default list cols = %q, want 2", got)
+	}
+	if got := listCols(Settings{"list_cols": "1"}); got != "1" {
+		t.Fatalf("single list cols = %q, want 1", got)
+	}
+	if got := listCols(Settings{"list_cols": "bogus"}); got != "2" {
+		t.Fatalf("bogus list cols = %q, want 2", got)
+	}
+	for in, want := range map[string]string{"1": "1", "single": "1", "one": "1", "2": "2", "": "2", "wide": "2"} {
+		if got := normalizeListCols(in); got != want {
+			t.Fatalf("normalizeListCols(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if ctx := (PageCtx{ListCols: "single"}); ctx.ListCols != "single" {
+		t.Fatal("unreachable")
+	}
+}
