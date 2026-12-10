@@ -1270,13 +1270,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .adm .cmt-tbl th:nth-child(2){min-width:0}
 .cmt-tbl th:nth-child(1){width:4%}
 .cmt-tbl th:nth-child(2){width:5%}
-.cmt-tbl th:nth-child(3){width:17%}
-.cmt-tbl th:nth-child(4){width:36%}
-.cmt-tbl th:nth-child(5){width:13%}
-.cmt-tbl th:nth-child(6){width:11%}
-.cmt-tbl th:nth-child(7){width:8%}
-.cmt-tbl th:nth-child(7){width:7%}
-.cmt-tbl th:nth-child(8){width:17%}
+.cmt-tbl th:nth-child(3){width:15%}
+.cmt-tbl th:nth-child(4){width:33%}
+.cmt-tbl th:nth-child(5){width:12%}
+.cmt-tbl th:nth-child(6){width:10%}
+.cmt-tbl th:nth-child(7){width:6%}
+.cmt-tbl th:nth-child(8){width:15%}
 /* 窄窗口先把 IP/属地、时间 收起来，保住评论正文的宽度，而不是让它挤成一列字 */
 /* 窄窗口（侧栏展开时后台内容只剩 600 多像素）不再硬塞 8 列，改成一条一条的块：
    昵称/正文在上，IP、时间、状态、操作在下，勾选框浮到左侧。 */

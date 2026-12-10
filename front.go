@@ -3,9 +3,11 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"html"
 	"html/template"
 	"log"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -125,7 +127,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		if len(tags) > 3 {
 			extra = `<span class="ptag more">+` + strconv.Itoa(len(tags)-3) + `</span>`
 		}
-		items.WriteString(`<article class="pcard` + feat + `"><div class="ptop"><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a>`)
+		items.WriteString(`<article class="pcard` + feat + `"><div class="ptop"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a>`)
 		if feat != "" {
 			items.WriteString(`<span class="pnew">` + esc(tr(lang, "最新", "Newest")) + `</span>`)
 		}
@@ -174,10 +176,10 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	}
 	var acts strings.Builder
 	if st["guestbook_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/guestbook"><i>💬</i><span><b>` + esc(tr(lang, "留言板", "Guestbook")) + `</b><em>` + esc(tr(lang, "写下问题、建议或想说的话，访客都能看到", "Leave a question, suggestion or note; visitors can see it")) + `</em></span><u>→</u></a>`)
+		acts.WriteString(`<a class="home-act" href="/guestbook">` + uiIcon("chat") + `<span><b>` + esc(tr(lang, "留言板", "Guestbook")) + `</b><em>` + esc(tr(lang, "写下问题、建议或想说的话，访客都能看到", "Leave a question, suggestion or note; visitors can see it")) + `</em></span><u>→</u></a>`)
 	}
 	if st["link_apply_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/apply-link"><i>🤝</i><span><b>` + esc(tr(lang, "友链申请", "Link request")) + `</b><em>` + esc(tr(lang, "交换友链，提交后由站长审核", "Exchange links; the owner reviews each request")) + `</em></span><u>→</u></a>`)
+		acts.WriteString(`<a class="home-act" href="/apply-link">` + uiIcon("link") + `<span><b>` + esc(tr(lang, "友链申请", "Link request")) + `</b><em>` + esc(tr(lang, "交换友链，提交后由站长审核", "Exchange links; the owner reviews each request")) + `</em></span><u>→</u></a>`)
 	}
 	interact := ""
 	if acts.Len() > 0 {
@@ -201,7 +203,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		about = `<section class="home-about" aria-label="` + esc(tr(lang, "站长自述", "About the owner")) + `"><p class="about-kicker">` + esc(tr(lang, "ABOUT / 站长自述", "ABOUT / THE OWNER")) + `</p>` + blocks.String() + `</section>`
 	}
 	pager := pagerHTML(cat, page, pages, total, tag, q, lang)
-	body := `<section class="feed-head"><p class="eyebrow">` + esc(tr(lang, "NOTES / 运维手记", "NOTES / FIELD LOG")) + `</p><h1>` + esc(st["site_title"]) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
+	body := `<section class="feed-head"><p class="eyebrow">` + esc(tr(lang, "OPERATIONS HANDBOOK", "OPERATIONS HANDBOOK")) + `</p><h1>` + esc(tr(lang, "运维知识库", "Operations knowledge base")) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
 		`<p class="feed-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
 		`<form class="tag-search" method="get" action="/"><input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="` + esc(tr(lang, "搜索标题、摘要、正文、分类、标签", "Search title, summary, body, category or tag")) + `" aria-label="` + esc(tr(lang, "搜索文章", "Search posts")) + `"><button type="submit">` + esc(tr(lang, "搜索", "Search")) + `</button>` + clearHTML + `</form></section>` +
 		about + catbar + interact + `<section class="post-grid cols` + listCols(st) + `">` + items.String() + empty + `</section>` + pager
@@ -218,7 +220,7 @@ func regexpSplitBlank(s string) []string {
 }
 
 func (a *App) listPublished() ([]Post, error) {
-	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE published=1 AND deleted_at='' ORDER BY created_at DESC,id DESC`)
+	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -273,6 +275,61 @@ func pagerHTML(cat string, page, pages, total int, tag, search, lang string) str
 	return b.String()
 }
 
+var articleHeadingRe = regexp.MustCompile(`(?is)<h([23])([^>]*)>(.*?)</h[23]>`)
+var articleHeadingIDRe = regexp.MustCompile(`(?i)\bid\s*=\s*["']([^"']+)["']`)
+
+// articleWithTOC 给正文标题补锚点，并生成文章右侧目录；已有 id 和 class 会保留。
+func articleWithTOC(content, lang string) (string, string) {
+	n := 0
+	var links strings.Builder
+	out := articleHeadingRe.ReplaceAllStringFunc(content, func(h string) string {
+		m := articleHeadingRe.FindStringSubmatch(h)
+		if len(m) != 4 {
+			return h
+		}
+		n++
+		id := "section-" + strconv.Itoa(n)
+		existingID := articleHeadingIDRe.FindStringSubmatch(m[2])
+		if len(existingID) == 2 && existingID[1] != "" {
+			id = existingID[1]
+		}
+		title := strings.TrimSpace(html.UnescapeString(reTags.ReplaceAllString(m[3], "")))
+		if title != "" {
+			links.WriteString(`<a href="#` + esc(id) + `" class="toc-l` + m[1] + `"><span>` + fmt.Sprintf("%02d", n) + `</span>` + esc(title) + `</a>`)
+		}
+		if len(existingID) == 2 {
+			return h
+		}
+		return `<h` + m[1] + m[2] + ` id="` + id + `">` + m[3] + `</h` + m[1] + `>`
+	})
+	if n < 2 {
+		return out, ""
+	}
+	toc := `<details class="doc-toc" open><summary>` + esc(tr(lang, "本文目录", "On this page")) + `</summary><nav>` + links.String() + `</nav></details>`
+	return out, toc
+}
+
+func postNeighbors(posts []Post, id int64, lang string) string {
+	for i, p := range posts {
+		if p.ID != id {
+			continue
+		}
+		var b strings.Builder
+		if i > 0 {
+			x := posts[i-1]
+			b.WriteString(`<a class="post-neighbor newer" href="/post/` + strconv.FormatInt(x.ID, 10) + `"><span>` + esc(tr(lang, "上一篇 · 更新", "Newer post")) + `</span><b>` + esc(x.Title) + `</b></a>`)
+		}
+		if i+1 < len(posts) {
+			x := posts[i+1]
+			b.WriteString(`<a class="post-neighbor older" href="/post/` + strconv.FormatInt(x.ID, 10) + `"><span>` + esc(tr(lang, "下一篇 · 更早", "Older post")) + `</span><b>` + esc(x.Title) + `</b></a>`)
+		}
+		if b.Len() > 0 {
+			return `<nav class="post-neighbors">` + b.String() + `</nav>`
+		}
+	}
+	return ""
+}
+
 func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
@@ -283,7 +340,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := findPost(a.DB, id)
-	if err != nil || p.Published != 1 {
+	if err != nil || p.Published != 1 || p.PendingReview == 1 {
 		a.notFound(w, r)
 		return
 	}
@@ -346,8 +403,33 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 	if st["comments_on"] == "1" {
 		cmtMeta = `<span class="pdot"></span><a class="ameta-cmt" href="#comments">` + esc(fmt.Sprintf(tr(lang, "%d 条评论", "%d comments"), cmtCount)) + `</a>`
 	}
-	body := `<article class="article-card"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span>` + cmtMeta + `</div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="content">` + postBodyHTML(p) + `</div>` + dl.String() + related.String() + `</article>` + cmtSection + `<p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
-	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false)
+	contentHTML, toc := articleWithTOC(postBodyHTML(p), lang)
+	neighbors := ""
+	if posts, err := a.listPublished(); err == nil {
+		neighbors = postNeighbors(posts, id, lang)
+	}
+	body := `<div class="read-progress" aria-hidden="true"><i></i></div><article class="article-card" data-copy="` + esc(tr(lang, "复制", "Copy")) + `" data-copied="` + esc(tr(lang, "已复制", "Copied")) + `" data-copy-error="` + esc(tr(lang, "复制失败", "Copy failed")) + `"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a><i>/</i><span>KB-` + fmt.Sprintf("%03d", p.ID) + `</span></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span>` + cmtMeta + `</div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="doc-toc-mobile">` + toc + `</div><div class="content">` + contentHTML + `</div>` + dl.String() + neighbors + related.String() + `</article>` + cmtSection + `<p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
+	body += `<script>(function(){
+var bar=document.querySelector('.read-progress i');
+function progress(){if(!bar)return;var d=document.documentElement;var max=d.scrollHeight-innerHeight;bar.style.transform='scaleX('+(max>0?Math.min(1,scrollY/max):0)+')';}
+addEventListener('scroll',progress,{passive:true});progress();
+if(matchMedia('(max-width:1100px)').matches)document.querySelectorAll('.doc-toc').forEach(function(toc){toc.removeAttribute('open');});
+var article=document.querySelector('.article-card');
+var copyLabel=article.dataset.copy,copiedLabel=article.dataset.copied,copyError=article.dataset.copyError;
+document.querySelectorAll('.content pre').forEach(function(pre){
+if(pre.parentNode.classList.contains('code-wrap'))return;
+var wrap=document.createElement('div');wrap.className='code-wrap';pre.parentNode.insertBefore(wrap,pre);wrap.appendChild(pre);
+var btn=document.createElement('button');btn.type='button';btn.className='code-copy';btn.textContent=copyLabel;
+btn.onclick=function(){
+var done=function(){btn.textContent=copiedLabel;setTimeout(function(){btn.textContent=copyLabel;},1600);};
+var failed=function(){btn.textContent=copyError;};
+var fallback=function(){var ta=document.createElement('textarea');ta.value=pre.innerText;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();return ok;};
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(pre.innerText).then(done).catch(function(){if(fallback())done();else failed();});}else if(fallback())done();else failed();
+};
+wrap.appendChild(btn);
+});
+})();</script>`
+	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false, toc)
 }
 
 func firstNonEmpty(a, b string) string {
@@ -670,6 +752,15 @@ func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(b.String()))
 }
 
+func rssDate(v string) string {
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, strings.TrimSpace(v), time.Local); err == nil {
+			return t.Format(time.RFC1123Z)
+		}
+	}
+	return time.Now().Format(time.RFC1123Z)
+}
+
 func (a *App) rss(w http.ResponseWriter, r *http.Request) {
 	posts, _ := a.listPublished()
 	base := publicBase(a.Cfg)
@@ -679,7 +770,8 @@ func (a *App) rss(w http.ResponseWriter, r *http.Request) {
 		if i >= 20 {
 			break
 		}
-		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>` + esc(base+"/post/"+strconv.FormatInt(p.ID, 10)) + `</link><pubDate>` + esc(p.CreatedAt) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
+		link := base + "/post/" + strconv.FormatInt(p.ID, 10)
+		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>` + esc(link) + `</link><guid isPermaLink="true">` + esc(link) + `</guid><pubDate>` + esc(rssDate(p.CreatedAt)) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
 	}
 	b.WriteString(`</channel></rss>`)
 	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")

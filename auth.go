@@ -227,11 +227,16 @@ func requireAdmin(a *App, w http.ResponseWriter, r *http.Request) (*User, bool) 
 	return u, true
 }
 
+// truncate 按字符数截断，避免把中文等多字节 UTF-8 字符切成乱码。
 func truncate(s string, n int) string {
-	if len(s) <= n {
+	if n <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	return s[:n]
+	return string(r[:n])
 }
 
 func (a *App) canEditPost(u *User, p *Post) bool {

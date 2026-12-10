@@ -157,6 +157,7 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	add(filepath.Join(a.Cfg.BaseDir, "static", "themes.css"), "static/themes.css")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "backgrounds.css"), "static/backgrounds.css")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "skins.css"), "static/skins.css")
+	add(filepath.Join(a.Cfg.BaseDir, "static", "kb.css"), "static/kb.css")
 	for _, name := range configFiles {
 		switch name {
 		case "config/myblog.env":

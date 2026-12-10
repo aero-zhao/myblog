@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.8.6（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.9.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 🔗 在线站点：https://aerozhao.com（IT 运维笔记，本站即运行此代码）
 
@@ -11,6 +11,7 @@
 
 ## 版本
 
+- `2.9.0`：前后台统一为「运维知识库」，首页改为文档索引，文章页新增目录、阅读进度、代码复制与上一篇/下一篇；集中修复投稿审核、评论父子状态、分类同步、SQLite 等待、真实 404、RSS 与旧主题兼容问题
 - `1.0.0`：Python 3 标准库版本，代码与部署脚本在 `legacy/`
 - `2.0.0`：Go 重写版，功能精简，Nginx + Go
 - `2.1.0`：Go 完整版，补齐 1.0 的系统管理、运行日志、权限管理、批量授权、自动标签，并提供 **纯 Go 直连** 与 **Nginx 反代** 两套部署
@@ -63,7 +64,7 @@
 - SQLite：`modernc.org/sqlite`（纯 Go，CGO 关闭也能编译）
 - Markdown：`github.com/yuin/goldmark`（GFM）+ `bluemonday` 清洗
 - 单进程、单二进制；2C2G 足够。纯 Go 版直接监听对外端口，Nginx 版监听 `127.0.0.1:8080`
-- 样式沿用原 `static/style.css` 与 `static/themes.css`（6 套主题）、`static/backgrounds.css`（6 套页面背景）与 `static/skins.css`（主题包版式）；第三方主题包放在 `themes/<id>/`
+- 样式由 `static/style.css` 与 `static/themes.css`（深色 / 浅色 / 护眼米色）、`static/backgrounds.css`（6 套页面背景）、`static/skins.css`（主题包版式）和 `static/kb.css`（运维知识库整站组件）组成；第三方主题包放在 `themes/<id>/`
 
 ## 目录结构
 
@@ -84,7 +85,7 @@ myblog-repo/
 ├── backup.go            # 文章 JSON 导入导出
 ├── templates/           # HTML 外壳（Go html/template）
 ├── skin.go              # 主题包引擎：清单解析、zip 安全安装、后台页、示例包
-├── static/              # style.css / themes.css / backgrounds.css / skins.css / uploads
+├── static/              # style.css / themes.css / backgrounds.css / skins.css / kb.css / uploads
 ├── data/                # 内置 IP 库、省级地图数据；运行时外部库在 data/ipdb/
 ├── deploy/
 │   ├── env.sh           # 统一读取仓库根目录 .env

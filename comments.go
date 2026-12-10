@@ -34,7 +34,7 @@ func commentStatusLabel(lang, s string) string {
 // commentCount 返回一篇文章已通过的评论数。
 func commentCount(db *sql.DB, postID int64) int {
 	var n int
-	_ = db.QueryRow("SELECT COUNT(*) FROM comments WHERE post_id=? AND status='approved'", postID).Scan(&n)
+	_ = db.QueryRow("SELECT COUNT(*) FROM comments WHERE post_id=? AND status='approved' AND (parent_id=0 OR EXISTS (SELECT 1 FROM comments root WHERE root.id=comments.parent_id AND root.post_id=comments.post_id AND root.status='approved'))", postID).Scan(&n)
 	return n
 }
 
@@ -45,7 +45,7 @@ func commentCountMap(db *sql.DB, ids []int64) map[int64]int {
 		return out
 	}
 	var b strings.Builder
-	b.WriteString("SELECT post_id,COUNT(*) FROM comments WHERE status='approved' AND post_id IN (")
+	b.WriteString("SELECT post_id,COUNT(*) FROM comments WHERE status='approved' AND (parent_id=0 OR EXISTS (SELECT 1 FROM comments root WHERE root.id=comments.parent_id AND root.post_id=comments.post_id AND root.status='approved')) AND post_id IN (")
 	for i, id := range ids {
 		if i > 0 {
 			b.WriteString(",")
@@ -76,7 +76,7 @@ func pendingCommentCount(db *sql.DB) int {
 
 // approvedComments 取一篇已发布文章下所有通过的评论，按时间正序，便于组装一层回复。
 func approvedComments(db *sql.DB, postID int64) []Comment {
-	rows, err := db.Query("SELECT id,post_id,parent_id,name,content,ip_region,created_at FROM comments WHERE post_id=? AND status='approved' ORDER BY id ASC LIMIT 500", postID)
+	rows, err := db.Query("SELECT id,post_id,parent_id,name,content,ip_region,created_at FROM comments WHERE post_id=? AND status='approved' AND (parent_id=0 OR EXISTS (SELECT 1 FROM comments root WHERE root.id=comments.parent_id AND root.post_id=comments.post_id AND root.status='approved')) ORDER BY id ASC LIMIT 500", postID)
 	if err != nil {
 		return nil
 	}
@@ -98,13 +98,20 @@ func resolveCommentParent(db *sql.DB, postID, parentID int64) (int64, bool) {
 		return 0, true
 	}
 	var pid, ppid int64
-	if err := db.QueryRow("SELECT post_id,parent_id FROM comments WHERE id=?", parentID).Scan(&pid, &ppid); err != nil {
+	var status string
+	if err := db.QueryRow("SELECT post_id,parent_id,status FROM comments WHERE id=?", parentID).Scan(&pid, &ppid, &status); err != nil {
 		return 0, false
 	}
-	if pid != postID {
+	if pid != postID || status != commentApproved {
 		return 0, false
 	}
 	if ppid != 0 {
+		// 二级回复归到顶层时，顶层本身也必须是这篇文章的已通过评论。
+		var rootPost int64
+		var rootStatus string
+		if err := db.QueryRow("SELECT post_id,status FROM comments WHERE id=?", ppid).Scan(&rootPost, &rootStatus); err != nil || rootPost != postID || rootStatus != commentApproved {
+			return 0, false
+		}
 		return ppid, true
 	}
 	return parentID, true

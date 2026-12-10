@@ -333,7 +333,7 @@ func TestExtractBackupRejectsUnsafeNames(t *testing.T) {
 			t.Fatalf("unsafe name accepted: %q", name)
 		}
 	}
-	for _, name := range []string{"data/blog.db", "static/uploads/a.png", "config/myblog.env", "backup.json"} {
+	for _, name := range []string{"data/blog.db", "static/uploads/a.png", "static/kb.css", "config/myblog.env", "backup.json"} {
 		if !safeRestoreName(name) {
 			t.Fatalf("safe name rejected: %q", name)
 		}

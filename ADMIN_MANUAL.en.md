@@ -175,6 +175,7 @@ Groups label accounts for team or responsibility management. A group does not gr
 3. Per row: **Approve** publishes a pending comment, **Reject** takes it offline but keeps the record, **Delete** removes it for good (together with its replies).
 4. Bulk: tick the checkboxes and use **Approve selected / Reject selected / Delete selected** above the table.
 5. A wrong call is easy to undo — open the Rejected tab and approve it again.
+6. Wide desktop screens keep all eight columns and the full action column. Narrower windows switch to stacked cards instead of squeezing the comment body. Rejecting a parent hides its replies from public lists and counts until the parent is approved again.
 
 Whether comments need approval comes from **Site settings → Interaction**:
 
@@ -193,18 +194,16 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 | Group | Main items |
 |---|---|
 | Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
-| Appearance and lists | Default theme, page background, posts per page, two/one column, friend-link note in the top-right |
+| Appearance and lists | Default theme, page background, posts per page, friend-link note; the list is a unified knowledge index |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
 | Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown, per-IP comment interval |
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
-Page background comes in six options: Gradient mesh (default — ink-teal and sand-gold washes under a 22px dot grid, the most restrained of the set), Dusk (cool violet pressed onto the horizon with one warm rim), Sci-Fi (deep-space nebula, layered stars and a cold horizon glow), Anime (pink-blue light, a radiating burst and angled beams), Tech (dual grids with corner glow — blueprint feel) and Solid (no extra layer). 2.8.6 dropped Modern and Business: both were broad soft gradients in the usual blue-violet range, too close to Gradient mesh and the most likely to read as a generated template.
+Page background keeps six options: Gradient mesh, Dusk, Sci-Fi, Anime, Tech and Solid. In 2.9.0 they share the Operations Handbook visual language: subtle paper texture, engineering grids and restrained theme colour replace large soft light effects. Panels, article bodies and tables keep their own surfaces for readable contrast.
 
-The background is built in three layers: the style's own gradients and patterns at the bottom, very slow drifting light blobs above it (kept only for Sci-Fi and Anime — every other style switches them off, so nothing smears), and a faint film grain on top (with a light vignette, so large gradients do not look like plastic). With a real style selected, cards let about 15% of the background through, so the glow reaches the panel edges; **Solid** returns cards to a flat fill and leaves only the theme colour.
-
-Background and theme are independent dimensions and combine freely: every colour comes from theme variables, so light, warm-white and sepia themes automatically get a pale version that never muddies text. Animation stops when the system prefers reduced motion, and switching theme on the front end re-tints the background instantly without a reload.
+Background and theme remain independent. The built-in themes are Dark, Light and Sepia; old settings and theme-package values are normalized automatically. A visitor's selector affects only that browser, while the site default remains under the owner's control. Reduced-motion preferences are respected.
 
 ## 6b. Theme packages
 

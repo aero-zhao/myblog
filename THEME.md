@@ -24,7 +24,7 @@
 ```
 my-theme.zip
 ├── theme.json          必需，清单
-├── theme.css           可选，附加样式（在 backgrounds.css / skins.css 之后加载）
+├── theme.css           可选，附加样式（在 backgrounds.css / skins.css / kb.css 之后加载）
 ├── preview.png         可选，后台预览图（建议 16:9，≤ 400 KB）
 └── assets/             可选，图片与字体
     ├── noise.png
@@ -232,7 +232,7 @@ html[data-skin="aurora-glass"] .card {
 ```
 
 ```css
-/* theme.css：在 style.css / themes.css / backgrounds.css / skins.css 之后加载 */
+/* theme.css：在 style.css / themes.css / backgrounds.css / skins.css / kb.css 之后加载 */
 .card, .panel, .widget {
   backdrop-filter: blur(10px) saturate(120%);
 }

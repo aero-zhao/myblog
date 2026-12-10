@@ -406,7 +406,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "page_size", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -928,7 +928,16 @@ func (a *App) saveCat(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	act := r.FormValue("act")
 	if act == "delete" {
+		var oldName string
+		_ = a.DB.QueryRow("SELECT name FROM cats WHERE id=?", id).Scan(&oldName)
+		var used int
+		_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE category=? AND deleted_at=''", oldName).Scan(&used)
+		if used > 0 {
+			http.Redirect(w, r, "/admin/cats?msg="+urlq("该分类下还有 "+strconv.Itoa(used)+" 篇文章，请先转移分类"), http.StatusSeeOther)
+			return
+		}
 		_, _ = a.DB.Exec("DELETE FROM cats WHERE id=?", id)
+		invalidateSiteSummary(a.DB)
 		http.Redirect(w, r, "/admin/cats?msg="+urlq("已删除"), http.StatusSeeOther)
 		return
 	}
@@ -943,10 +952,32 @@ func (a *App) saveCat(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	if id > 0 {
-		_, _ = a.DB.Exec("UPDATE cats SET name=?,desc=?,sort=?,enabled=1 WHERE id=?", name, r.FormValue("desc"), parseIntDefault(r.FormValue("sort"), 0), id)
+		var oldName string
+		if err := a.DB.QueryRow("SELECT name FROM cats WHERE id=?", id).Scan(&oldName); err != nil {
+			http.Redirect(w, r, "/admin/cats?msg="+urlq("分类不存在"), http.StatusSeeOther)
+			return
+		}
+		tx, err := a.DB.Begin()
+		if err != nil {
+			http.Redirect(w, r, "/admin/cats?msg="+urlq("保存失败"), http.StatusSeeOther)
+			return
+		}
+		if _, err = tx.Exec("UPDATE cats SET name=?,desc=?,sort=?,enabled=1 WHERE id=?", name, r.FormValue("desc"), parseIntDefault(r.FormValue("sort"), 0), id); err == nil && oldName != name {
+			_, err = tx.Exec("UPDATE posts SET category=? WHERE category=?", name, oldName)
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			http.Redirect(w, r, "/admin/cats?msg="+urlq("保存失败：分类名可能已存在"), http.StatusSeeOther)
+			return
+		}
+		if err = tx.Commit(); err != nil {
+			http.Redirect(w, r, "/admin/cats?msg="+urlq("保存失败"), http.StatusSeeOther)
+			return
+		}
 	} else {
 		_, _ = a.DB.Exec("INSERT OR IGNORE INTO cats(name,desc,sort,enabled) VALUES(?,?,?,1)", name, r.FormValue("desc"), parseIntDefault(r.FormValue("sort"), 0))
 	}
+	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin/cats?msg="+urlq("已保存"), http.StatusSeeOther)
 }
 

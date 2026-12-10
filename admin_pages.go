@@ -723,7 +723,7 @@ func (a *App) adminComments(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if n == 0 {
-		list.WriteString(`<tr><td colspan="9" class="empty-row">` + esc(tr(lang, "没有符合条件的评论", "No comments match this filter")) + `</td></tr>`)
+		list.WriteString(`<tr><td colspan="8" class="empty-row">` + esc(tr(lang, "没有符合条件的评论", "No comments match this filter")) + `</td></tr>`)
 	}
 	pending := pendingCommentCount(a.DB)
 	tabs := `<div class="adm-status"><a href="/admin/comments" class="` + map[bool]string{true: "on", false: ""}[only == ""] + `">` + esc(tr(lang, "全部", "All")) + `</a><a href="/admin/comments?only=pending" class="` + map[bool]string{true: "on", false: ""}[only == "pending"] + `">` + esc(tr(lang, "待审核", "Pending")) + ` (` + strconv.Itoa(pending) + `)</a><a href="/admin/comments?only=approved" class="` + map[bool]string{true: "on", false: ""}[only == "approved"] + `">` + esc(tr(lang, "已通过", "Approved")) + `</a><a href="/admin/comments?only=spam" class="` + map[bool]string{true: "on", false: ""}[only == "spam"] + `">` + esc(tr(lang, "已驳回", "Rejected")) + `</a></div>`
@@ -932,7 +932,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<label>默认主题（前台与后台共用）</label><div class="theme-grid">` + themeCards.String() + `</div>` +
 		`<label>页面背景（随主题自动配色，切换主题时背景同步变化）</label><div class="bg-grid">` + bgCards.String() + `</div>` +
 		`<p class="meta">背景只作用于底层页面，卡片、正文与表格仍是原来的底色，不影响可读性；访问者在前台右上角切换深色/浅色/护眼等主题时，背景会自动换成与该主题相配的色调。</p>` +
-		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(st["list_cols"] == "2") + `>双列</option><option value="1"` + selected(st["list_cols"] == "1") + `>单列</option></select></label></div>` +
+		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<input value="` + esc(tr(lang, "知识索引（单列）", "Knowledge index (single column)")) + `" disabled></label></div>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>QQ<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `"></label></div>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +

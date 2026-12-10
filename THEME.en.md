@@ -24,7 +24,7 @@ Rule of thumb: **skin the appearance, never take over layout.** This keeps theme
 ```
 my-theme.zip
 ├── theme.json          required, manifest
-├── theme.css           optional, loaded after backgrounds.css / skins.css
+├── theme.css           optional, loaded after backgrounds.css / skins.css / kb.css
 ├── preview.png         optional admin thumbnail (16:9, ≤ 400 KB)
 └── assets/             optional images and fonts
     ├── noise.png

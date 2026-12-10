@@ -1,0 +1,387 @@
+/* Operations Handbook — 整站产品与视觉语言
+   现实参照：机房运维手册、资产编号、细分隔线与警示标签。
+   只覆盖布局/组件；dark/light/sepia 保留用户可选的明暗阅读模式。 */
+
+html[data-theme="light"] {
+  --bg:#f2f3f0; --bg2:#ffffff; --panel:#fff; --panel2:#f5f6f3;
+  --line:#d3d8d4; --line2:#e6e9e5; --text:#293033; --title:#111719;
+  --muted:#687377; --accent:#9a5b13; --accent-ink:#fff; --accent2:#276a64;
+  --chip-bg:#f3f4f1; --chip-bd:#cfd5d0; --tag-bg:#edf4f1; --tag-bd:#bdd2cb;
+  --code-bg:#f2f4f1; --quote-bg:#f5f3ed; --ok:#28715b; --warn:#946016;
+  --warn-bg:#fff5df; --warn-bd:#dfc28e; --danger:#b54035;
+  --dock:#172024; --dock-panel:#202b30; --dock-text:#edf1f0;
+  --dock-muted:#9aa8aa; --dock-line:#344145; --shadow:0 2px 8px rgba(20,30,28,.06);
+  --kb-grid:rgba(28,45,41,.045); --kb-paper:#fff;
+}
+html[data-theme="dark"],html:not([data-theme]) {
+  --bg:#111719; --bg2:#172023; --panel:#192225; --panel2:#131b1e;
+  --line:#344145; --line2:#263236; --text:#d5dddc; --title:#f2f5f4;
+  --muted:#96a4a6; --accent:#e0aa54; --accent-ink:#172024; --accent2:#70b8ae;
+  --chip-bg:#1c272a; --chip-bd:#3a484b; --tag-bg:#192b29; --tag-bd:#31524d;
+  --code-bg:#101719; --quote-bg:#1d2526; --ok:#72c7a5; --warn:#e0aa54;
+  --warn-bg:#2a2419; --warn-bd:#655131; --danger:#ed8a80;
+  --dock:#0b1113; --dock-panel:#131c1f; --dock-text:#edf1f0;
+  --dock-muted:#93a2a5; --dock-line:#2c393d; --shadow:0 2px 8px rgba(0,0,0,.18);
+  --kb-grid:rgba(180,205,198,.04); --kb-paper:#192225;
+}
+html[data-theme="sepia"] {
+  --bg:#eee8db; --bg2:#faf6ec; --panel:#faf6ec; --panel2:#f0e9da;
+  --line:#d5c9b2; --line2:#e3dac8; --text:#3c382f; --title:#25221c;
+  --muted:#766e60; --accent:#8d571b; --accent-ink:#fffaf0; --accent2:#456e63;
+  --chip-bg:#f0e9da; --chip-bd:#d5c9b2; --tag-bg:#e8eddf; --tag-bd:#c5ceb5;
+  --code-bg:#eee6d6; --quote-bg:#f0e9da; --ok:#3f7358; --warn:#865516;
+  --warn-bg:#f7e9ca; --warn-bd:#d9bd87; --danger:#a94232;
+  --dock:#26241f; --dock-panel:#343128; --dock-text:#f5efe3;
+  --dock-muted:#b5aa97; --dock-line:#4b463a; --shadow:0 2px 8px rgba(70,55,30,.06);
+  --kb-grid:rgba(70,55,30,.045); --kb-paper:#faf6ec;
+}
+
+html { scroll-padding-top:24px; }
+html::after { opacity:.12 !important; }
+body {
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:15px; line-height:1.75; letter-spacing:0;
+}
+h1,h2,h3,.dock-name b,.adm-brand b,.feed-head h1,.ahead h1 {
+  font-family:"Microsoft YaHei UI","PingFang SC","Segoe UI",sans-serif;
+  letter-spacing:-.025em;
+}
+a { text-underline-offset:3px; }
+button,input,textarea,select { font:inherit; }
+input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur { border-radius:4px; }
+input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible {
+  outline:2px solid var(--accent); outline-offset:2px;
+}
+::selection { background:var(--accent); color:var(--accent-ink); }
+
+/* 背景只提供纸纹/工程网格，不抢正文。 */
+.bg-fx { opacity:.28; }
+html[data-bg="plain"] { background-image:none; }
+html[data-bg="tech"] {
+  background-image:
+    linear-gradient(180deg,color-mix(in srgb,var(--panel) 38%,transparent),transparent 380px),
+    repeating-linear-gradient(0deg,var(--kb-grid) 0 1px,transparent 1px 32px),
+    repeating-linear-gradient(90deg,var(--kb-grid) 0 1px,transparent 1px 32px);
+}
+html[data-bg="mesh"] {
+  background-image:
+    radial-gradient(900px 520px at 4% -10%,color-mix(in srgb,var(--accent2) 12%,transparent),transparent 70%),
+    radial-gradient(var(--kb-grid) 1px,transparent 1.2px);
+  background-size:auto,24px 24px;
+}
+html[data-bg="dusk"] {
+  background-image:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,var(--bg)),var(--bg) 46%,color-mix(in srgb,var(--accent2) 7%,var(--bg)));
+}
+html[data-bg="scifi"] {
+  background-image:
+    linear-gradient(180deg,color-mix(in srgb,var(--accent2) 8%,transparent),transparent 400px),
+    repeating-linear-gradient(90deg,transparent 0 79px,var(--kb-grid) 80px);
+}
+html[data-bg="anime"] {
+  background-image:
+    radial-gradient(700px 440px at 0 0,color-mix(in srgb,#c99091 10%,transparent),transparent 72%),
+    radial-gradient(700px 440px at 100% 0,color-mix(in srgb,#78a9b6 10%,transparent),transparent 72%);
+}
+html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .bg-fx { display:none; }
+
+/* 前台三栏：导航 / 文档 / 当前页工具。 */
+.site-shell {
+  max-width:1560px; padding:0 28px; gap:30px;
+  grid-template-columns:238px minmax(0,1fr) 270px;
+}
+.site-main { padding:34px 0 58px; }
+.dock {
+  top:0; height:100vh; margin-left:-28px; padding:28px 20px 22px 24px;
+  border:0; border-right:1px solid var(--dock-line); border-radius:0;
+  box-shadow:none; background:var(--dock);
+}
+.dock-brand { padding:0 4px 24px; border-bottom:1px solid var(--dock-line); }
+.dock-mark {
+  width:42px; height:42px; border-radius:3px; background:var(--accent);
+  color:var(--accent-ink); font:700 14px/42px "Cascadia Code",Consolas,monospace;
+  letter-spacing:.04em; box-shadow:none;
+}
+.dock-name b { font-size:17px; letter-spacing:-.02em; }
+.dock-name i { font-family:"Cascadia Code",Consolas,monospace; font-size:10px; }
+.dock-tools { margin:16px 0 20px; }
+.dock-nav { gap:4px; margin:0 0 24px; }
+.dock-nav-a {
+  min-height:40px; border-radius:3px; padding:8px 10px; gap:11px;
+  border-left:2px solid transparent;
+}
+.dock-nav-a .ui-ic { flex:0 0 18px; color:var(--dock-muted); }
+.dock-nav-a.on {
+  background:var(--dock-panel); color:var(--dock-text);
+  border-left-color:var(--accent); box-shadow:none;
+}
+.dock-nav-a.on .ui-ic { color:var(--accent); }
+.dock-nav-a:hover { background:var(--dock-panel); }
+.dock-sec {
+  margin:22px 4px 9px; padding-top:16px; border-top:1px solid var(--dock-line);
+  font:600 10px/1.4 "Cascadia Code",Consolas,monospace; letter-spacing:.12em; text-transform:uppercase;
+}
+.dock-cat { border-radius:3px; padding:7px 8px; }
+.dock-cat.on { color:var(--accent); background:var(--dock-panel); }
+.dock-cat em,.dock-sec b { font-family:"Cascadia Code",Consolas,monospace; font-weight:400; }
+.dock-map { border-top:1px solid var(--dock-line); margin-top:18px; }
+.rail {
+  top:0; max-height:100vh; overflow:auto; padding:34px 0 50px;
+  gap:0; scrollbar-width:thin;
+}
+.rail-tools { margin-bottom:20px; }
+.widget {
+  padding:18px 0; background:transparent; border:0; border-bottom:1px solid var(--line);
+  border-radius:0; box-shadow:none;
+}
+.widget h3 {
+  margin:0 0 14px; color:var(--muted); font:600 10px/1.4 "Cascadia Code",Consolas,monospace;
+  letter-spacing:.13em; text-transform:uppercase;
+}
+.winfos { grid-template-columns:1fr 1fr; border-top:1px solid var(--line); border-left:1px solid var(--line); }
+.winfo { border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:10px; }
+.winfo em { font-family:"Cascadia Code",Consolas,monospace; }
+.wpost { border-left:1px solid var(--line); padding:7px 0 7px 12px; }
+.wpost:hover { border-left-color:var(--accent); }
+.wpost .pcode { display:block; margin-bottom:3px; }
+.wpost b { font-size:13px; line-height:1.5; }
+.wpost>span:last-child { font-family:"Cascadia Code",Consolas,monospace; font-size:10px; }
+
+/* 首页：知识索引，而不是营销卡片流。 */
+.feed-head { padding:0 0 24px; border-bottom:1px solid var(--line); margin-bottom:0; text-align:left; }
+.eyebrow,.about-kicker {
+  color:var(--accent); font:600 10px/1.4 "Cascadia Code",Consolas,monospace;
+  letter-spacing:.16em; text-transform:uppercase;
+}
+.feed-head h1 { font-size:32px; line-height:1.25; margin:8px 0 8px; }
+.feed-sub { font-size:14px; max-width:62ch; margin-left:0; text-align:left; }
+.feed-meta { font-family:"Cascadia Code",Consolas,monospace; font-size:11px; }
+.tag-search { margin-top:20px; margin-left:0; margin-right:0; max-width:680px; justify-content:flex-start; }
+.tag-search input { background:var(--panel); border-radius:3px 0 0 3px; }
+.tag-search button { border-radius:0 3px 3px 0; background:var(--title); color:var(--bg); }
+.post-grid,.post-grid.cols1,.post-grid.cols2 { display:block; }
+.post-grid.cols2 .pcard.feat { grid-column:auto; }
+.pcard,.pcard.feat {
+  min-height:0; padding:22px 0 20px; background:transparent; border:0;
+  border-bottom:1px solid var(--line); border-radius:0; box-shadow:none;
+  position:relative; transition:background .15s,padding .15s;
+}
+.pcard:hover { transform:none; box-shadow:none; background:color-mix(in srgb,var(--panel) 62%,transparent); padding-left:14px; padding-right:14px; }
+.ptop { justify-content:flex-start; margin-bottom:8px; gap:10px; }
+.pcode {
+  color:var(--muted); font:500 10px/1.4 "Cascadia Code",Consolas,monospace;
+  letter-spacing:.06em; white-space:nowrap;
+}
+.pcat { font-size:11px; color:var(--accent2); text-transform:none; }
+.pnew {
+  margin-left:auto; padding:1px 6px; border:1px solid var(--warn-bd); border-radius:2px;
+  color:var(--warn); background:var(--warn-bg); font-size:10px;
+}
+.pcard h2 { margin:0 0 7px; font-size:20px; line-height:1.45; }
+.pcard h2 a { color:var(--title); }
+.pcard h2 a:hover { color:var(--accent); }
+.psum { max-width:76ch; margin:0 0 12px; color:var(--muted); font-size:13.5px; }
+.pfoot { margin-top:0; font-family:"Cascadia Code",Consolas,monospace; font-size:10px; }
+.ptags { margin-left:auto; }
+.ptag,.rtag { border-radius:3px; font-family:"Cascadia Code",Consolas,monospace; }
+.feed-filter,.home-about,.home-interact { border-radius:0; }
+.feed-filter { border-left:3px solid var(--accent); background:var(--warn-bg); }
+.home-about {
+  margin:22px 0 0; padding:18px 20px; border:1px solid var(--line);
+  border-left:3px solid var(--accent2); background:var(--panel); box-shadow:none;
+}
+.home-interact { gap:1px; background:var(--line); border:1px solid var(--line); margin:22px 0 0; }
+.home-act { background:var(--panel); border-radius:0; min-height:74px; }
+.home-act:hover { background:var(--panel2); transform:none; box-shadow:none; }
+.pager { justify-content:flex-start; }
+.pager .pg-cur { background:var(--title); border-color:var(--title); color:var(--bg); }
+
+/* 文档阅读：明确层级、可读行宽、可复制命令。 */
+.read-progress { position:fixed; z-index:50; left:0; right:0; top:0; height:3px; pointer-events:none; }
+.read-progress i { display:block; height:100%; background:var(--accent); transform:scaleX(0); transform-origin:left; }
+.article-card {
+  padding:32px 40px 38px; background:var(--kb-paper); border:1px solid var(--line);
+  border-radius:4px; box-shadow:var(--shadow);
+}
+.crumb { font-family:"Cascadia Code",Consolas,monospace; font-size:10px; text-transform:uppercase; letter-spacing:.05em; }
+.ahead { padding:22px 0 24px; border-bottom:1px solid var(--line); }
+.ahead h1 { font-size:30px; line-height:1.35; max-width:28ch; }
+.ameta { font-family:"Cascadia Code",Consolas,monospace; font-size:11px; }
+.atags-label { font-family:"Cascadia Code",Consolas,monospace; }
+.content { max-width:78ch; font-size:15.5px; line-height:1.9; }
+.content h2 {
+  margin:36px 0 12px; padding-top:14px; border-top:1px solid var(--line);
+  font-size:22px; line-height:1.4;
+}
+.content h3 { margin:26px 0 10px; font-size:17px; }
+.content h2::before { content:"§ "; color:var(--accent); font-family:Georgia,serif; font-weight:400; }
+.content pre { border-radius:3px; border-left:3px solid var(--accent2); padding:16px 18px; }
+.content code { font-family:"Cascadia Code","JetBrains Mono",Consolas,monospace; }
+.code-wrap { position:relative; margin:16px 0; }
+.code-wrap pre { margin:0; padding-right:70px; }
+.code-copy {
+  position:absolute; top:8px; right:8px; padding:3px 8px; border:1px solid var(--line);
+  border-radius:3px; background:var(--panel); color:var(--muted); cursor:pointer; font-size:11px;
+}
+.code-copy:hover { color:var(--accent); border-color:var(--accent); }
+.content blockquote { border-left:3px solid var(--accent); border-radius:0; }
+.doc-toc { border-bottom:1px solid var(--line); padding:0 0 20px; margin-bottom:4px; }
+.doc-toc summary {
+  cursor:pointer; color:var(--title); font-weight:650; font-size:13px; padding:0 0 12px;
+}
+.doc-toc nav { display:flex; flex-direction:column; }
+.doc-toc a {
+  display:grid; grid-template-columns:25px minmax(0,1fr); gap:6px; padding:6px 0;
+  color:var(--muted); font-size:12px; line-height:1.45; border-left:1px solid var(--line); padding-left:11px;
+}
+.doc-toc a span { color:var(--accent); font:10px/1.8 "Cascadia Code",Consolas,monospace; }
+.doc-toc a.toc-l3 { padding-left:25px; font-size:11px; }
+.doc-toc a:hover { color:var(--title); border-left-color:var(--accent); text-decoration:none; }
+.doc-toc-mobile { display:none; }
+.rail:has(.doc-toc)>.widget { display:none; }
+.rail:has(.doc-toc) { gap:0; }
+.post-neighbors { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); margin-top:34px; }
+.post-neighbor { background:var(--panel); padding:15px 16px; min-width:0; }
+.post-neighbor.older { text-align:right; }
+.post-neighbor span { display:block; color:var(--muted); font:10px/1.5 "Cascadia Code",Consolas,monospace; margin-bottom:5px; }
+.post-neighbor b { display:block; color:var(--title); font-size:13px; line-height:1.5; }
+.post-neighbor:hover { background:var(--panel2); text-decoration:none; }
+.related { border-top:1px solid var(--line); }
+.rel-grid { grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); }
+.rel-card { border:0; border-radius:0; box-shadow:none; background:var(--panel); }
+.rel-card:hover { transform:none; box-shadow:none; background:var(--panel2); }
+.dl,.cmts,.cmt-form,.cmt { border-radius:4px; }
+
+/* 独立页沿用文档语言，避免回到另一套营销页。 */
+.page-hero { border-radius:4px; box-shadow:none; background:var(--panel); border:1px solid var(--line); }
+.plain-card { border-radius:4px; box-shadow:none; }
+.page-hero-stat b,.vm-kpi b { font-family:"Cascadia Code",Consolas,monospace; }
+.vm-kpi { border-radius:3px; box-shadow:none; }
+
+/* 后台：与前台同源的控制台，不做另一套蓝色模板。 */
+.admin-mode { background:var(--bg); }
+.adm {
+  max-width:1560px; padding:0 28px 60px; gap:30px;
+  grid-template-columns:238px minmax(0,1fr);
+}
+.adm-side {
+  top:0; height:100vh; overflow:auto; margin-left:-28px; padding:26px 18px 22px 24px;
+  border:0; border-right:1px solid var(--dock-line); border-radius:0;
+  background:var(--dock); box-shadow:none;
+}
+.adm-brand { padding:0 5px 20px; }
+.adm-brand b { color:var(--dock-text); }
+.adm-brand span { color:var(--dock-muted); font-family:"Cascadia Code",Consolas,monospace; }
+.adm-nav a { border-radius:3px; border-left:2px solid transparent; }
+.adm-nav a.on { border-left-color:var(--accent); box-shadow:none; background:var(--dock-panel); }
+.adm-nav a:hover { background:var(--dock-panel); }
+.adm-main { padding:30px 0 0; gap:18px; }
+.adm-head { padding-bottom:18px; }
+.adm-head h1 { font-size:25px; }
+.adm-head p { font-size:13px; }
+.adm .panel,.panel {
+  border-radius:4px; box-shadow:none; border-color:var(--line); background:var(--panel);
+}
+.adm .panel h2 { font-size:15px; letter-spacing:0; }
+.adm .stats { gap:1px; background:var(--line); border:1px solid var(--line); }
+.adm .stat { border:0; border-radius:0; box-shadow:none; background:var(--panel); }
+.adm .stat b { font-family:"Cascadia Code",Consolas,monospace; }
+.adm .tbl th {
+  background:var(--panel2); font-family:"Cascadia Code",Consolas,monospace;
+  font-size:10px; letter-spacing:.05em; text-transform:uppercase;
+}
+.adm .tbl td { font-size:12px; }
+.adm .tbl tr:nth-child(even) td { background:color-mix(in srgb,var(--panel2) 58%,transparent); }
+.adm-table { border:1px solid var(--line); }
+.adm .btn,.btn { border-radius:4px; box-shadow:none; }
+.adm .mini,.mini { border-radius:3px; }
+.adm .flash,.flash { border-radius:3px; }
+.adm input,.adm textarea,.adm select { border-radius:3px; }
+.adm .badge,.adm .ustate,.adm .ulock,.adm .ufail,.adm .uok { border-radius:3px; }
+.authbox { border-radius:4px; box-shadow:none; }
+
+/* 页脚与反馈入口。 */
+.foot { max-width:1560px; padding:20px 28px 28px; border-color:var(--line); }
+.foot-h { font-family:"Cascadia Code",Consolas,monospace; text-transform:uppercase; letter-spacing:.08em; }
+body .fb-tab { border-radius:4px 0 0 4px; background:var(--title) !important; color:var(--bg) !important; box-shadow:none; }
+.fb-tab .fb-ic { display:none; }
+body .lang-pill.on { background:var(--accent); color:var(--accent-ink); }
+.wcal-w,.wmeta { color:var(--muted); opacity:1; }
+
+.adm-brand i,.adm-brand span,.adm-group,.adm-logout { color:var(--dock-muted); }
+.adm-brand { border-bottom-color:var(--dock-line); }
+.adm-brand .adm-site { border-color:var(--dock-line); color:var(--dock-text); }
+.adm-navitem { color:var(--dock-text); border-radius:3px; }
+.adm-navitem:hover { background:var(--dock-panel); border-color:var(--dock-line); color:#fff; }
+.adm-navitem.on { background:var(--dock-panel); border-color:var(--dock-line); color:var(--dock-text); }
+.adm-navitem.on .adm-nico { color:var(--accent); }
+.adm-logout { border-top-color:var(--dock-line); }
+.adm-stats { gap:1px; background:var(--line); border:1px solid var(--line); }
+.adm-stat { border:0; border-radius:0; box-shadow:none; background:var(--panel); }
+.adm-stat:hover { transform:none; }
+.adm-stat b { font-family:"Cascadia Code",Consolas,monospace; }
+.post-neighbors:has(.post-neighbor:only-child) { grid-template-columns:1fr; }
+
+@media(min-width:1600px) {
+  .site-shell { grid-template-columns:250px minmax(0,1fr) 285px; }
+  .article-card { padding-left:48px; padding-right:48px; }
+}
+@media(max-width:1240px) {
+  .site-shell { grid-template-columns:220px minmax(0,1fr) 230px; gap:22px; padding:0 20px; }
+  .dock,.adm-side { margin-left:-20px; }
+  .article-card { padding:28px 30px 34px; }
+}
+@media(max-width:1100px) {
+  .site-shell { grid-template-columns:220px minmax(0,1fr); }
+  .rail { grid-column:2; position:static; max-height:none; padding:0 0 30px; }
+  .rail>.widget,.rail>.rail-tools { display:none; }
+  .rail .doc-toc { display:none; }
+  .doc-toc-mobile { display:block; margin:20px 0; }
+  .doc-toc-mobile .doc-toc { border:1px solid var(--line); padding:14px 16px; background:var(--panel2); }
+  .content { max-width:none; }
+}
+@media(max-width:980px) {
+  .adm { padding:0 18px 50px; gap:20px; }
+  .adm-side { margin-left:-18px; }
+  .site-shell { padding:0 18px; gap:20px; }
+  .dock { margin-left:-18px; }
+}
+@media(max-width:760px) {
+  .site-shell { display:block; padding:0 14px; }
+  .dock {
+    position:relative; height:auto; max-height:none; margin:0 -14px; padding:14px;
+    border-right:0; border-bottom:1px solid var(--dock-line); overflow:visible;
+  }
+  .dock-brand { padding-bottom:12px; }
+  .dock-nav { display:flex; flex-direction:row; overflow-x:auto; margin:12px 0 0; padding-bottom:4px; }
+  .dock-nav-a { flex:0 0 auto; border-left:0; border-bottom:2px solid transparent; }
+  .dock-nav-a.on { border-left-color:transparent; border-bottom-color:var(--accent); }
+  .dock-cats,.dock-sec,.dock-map,.dock-tools { display:none; }
+  .site-main { padding:22px 0 40px; }
+  .rail { display:none; }
+  .feed-head h1 { font-size:27px; }
+  .tag-search { flex-wrap:nowrap; width:100%; }
+  .tag-search input { flex:1 1 auto; width:auto; min-width:0; }
+  .tag-search button { flex:0 0 auto; }
+  .site-tools.dock-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px 0 0; }
+  .dock-tools .theme-sel { width:76px; min-width:76px; margin:0; }
+  .pcard:hover { padding-left:0; padding-right:0; }
+  .pcard h2 { font-size:18px; }
+  .ptags { margin-left:0; width:100%; }
+  .article-card { padding:22px 18px 28px; }
+  .ahead h1 { font-size:25px; }
+  .content { font-size:15px; }
+  .post-neighbors,.rel-grid { grid-template-columns:1fr; }
+  .post-neighbor.older { text-align:left; }
+  .home-interact { grid-template-columns:1fr; }
+  .adm { display:block; padding:0 12px 40px; }
+  .adm-side {
+    position:relative; height:auto; margin:0 -12px 18px; padding:12px;
+    border-right:0; border-bottom:1px solid var(--dock-line); overflow:visible;
+  }
+  .adm-main { padding:0; }
+  .adm .stats { grid-template-columns:1fr 1fr; }
+  .foot { padding:18px 14px 24px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .read-progress i { transition:none; }
+}

@@ -35,8 +35,10 @@ func TestAutoBackupArchive(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfg.UploadDir, "hello.txt"), []byte("upload"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "static", "style.css"), []byte("body{}"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"style.css", "kb.css"} {
+		if err := os.WriteFile(filepath.Join(base, "static", name), []byte("body{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	app := &App{Cfg: cfg, DB: db}
 	if err := app.runAutoBackup("测试"); err != nil {
@@ -69,7 +71,7 @@ func TestAutoBackupArchive(t *testing.T) {
 		}
 		seen[h.Name] = h.Size
 	}
-	for _, name := range []string{"data/blog.db", "static/uploads/hello.txt", "static/style.css"} {
+	for _, name := range []string{"data/blog.db", "static/uploads/hello.txt", "static/style.css", "static/kb.css"} {
 		if seen[name] == 0 {
 			t.Fatalf("archive missing %q: %+v", name, seen)
 		}

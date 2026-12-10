@@ -111,7 +111,7 @@ func safeRestoreName(name string) bool {
 		return false
 	}
 	switch clean {
-	case "backup.json", "data/blog.db", "static/style.css", "static/themes.css", "static/backgrounds.css", "static/skins.css", "config/README.txt", "static", "static/uploads", "config":
+	case "backup.json", "data/blog.db", "static/style.css", "static/themes.css", "static/backgrounds.css", "static/skins.css", "static/kb.css", "config/README.txt", "static", "static/uploads", "config":
 		return true
 	}
 	if strings.HasPrefix(clean, "static/uploads/") {
@@ -734,7 +734,7 @@ func applyPendingRestore(cfg Config) (bool, error) {
 		}
 	}
 
-	for _, name := range []string{"style.css", "themes.css", "backgrounds.css", "skins.css"} {
+	for _, name := range []string{"style.css", "themes.css", "backgrounds.css", "skins.css", "kb.css"} {
 		src := filepath.Join(p.Dir, "static", name)
 		if _, err := os.Stat(src); err == nil {
 			dst := filepath.Join(cfg.BaseDir, "static", name)

@@ -96,6 +96,18 @@ func (a *App) cleanupLoop() {
 			_, _ = a.DB.Exec("DELETE FROM access_log WHERE created_at < ?", time.Now().AddDate(0, 0, -keep).Format("2006-01-02 15:04"))
 		}
 		a.purgeExpiredTrash()
+		a.cleanupRateHits()
+	}
+}
+
+func (a *App) cleanupRateHits() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	oldest := time.Now().Unix()/60 - 120
+	for ip, b := range a.hits {
+		if b == nil || b.minute < oldest {
+			delete(a.hits, ip)
+		}
 	}
 }
 
@@ -640,10 +652,12 @@ func (a *App) forbidden(w http.ResponseWriter, msg string) {
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
 	a.renderFront(w, r, "404", `<h2>404</h2><p>`+esc(tr(lang, "页面不存在，", "Page not found. "))+`<a href="/">`+esc(tr(lang, "返回首页", "Back home"))+`</a></p>`, st, lang, "", "", "", true)
 }
 
-func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool) {
+func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, railExtra ...string) {
 	fs := friendsAll(a.DB, true)
 	skin := a.skinPageCtx(st)
 	ctx := PageCtx{
@@ -680,7 +694,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		ctx.BodyClass = "plain-mode"
 	} else {
 		ctx.Sidebar = template.HTML(frontSidebar(st, sum, fs, lang, active, cat, r.URL.RequestURI(), a.visitMapSnapshot()))
-		ctx.Rail = template.HTML(frontRail(st, sum, fs, lang, r.URL.RequestURI(), a.weatherHTML(st, lang)))
+		ctx.Rail = template.HTML(frontRail(st, sum, fs, lang, r.URL.RequestURI(), a.weatherHTML(st, lang), railExtra...))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := a.Tpl.layout.Execute(w, ctx); err != nil {

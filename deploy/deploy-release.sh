@@ -194,7 +194,7 @@ echo "备份当前版本到 $BACKUP"
 for f in myblog .env myblog.env MANUAL.md MANUAL.en.md ADMIN_MANUAL.md ADMIN_MANUAL.en.md DEPLOY.md DEPLOY.en.md VERSION; do
   [[ -e "$DIR/$f" ]] && cp -a "$DIR/$f" "$BACKUP/"
 done
-for f in style.css themes.css backgrounds.css skins.css; do
+for f in style.css themes.css backgrounds.css skins.css kb.css; do
   [[ -f "$DIR/static/$f" ]] && cp -a "$DIR/static/$f" "$BACKUP/"
 done
 [[ -f "$DIR/data/blog.db" ]] && cp -a "$DIR/data/blog.db" "$BACKUP/blog.db"
@@ -214,6 +214,7 @@ install -m 644 "$STAGE/static/style.css" "$DIR/static/style.css"
 [[ -f "$STAGE/static/themes.css" ]] && install -m 644 "$STAGE/static/themes.css" "$DIR/static/themes.css"
 [[ -f "$STAGE/static/backgrounds.css" ]] && install -m 644 "$STAGE/static/backgrounds.css" "$DIR/static/backgrounds.css"
 [[ -f "$STAGE/static/skins.css" ]] && install -m 644 "$STAGE/static/skins.css" "$DIR/static/skins.css"
+install -m 644 "$STAGE/static/kb.css" "$DIR/static/kb.css"
 install -m 644 "$STAGE/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$STAGE/MANUAL.en.md" "$DIR/MANUAL.en.md"
 install -m 644 "$STAGE/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"

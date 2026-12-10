@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"html"
 	"html/template"
 	"io"
@@ -643,6 +644,17 @@ func visitMapPageHTML(vm visitMapData, lang string) string {
 	return hero + mapCard + kpis + visitMapCountriesHTML(vm, lang) + ranking + regions
 }
 
+func uiIcon(name string) string {
+	paths := map[string]string{
+		"house": `<path d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"/>`,
+		"map":   `<path d="M228.92,49.69a8,8,0,0,0-6.86-1.45L160.93,63.52,99.58,32.84a8,8,0,0,0-5.52-.6l-64,16A8,8,0,0,0,24,56V200a8,8,0,0,0,9.94,7.76l61.13-15.28,61.35,30.68A8.15,8.15,0,0,0,160,224a8,8,0,0,0,1.94-.24l64-16A8,8,0,0,0,232,200V56A8,8,0,0,0,228.92,49.69ZM104,52.94l48,24V203.06l-48-24ZM40,62.25l48-12v127.5l-48,12Zm176,131.5-48,12V78.25l48-12Z"/>`,
+		"chat":  `<path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z"/>`,
+		"link":  `<path d="M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z"/>`,
+		"mail":  `<path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48Zm-96,85.15L52.57,64H203.43ZM98.71,128,40,181.81V74.19Zm11.84,10.85,12,11.05a8,8,0,0,0,10.82,0l12-11.05,58,53.15H52.57ZM157.29,128,216,74.18V181.82Z"/>`,
+	}
+	return `<svg class="ui-ic" width="18" height="18" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">` + paths[name] + `</svg>`
+}
+
 func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path string, vm visitMapData) string {
 	title := st["site_title"]
 	if title == "" {
@@ -665,21 +677,21 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		brandMark = `<span class="dock-mark">` + esc(mark) + `</span>`
 	}
 	type navItem struct{ key, href, icon, label string }
-	nav := []navItem{{"home", "/", "⌂", tr(lang, "首页", "Home")}, {"visitmap", "/visit-map", "◎", tr(lang, "访问地图", "Visitor map")}}
+	nav := []navItem{{"home", "/", "house", tr(lang, "首页", "Home")}, {"visitmap", "/visit-map", "map", tr(lang, "访问地图", "Visitor map")}}
 	if st["guestbook_on"] == "1" {
-		nav = append(nav, navItem{"guestbook", "/guestbook", "💬", tr(lang, "留言板", "Guestbook")})
+		nav = append(nav, navItem{"guestbook", "/guestbook", "chat", tr(lang, "留言板", "Guestbook")})
 	}
 	if st["link_apply_on"] == "1" {
-		nav = append(nav, navItem{"apply", "/apply-link", "🤝", tr(lang, "友链申请", "Link request")})
+		nav = append(nav, navItem{"apply", "/apply-link", "link", tr(lang, "友链申请", "Link request")})
 	}
-	nav = append(nav, navItem{"feedback", "/feedback", "✉", tr(lang, "反馈建议", "Feedback")})
+	nav = append(nav, navItem{"feedback", "/feedback", "mail", tr(lang, "反馈建议", "Feedback")})
 	var navHTML strings.Builder
 	for _, n := range nav {
 		on := ""
 		if active == n.key {
 			on = " on"
 		}
-		navHTML.WriteString(`<a class="dock-nav-a` + on + `" href="` + n.href + `"><i>` + n.icon + `</i><span>` + esc(n.label) + `</span></a>`)
+		navHTML.WriteString(`<a class="dock-nav-a` + on + `" href="` + n.href + `">` + uiIcon(n.icon) + `<span>` + esc(n.label) + `</span></a>`)
 	}
 	var catsHTML strings.Builder
 	for _, c := range sum.Cats {
@@ -708,15 +720,19 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		mapSection + `</aside>`
 }
 
-func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string) string {
+func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string, extra ...string) string {
 	var recent strings.Builder
 	for _, p := range sum.Recent {
-		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
+		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
 	}
 	if recent.Len() == 0 {
 		recent.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无文章", "No posts yet")) + `</p>`)
 	}
-	return `<aside class="rail">` + siteTools(st, fs, lang, path, "rail-tools") +
+	prefix := ""
+	if len(extra) > 0 {
+		prefix = extra[0]
+	}
+	return `<aside class="rail">` + prefix + siteTools(st, fs, lang, path, "rail-tools") +
 		`<section class="widget"><h3>` + esc(tr(lang, "博客信息", "Blog info")) + `</h3><div class="winfos">` +
 		`<div class="winfo"><span>` + esc(tr(lang, "文章数目", "Posts")) + `</span><em class="b">` + strconv.Itoa(sum.Total) + `</em></div>` +
 		`<div class="winfo"><span>` + esc(tr(lang, "分类数目", "Categories")) + `</span><em class="g">` + strconv.Itoa(sum.CatTotal) + `</em></div>` +

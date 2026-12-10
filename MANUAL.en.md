@@ -52,12 +52,12 @@ All three manuals are available only in **Help → Manual Center** in the admin 
 
 ### 1.4 Theme
 
-The **Theme** selector in the top-right toolbar offers six palettes: Dark, Light, Warm paper, Sepia, Pure black and Ocean.
+The **Theme** selector in the top-right toolbar offers three reading palettes: Dark, Light and Sepia. Legacy browser values such as `paper`, `night` and `ocean` are normalized automatically.
 
 - The choice is stored in the current browser only. It does not affect other visitors or the site default.
 - The selector appears in the desktop sidebar and the narrow-screen toolbar, and both stay in sync.
 - Clearing browser data or changing devices restores the site default.
-- The bottom page background is chosen by the site owner (Gradient mesh, Dusk, Sci-Fi, Anime, Tech or Solid). It is built from three layers — base gradients, slowly drifting light blobs (Sci-Fi and Anime only) and a faint grain — and its palette comes from theme variables, so switching theme re-tints it and light and sepia themes stay bright. With a real style, cards let a little background through; **Solid** keeps them flat.
+- The page background is chosen by the site owner (Gradient mesh, Dusk, Sci-Fi, Anime, Tech or Solid). In 2.9.0 the background recedes behind the content: engineering grids and subtle paper texture identify the style without large light effects, and switching themes still re-tints it.
 - The owner may also install a **theme package** for a full reskin; the footer contact block and feedback entry may change shape with it. Your light or sepia choice still wins, so a dark package never dims a bright palette.
 
 ### 1.5 Interface language
@@ -74,10 +74,10 @@ The public toolbar and the admin header both provide a **中文 / EN** switch.
 ### 2.1 Home and post list
 
 - The fixed left navigation lists categories with post counts. Below it is the **Visitor map**, showing public page views by province for the last 30 days: brighter colour means more views, with a Top 5 and a visited-region list. The section header and card footer both link to the full map. `/visit-map` shows the national map, total views, covered regions, a Top 10 and all 34 provincial-level counts. The right sidebar **Blog info** shows posts, categories, tags and days online only.
-- The home page uses two columns by default, with the newest post as a full-width card. Below 980px it becomes one column, the left navigation collapses into a top bar, and the visitor map collapses into a one-line summary that can be expanded. **Full page** opens the dedicated map.
-- The owner controls layout and page size in **Site settings**; visitors do not need to configure anything.
+- The home page is a single-column knowledge index. Each post has a `KB-xxx` document number, with category, summary, update time and tags arranged as a document hierarchy. On narrow screens the left navigation collapses into a top bar and the visitor map becomes a one-line summary.
+- The owner controls page size in **Site settings**. The old two/one-column switch was removed when the knowledge index was introduced.
 - The home search box matches title, summary, body, category and tags. The query stays in the URL.
-- Clicking a card or title opens the detail page. The publication date is shown at the top, and tags link to posts sharing that tag.
+- Opening a post shows a table of contents, reading progress, code-copy buttons and newer/older post navigation. On narrow screens the outline moves above the body and starts collapsed.
 
 Common query parameters:
 
@@ -271,7 +271,7 @@ URL import reports each result: success, skipped (same title exists) or failed w
 
 ### 5.2 Categories
 
-**Categories** maintains name, description, sort order and status, and shows the number of posts in each category; clicking the count opens that category's post list. Categories appear in home navigation, the editor and post lists. Disabled categories disappear from the public site.
+**Categories** maintains name, description, sort order and status, and shows the number of posts in each category; clicking the count opens that category's post list. Renaming a category updates all posts in the same transaction. A category that still contains posts must be emptied or migrated before it can be deleted. Disabled categories disappear from the public site.
 
 ### 5.3 Users and permissions
 
@@ -296,7 +296,7 @@ Approved link requests join Friend links automatically; withdrawing or deleting 
 | Group | Main items |
 |---|---|
 | Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL |
-| Appearance and lists | Default theme, posts per page, two/one column, friend-link note in the top-right |
+| Appearance and lists | Default theme, page background, posts per page, friend-link note; the list is a unified knowledge index |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
 | Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown |

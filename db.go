@@ -412,14 +412,22 @@ func openDB(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", path)
+	// busy_timeout 是连接级设置，必须放在 DSN 里让每个池连接都生效；
+	// 只在 pool 上 Exec 一次 PRAGMA 会只配置其中一个连接。
+	dsn := path
+	if strings.Contains(path, "?") {
+		dsn += "&_pragma=busy_timeout(5000)"
+	} else {
+		dsn += "?_pragma=busy_timeout(5000)"
+	}
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(8)
 	db.SetMaxIdleConns(4)
 	db.SetConnMaxLifetime(time.Hour)
-	for _, p := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=OFF"} {
+	for _, p := range []string{"PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=OFF"} {
 		if _, err := db.Exec(p); err != nil {
 			db.Close()
 			return nil, err
@@ -585,7 +593,7 @@ func seedDB(db *sql.DB) error {
 	if postN == 0 {
 		for _, p := range seedPosts {
 			if _, err := db.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?, 'md',?,1,?,?,?,?)",
-				p[0], p[1], p[2], p[3], p[3], p[4], nowStr(), nowStr(), 1, "admin"); err != nil {
+				p[0], p[1], p[2], p[4], p[4], p[3], nowStr(), nowStr(), 1, "admin"); err != nil {
 				return err
 			}
 		}
@@ -837,8 +845,8 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		}
 	}
 	s := Summary{Start: st["site_start"], Tags: map[string]int{}}
-	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1 AND deleted_at=''").Scan(&s.Total)
-	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 AND deleted_at='' GROUP BY category ORDER BY COUNT(*) DESC")
+	_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE published=1 AND pending_review=0 AND deleted_at=''").Scan(&s.Total)
+	rows, _ := db.Query("SELECT category,COUNT(*) FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' GROUP BY category ORDER BY COUNT(*) DESC")
 	if rows != nil {
 		for rows.Next() {
 			var name string
@@ -853,7 +861,7 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		rows.Close()
 	}
 	s.CatTotal = len(s.Cats)
-	rows2, _ := db.Query("SELECT tags FROM posts WHERE published=1 AND deleted_at=''")
+	rows2, _ := db.Query("SELECT tags FROM posts WHERE published=1 AND pending_review=0 AND deleted_at=''")
 	if rows2 != nil {
 		for rows2.Next() {
 			var raw string
@@ -866,8 +874,8 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 		rows2.Close()
 	}
 	s.TagTotal = len(s.Tags)
-	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1 AND deleted_at=''").Scan(&s.Min, &s.Max)
-	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 5")
+	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at=''").Scan(&s.Min, &s.Max)
+	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 5")
 	if rows3 != nil {
 		for rows3.Next() {
 			var p Post
@@ -905,7 +913,7 @@ func relatedPosts(db *sql.DB, p *Post, limit int) []Post {
 	for _, t := range tagList(p.Tags) {
 		own[tagNorm(t)] = true
 	}
-	rows, err := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND deleted_at='' AND id<>? ORDER BY created_at DESC,id DESC LIMIT 80", p.ID)
+	rows, err := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' AND id<>? ORDER BY created_at DESC,id DESC LIMIT 80", p.ID)
 	if err != nil {
 		return nil
 	}

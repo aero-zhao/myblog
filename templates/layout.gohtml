@@ -10,8 +10,12 @@
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/backgrounds.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/skins.css?v={{.CSSVersion}}">
+<link rel="stylesheet" href="/static/kb.css?v={{.CSSVersion}}">
 {{.SkinHead}}
-<script>try{var t=localStorage.getItem("myblog_theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<script>
+window.myblogNormalizeTheme=function(t){var a={paper:'sepia',night:'dark',ocean:'dark'};t=a[t]||t;return /^(dark|light|sepia)$/.test(t)?t:'dark';};
+try{var t=window.myblogNormalizeTheme(localStorage.getItem('myblog_theme')||'{{.Theme}}');localStorage.setItem('myblog_theme',t);document.documentElement.setAttribute('data-theme',t);}catch(e){}
+</script>
 </head>
 <body class="{{.BodyClass}}">
 <div class="bg-fx" aria-hidden="true"></div>
@@ -21,7 +25,7 @@
 <footer class="foot"><div class="wrap">{{.Foot}}</div></footer>
 {{.Feedback}}
 <script>
-(function(){var sels=document.querySelectorAll(".theme-sel");if(!sels.length)return;function apply(v){document.documentElement.setAttribute("data-theme",v);for(var i=0;i<sels.length;i++)sels[i].value=v;try{localStorage.setItem("myblog_theme",v);}catch(e){}}try{var t=localStorage.getItem("myblog_theme");if(t){for(var i=0;i<sels.length;i++)sels[i].value=t;document.documentElement.setAttribute("data-theme",t);}}catch(e){}for(var i=0;i<sels.length;i++){sels[i].onchange=function(){apply(this.value);};}})();
+(function(){var sels=document.querySelectorAll(".theme-sel");if(!sels.length)return;function apply(v){v=window.myblogNormalizeTheme(v);document.documentElement.setAttribute("data-theme",v);for(var i=0;i<sels.length;i++)sels[i].value=v;try{localStorage.setItem("myblog_theme",v);}catch(e){}}try{var t=window.myblogNormalizeTheme(localStorage.getItem('myblog_theme')||'{{.Theme}}');apply(t);}catch(e){}for(var i=0;i<sels.length;i++){sels[i].onchange=function(){apply(this.value);};}})();
 (function(){var menus=document.querySelectorAll(".fmenu");if(!menus.length)return;function setOpen(menu,btn,on){menu.classList.toggle("open",on);btn.setAttribute("aria-expanded",on?"true":"false");}for(var i=0;i<menus.length;i++){(function(menu){var btn=menu.querySelector(".fmenu-btn");if(!btn)return;btn.onclick=function(e){e.preventDefault();setOpen(menu,btn,!menu.classList.contains("open"));};})(menus[i]);}document.addEventListener("click",function(e){for(var i=0;i<menus.length;i++){if(!menus[i].contains(e.target)){var b=menus[i].querySelector(".fmenu-btn");if(b)setOpen(menus[i],b,false);}}});})();
 (function(){var tab=document.getElementById("fbTab"),mask=document.getElementById("fbMask"),close=document.getElementById("fbClose");if(!tab||!mask)return;function show(on){mask.hidden=!on;document.body.style.overflow=on?"hidden":"";if(on){var ta=mask.querySelector("textarea");if(ta)ta.focus();}}tab.onclick=function(e){if(e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();show(true);};if(close)close.onclick=function(){show(false);};mask.onclick=function(e){if(e.target===mask)show(false);};document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!mask.hidden)show(false);});})();
 (function(){if(!window.matchMedia||!window.matchMedia("(max-width:980px)").matches)return;var f=document.querySelector(".vm-fold[open]");if(f)f.removeAttribute("open");})();
