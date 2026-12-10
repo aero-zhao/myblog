@@ -1294,3 +1294,37 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
     mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),transparent 100%);
   }
 }
+
+/* ============================================================================
+   2.11.2：两侧改为半透明玻璃（照片透上来一点，卡还是卡）
+   —— 不透明度按 78%→58% 竖向渐变：上沿压得住小字，下沿更透，避免整块水泥板
+   ============================================================================ */
+@media (min-width:981px) {
+  .dock, .rail {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--dock) 80%,transparent) 0,
+      color-mix(in srgb,var(--dock) 68%,transparent) 42%,
+      color-mix(in srgb,var(--dock) 58%,transparent) 100%);
+    border-color:color-mix(in srgb,var(--dock-line) 55%,transparent);
+    box-shadow:0 22px 52px -32px rgba(0,0,0,.85), inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);
+  }
+
+  /* 右栏小卡比底板再实一点：10px 的小字要有东西垫着 */
+  .rail .widget {
+    background:color-mix(in srgb,var(--dock-panel) 76%,transparent);
+    border-color:color-mix(in srgb,var(--dock-line) 60%,transparent);
+  }
+
+  /* 左栏的导航高亮、分类行也一起透，别在玻璃上贴一块实心黑 */
+  .dock-nav-a.on { background:color-mix(in srgb,var(--dock-panel) 72%,transparent); }
+  .dock-nav-a:hover, .dock-cat:hover { background:color-mix(in srgb,var(--dock-panel) 56%,transparent); }
+
+  /* 小字号在照片上要立住 */
+  .dock-sec, .dock-name i, .dock-cat, .dock-nav-a, .rail .wpost .pcode, .rail .winfo span {
+    text-shadow:0 1px 6px rgba(0,0,0,.45);
+  }
+  html[data-theme="light"] .dock-sec, html[data-theme="light"] .dock-name i,
+  html[data-theme="light"] .dock-cat, html[data-theme="light"] .dock-nav-a,
+  html[data-theme="sepia"] .dock-sec, html[data-theme="sepia"] .dock-name i,
+  html[data-theme="sepia"] .dock-cat, html[data-theme="sepia"] .dock-nav-a { text-shadow:none; }
+}
