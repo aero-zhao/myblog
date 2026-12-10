@@ -742,7 +742,25 @@ func footHTML(st Settings, lang string) string {
 
 	// 备案信息单独占一行并居中；版权行不再输出（站点名已在页头，重复显示显得啰嗦）。
 	beianLine := `<div class="foot-block foot-block-beian">` + beian.String() + `</div>`
-	return `<div class="foot-main">` + left.String() + beianLine + `</div>`
+	return `<div class="foot-main">` + left.String() + beianLine + unionBadge(st, lang) + `</div>`
+}
+
+// unionBadge 是页脚的联盟标识：一张小图 + 外链，可在站点设置里换图、换地址或整体关掉。
+func unionBadge(st Settings, lang string) string {
+	if st["union_badge"] != "1" {
+		return ""
+	}
+	img := normLogo(st["union_img"])
+	if img == "" {
+		return ""
+	}
+	href := normURL(st["union_url"])
+	alt := tr(lang, "联盟成员站点", "Member of the webring")
+	pic := `<img src="` + esc(img) + `" alt="` + esc(alt) + `" width="140" loading="lazy" decoding="async">`
+	if href == "" {
+		return `<div class="foot-union-line"><span class="foot-union">` + pic + `</span></div>`
+	}
+	return `<div class="foot-union-line"><a class="foot-union" href="` + esc(href) + `" target="_blank" rel="noopener noreferrer nofollow" title="` + esc(alt) + `">` + pic + `</a></div>`
 }
 
 func feedbackTab(st Settings, lang string) string {

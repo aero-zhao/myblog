@@ -846,6 +846,11 @@ x-manual{display:block}
 .foot-beian{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;line-height:1.9;font-size:11.5px}
 .foot-beian a{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent;transition:color .15s,border-color .15s}
 .foot-beian a:hover{color:var(--accent);border-bottom-color:var(--accent);text-decoration:none}
+.foot-union-line{display:flex;justify-content:center;width:100%;padding-top:10px;margin-top:2px}
+.foot-union{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);opacity:.85;transition:opacity .15s,border-color .15s,transform .15s}
+.foot-union img{display:block;width:140px;height:auto;border:0}
+.foot-union:hover{opacity:1;border-color:var(--accent);transform:translateY(-1px)}
+@media (max-width:520px){.foot-union-line{padding-top:8px}.foot-union img{width:120px}}
 @media(max-width:760px){
   .foot-main{gap:10px}
   .foot-block-beian{padding-top:8px}
