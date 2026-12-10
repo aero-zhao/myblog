@@ -34,6 +34,7 @@ type PageCtx struct {
 	Lang         string
 	Theme        string
 	Background   string
+	Glass        string
 	SkinID       string
 	SkinHead     template.HTML
 	SkinContact  string
@@ -144,6 +145,20 @@ func normalizeBG(v string) string {
 		}
 	}
 	return "mesh"
+}
+
+// normalizeGlass 控制左右两栏与顶栏胶囊的通透度：solid 实底 / glass 玻璃（默认）/ clear 更透
+func normalizeGlass(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "solid", "flat", "solid-plate":
+		return "solid"
+	case "clear", "loose", "thin":
+		return "clear"
+	case "glass":
+		return "glass"
+	}
+	return "glass"
 }
 
 func bgNameEN(id string) string {
@@ -935,6 +950,7 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 		ctx.Theme = "dark"
 	}
 	ctx.Background = normalizeBG(ctx.Background)
+	ctx.Glass = normalizeGlass(ctx.Glass)
 	if ctx.SkinContact == "" {
 		ctx.SkinContact = "inline"
 	}

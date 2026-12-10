@@ -248,6 +248,7 @@ UC网盘
 	"review_mode":        "off",
 	"default_theme":      "dark",
 	"bg_style":           "mesh",
+	"glass":              "glass",
 	"theme_skin":         "",
 	"page_size":          "12",
 	"list_cols":          "2",

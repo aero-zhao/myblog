@@ -901,6 +901,15 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		themeCards.WriteString(`<label class="theme-card"><input type="radio" name="default_theme" value="` + t[0] + `"` + checked + `><span class="tname">` + esc(tr(lang, t[1], themeNameEN(t[0]))) + `</span><span class="tdesc">` + esc(tr(lang, t[2], themeDescEN(t[0]))) + `</span></label>`)
 	}
+	curGlass := normalizeGlass(st["glass"])
+	glassOpts := ""
+	for _, g := range [][3]string{{"solid", "实底（不透明，信息最清楚）", "Solid (fully opaque)"}, {"glass", "玻璃（默认，照片若隐若现）", "Glass (default)"}, {"clear", "更透（照片更明显，适合看图多的主题）", "Clear (more transparent)"}} {
+		sel := ""
+		if curGlass == g[0] {
+			sel = " selected"
+		}
+		glassOpts += `<option value="` + g[0] + `"` + sel + `>` + esc(tr(lang, g[1], g[2])) + `</option>`
+	}
 	curBG := normalizeBG(st["bg_style"])
 	var bgCards strings.Builder
 	for _, b := range bgList {
@@ -933,6 +942,8 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<label>页面背景（随主题自动配色，切换主题时背景同步变化）</label><div class="bg-grid">` + bgCards.String() + `</div>` +
 		`<p class="meta">背景只作用于底层页面，卡片、正文与表格仍是原来的底色，不影响可读性；访问者在前台右上角切换深色/浅色/护眼等主题时，背景会自动换成与该主题相配的色调。</p>` +
 		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<input value="` + esc(tr(lang, "知识索引（单列）", "Knowledge index (single column)")) + `" disabled></label></div>` +
+		`<div class="formrow"><label>面板通透度（左栏、右栏与顶栏工具条）<select name="glass">` + glassOpts + `</select></label><label>生效范围<input value="` + esc(tr(lang, "PC 端两侧与顶栏", "Desktop sidebars & top bar")) + `" disabled></label></div>` +
+		`<p class="meta">` + esc(tr(lang, "实底：两栏与顶栏完全遮住背景，长文阅读最稳。玻璃：默认，照片若隐若现，卡片仍是卡片。更透：照片更明显，适合选了大图背景、又不想遮住画面的情况。手机端不受影响。", "Solid: panels fully cover the background. Glass: default, photo faintly visible. Clear: photo more visible, best for large photo backgrounds. Mobile is unaffected.")) + `</p>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>QQ<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `"></label></div>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +

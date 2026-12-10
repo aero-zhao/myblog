@@ -1296,28 +1296,54 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
 }
 
 /* ============================================================================
+   2.11.4：面板通透度改由后台配置（站点设置 → 面板通透度）
+   —— 三档只换一组不透明度变量，结构与动效一概不动
+   ============================================================================ */
+:root {
+  --gl-top:80%; --gl-mid:68%; --gl-bot:58%;      /* 左 dock / 右 rail 竖向三段 */
+  --gl-line:55%; --gl-w:76%; --gl-wline:60%;      /* 栏线 / 右栏小卡 / 小卡描边 */
+  --gl-hi:72%; --gl-hi2:56%;                      /* 导航高亮 / 悬停 */
+  --gl-mast1:92%; --gl-mast2:84%; --gl-mline:60%; /* 顶栏胶囊 */
+}
+
+/* 实底：两栏与顶栏完全遮住背景，长文最稳，等于回到 2.11.1 的观感 */
+html[data-glass="solid"] {
+  --gl-top:100%; --gl-mid:100%; --gl-bot:100%;
+  --gl-line:100%; --gl-w:100%; --gl-wline:100%;
+  --gl-hi:100%; --gl-hi2:100%;
+  --gl-mast1:100%; --gl-mast2:100%; --gl-mline:100%;
+}
+
+/* 更透：照片明显透上来，描边一起减淡，适合选了大图背景的时候 */
+html[data-glass="clear"] {
+  --gl-top:60%; --gl-mid:46%; --gl-bot:34%;
+  --gl-line:38%; --gl-w:58%; --gl-wline:42%;
+  --gl-hi:62%; --gl-hi2:44%;
+  --gl-mast1:82%; --gl-mast2:70%; --gl-mline:44%;
+}
+/* ============================================================================
    2.11.2：两侧改为半透明玻璃（照片透上来一点，卡还是卡）
    —— 不透明度按 78%→58% 竖向渐变：上沿压得住小字，下沿更透，避免整块水泥板
    ============================================================================ */
 @media (min-width:981px) {
-  .dock, .rail {
+  html[data-glass] .dock, html[data-glass] .rail {
     background:linear-gradient(180deg,
-      color-mix(in srgb,var(--dock) 80%,transparent) 0,
-      color-mix(in srgb,var(--dock) 68%,transparent) 42%,
-      color-mix(in srgb,var(--dock) 58%,transparent) 100%);
-    border-color:color-mix(in srgb,var(--dock-line) 55%,transparent);
+      color-mix(in srgb,var(--dock) var(--gl-top),transparent) 0,
+      color-mix(in srgb,var(--dock) var(--gl-mid),transparent) 42%,
+      color-mix(in srgb,var(--dock) var(--gl-bot),transparent) 100%);
+    border-color:color-mix(in srgb,var(--dock-line) var(--gl-line),transparent);
     box-shadow:0 22px 52px -32px rgba(0,0,0,.85), inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);
   }
 
   /* 右栏小卡比底板再实一点：10px 的小字要有东西垫着 */
-  .rail .widget {
-    background:color-mix(in srgb,var(--dock-panel) 76%,transparent);
-    border-color:color-mix(in srgb,var(--dock-line) 60%,transparent);
+  html[data-glass] .rail .widget {
+    background:color-mix(in srgb,var(--dock-panel) var(--gl-w),transparent);
+    border-color:color-mix(in srgb,var(--dock-line) var(--gl-wline),transparent);
   }
 
   /* 左栏的导航高亮、分类行也一起透，别在玻璃上贴一块实心黑 */
-  .dock-nav-a.on { background:color-mix(in srgb,var(--dock-panel) 72%,transparent); }
-  .dock-nav-a:hover, .dock-cat:hover { background:color-mix(in srgb,var(--dock-panel) 56%,transparent); }
+  html[data-glass] .dock-nav-a.on { background:color-mix(in srgb,var(--dock-panel) var(--gl-hi),transparent); }
+  html[data-glass] .dock-nav-a:hover, html[data-glass] .dock-cat:hover { background:color-mix(in srgb,var(--dock-panel) var(--gl-hi2),transparent); }
 
   /* 小字号在照片上要立住 */
   .dock-sec, .dock-name i, .dock-cat, .dock-nav-a, .rail .wpost .pcode, .rail .winfo span {
@@ -1348,11 +1374,11 @@ html[data-bg]:not([data-bg="plain"]) .mast { background:none; }
   /* 工具条本体：和左右两栏同一套玻璃，浮在照片上，而不是压出一条黑带 */
   .mast .mast-tools {
     gap:2px; height:34px; padding:0 7px;
-    border:1px solid color-mix(in srgb,var(--dock-line) 60%,transparent);
+    border:1px solid color-mix(in srgb,var(--dock-line) var(--gl-mline),transparent);
     border-radius:999px;
     background:linear-gradient(180deg,
-      color-mix(in srgb,var(--dock) 92%,transparent),
-      color-mix(in srgb,var(--dock) 84%,transparent));
+      color-mix(in srgb,var(--dock) var(--gl-mast1),transparent),
+      color-mix(in srgb,var(--dock) var(--gl-mast2),transparent));
     box-shadow:0 18px 36px -22px rgba(0,0,0,.85),
                inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent);
   }
@@ -1398,3 +1424,11 @@ html[data-bg]:not([data-bg="plain"]) .mast { background:none; }
     color:var(--accent-ink); box-shadow:none;
   }
 }
+
+/* 更透时照片更亮，小字统一补一层更实的投影（浅色主题也要补，否则分类计数会被亮部吃掉） */
+html[data-glass="clear"] .dock-sec,
+html[data-glass="clear"] .dock-name i,
+html[data-glass="clear"] .dock-cat,
+html[data-glass="clear"] .dock-nav-a,
+html[data-glass="clear"] .rail .wpost .pcode,
+html[data-glass="clear"] .rail .winfo span { text-shadow:0 1px 6px rgba(0,0,0,.6); }
