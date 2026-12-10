@@ -121,8 +121,11 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   margin:16px 4px 8px; padding-top:14px; border-top:1px solid var(--dock-line);
   font:600 10px/1.4 "Cascadia Code",Consolas,monospace; letter-spacing:.12em; text-transform:uppercase;
 }
-.dock-cats { flex:1 1 auto; min-height:0; overflow:auto; }
-.dock-cat { border-radius:2px; padding:6px 8px; font-size:12.5px; }
+/* 单列 + 整条侧栏滚动：分类全显示，不再藏进 100px 的小滚动框 */
+.dock { overflow-y:auto; scrollbar-width:none; }
+.dock::-webkit-scrollbar { width:0; }
+.dock-cats { flex:0 0 auto; overflow:visible; }
+.dock-cat { border-radius:2px; padding:5px 8px; font-size:12.5px; }
 .dock-cat.on { color:var(--accent); background:var(--dock-panel); }
 .dock-cat em,.dock-sec b { font-family:"Cascadia Code",Consolas,monospace; font-weight:400; }
 .dock-map { border-top:1px solid var(--dock-line); margin-top:14px; flex:0 0 auto; }
