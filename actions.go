@@ -368,6 +368,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminAutoBackupSave(w, r)
 	case "/admin/backup/auto/run":
 		a.adminAutoBackupRun(w, r)
+	case "/admin/backup/auto/delete":
+		a.adminAutoBackupDelete(w, r)
+	case "/admin/backup/auto/delete-all":
+		a.adminAutoBackupDeleteAll(w, r)
 	case "/admin/backup/restore":
 		a.adminRestoreUpload(w, r)
 	case "/admin/backup/restore/apply":

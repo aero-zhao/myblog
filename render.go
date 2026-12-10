@@ -823,45 +823,9 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string
 		weather + `</aside>`
 }
 
-// footContactItem 是页脚里的一条联系信息；href 为空时渲染成纯文本。
-type footContactItem struct {
-	key   string
-	value string
-	href  string
-}
-
 func footHTML(st Settings, lang string) string {
-	var items []footContactItem
-	if email := strings.TrimSpace(st["contact_email"]); email != "" {
-		items = append(items, footContactItem{tr(lang, "邮箱", "Email"), email, "mailto:" + email})
-	}
-	if qq := strings.TrimSpace(st["contact_qq"]); qq != "" {
-		items = append(items, footContactItem{"QQ", qq, ""})
-	}
-	if wx := strings.TrimSpace(st["contact_wechat"]); wx != "" {
-		items = append(items, footContactItem{tr(lang, "微信", "WeChat"), wx, ""})
-	}
-	if other := strings.TrimSpace(st["contact_other"]); other != "" {
-		items = append(items, footContactItem{tr(lang, "其他", "Other"), other, ""})
-	}
-
-	var left strings.Builder
-	left.WriteString(`<div class="foot-block"><span class="foot-h">` + esc(tr(lang, "联系", "Contact")) + `</span><div class="foot-items">`)
-	if len(items) == 0 {
-		left.WriteString(`<span class="foot-item"><b>` + esc(tr(lang, "个人技术博客 · 精简、稳定、可迁移", "Personal tech blog · lean, stable, portable")) + `</b></span>`)
-	}
-	for i, it := range items {
-		if i > 0 {
-			left.WriteString(`<span class="foot-sep" aria-hidden="true">·</span>`)
-		}
-		if it.href != "" {
-			left.WriteString(`<a class="foot-item" href="` + esc(it.href) + `"><span>` + esc(it.key) + `</span><b>` + esc(it.value) + `</b></a>`)
-		} else {
-			left.WriteString(`<span class="foot-item"><span>` + esc(it.key) + `</span><b>` + esc(it.value) + `</b></span>`)
-		}
-	}
-	left.WriteString(`</div></div>`)
-
+	// 2.12.2 起页脚不再重复列联系方式：右侧悬浮栏已经承担这个入口，
+	// 底部只留联盟标识与备案信息。
 	var beian strings.Builder
 	beian.WriteString(`<div class="foot-beian">`)
 	wrote := false
@@ -888,12 +852,12 @@ func footHTML(st Settings, lang string) string {
 
 	// 底部一行：联盟标识靠左，备案信息保持页面正中；窄屏改为上下两行，备案在上。
 	beianLine := beian.String()
-	bottomCls := "foot-bottom"
+	bottomCls := "foot-bottom is-solo"
 	if st["feedback_on"] == "1" {
 		bottomCls += " has-fbtab"
 	}
 	bottom := `<div class="` + bottomCls + `"><div class="foot-bottom-union">` + unionBadge(st, lang) + `</div>` + beianLine + `<span class="foot-bottom-pad" aria-hidden="true"></span></div>`
-	return `<div class="foot-main">` + left.String() + bottom + `</div>` + contactDock(st, lang) + musicDock(st, lang)
+	return `<div class="foot-main">` + bottom + `</div>` + contactDock(st, lang) + musicDock(st, lang)
 }
 
 // unionBadge 是页脚的联盟标识：一张小图 + 外链，可在站点设置里换图、换地址或整体关掉。

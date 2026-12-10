@@ -137,7 +137,11 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 		}
 	}
 
-	configFiles := a.backupConfigFiles()
+	configSources := a.backupConfigSources()
+	configFiles := make([]string, 0, len(configSources))
+	for _, src := range configSources {
+		configFiles = append(configFiles, src.Name)
+	}
 	_, uploadErr := os.Stat(a.Cfg.UploadDir)
 	manifest := backupManifest{
 		Format:         backupFormat,
@@ -158,23 +162,8 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	add(filepath.Join(a.Cfg.BaseDir, "static", "backgrounds.css"), "static/backgrounds.css")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "skins.css"), "static/skins.css")
 	add(filepath.Join(a.Cfg.BaseDir, "static", "kb.css"), "static/kb.css")
-	for _, name := range configFiles {
-		switch name {
-		case "config/myblog.env":
-			add(a.Cfg.EnvFile, name)
-		case "config/port.conf":
-			add(a.Cfg.PortFile, name)
-		case "config/public_port.conf":
-			add(a.Cfg.PublicPortFile, name)
-		case "config/nginx.conf":
-			add(a.Cfg.NginxConf, name)
-		case "config/myblog.service":
-			add(filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service"), name)
-		case "config/tls-cert.pem":
-			add(a.Cfg.TLSCert, name)
-		case "config/tls-key.pem":
-			add(a.Cfg.TLSKey, name)
-		}
+	for _, src := range configSources {
+		add(src.Path, src.Name)
 	}
 	addBytes(tw, "config/README.txt", []byte("本目录保存备份时的运行配置（.env、端口、Nginx、systemd、TLS 证书和私钥），供迁移或灾难恢复时人工核对。\n恢复功能只恢复数据库、上传文件和主题样式，不会自动覆盖当前服务器的 .env、端口、Nginx、systemd 或 TLS 文件。\n"), 0o644)
 	if err := tw.Close(); err != nil {
@@ -184,27 +173,67 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	return gz.Close()
 }
 
-func (a *App) backupConfigFiles() []string {
-	candidates := []struct {
-		path string
-		name string
-	}{
-		{a.Cfg.EnvFile, "config/myblog.env"},
-		{a.Cfg.PortFile, "config/port.conf"},
-		{a.Cfg.PublicPortFile, "config/public_port.conf"},
-		{a.Cfg.NginxConf, "config/nginx.conf"},
-		{filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service"), "config/myblog.service"},
-		{a.Cfg.TLSCert, "config/tls-cert.pem"},
-		{a.Cfg.TLSKey, "config/tls-key.pem"},
+// backupConfigSource 是一条可打包的运行配置：备份内统一叫 Name，来源是机器上的 Path。
+type backupConfigSource struct {
+	Name string
+	Path string
+}
+
+// backupConfigSources 列出当前机器上真实存在的配置文件。
+// Nginx + acme.sh 部署时不会设置 MYBLOG_TLS_CERT（否则程序会自己起 TLS），
+// 证书只在 Nginx 目录里，所以这里额外探测常见路径，保证迁移包带上证书和私钥。
+func (a *App) backupConfigSources() []backupConfigSource {
+	cands := []backupConfigSource{
+		{"config/myblog.env", a.Cfg.EnvFile},
+		{"config/port.conf", a.Cfg.PortFile},
+		{"config/public_port.conf", a.Cfg.PublicPortFile},
+		{"config/nginx.conf", a.Cfg.NginxConf},
+		{"config/myblog.service", filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service")},
+		{"config/tls-cert.pem", a.Cfg.TLSCert},
+		{"config/tls-key.pem", a.Cfg.TLSKey},
 	}
-	var out []string
-	for _, c := range candidates {
-		if c.path == "" {
+	if a.Cfg.TLSCert == "" || a.Cfg.TLSKey == "" {
+		if domain := strings.TrimSpace(a.Cfg.Domain); domain != "" {
+			for _, dir := range []string{
+				filepath.Join("/etc/nginx/ssl", domain),
+				filepath.Join("/etc/letsencrypt/live", domain),
+			} {
+				cert := filepath.Join(dir, "fullchain.pem")
+				key := filepath.Join(dir, "privkey.pem")
+				if a.Cfg.TLSCert == "" && fileIsRegular(cert) {
+					cands[5].Path = cert
+				}
+				if a.Cfg.TLSKey == "" && fileIsRegular(key) {
+					cands[6].Path = key
+				}
+				if cands[5].Path != "" && cands[6].Path != "" {
+					break
+				}
+			}
+		}
+	}
+	var out []backupConfigSource
+	for _, c := range cands {
+		if c.Path == "" {
 			continue
 		}
-		if fi, err := os.Stat(c.path); err == nil && fi.Mode().IsRegular() {
-			out = append(out, c.name)
+		if fileIsRegular(c.Path) {
+			out = append(out, c)
 		}
+	}
+	return out
+}
+
+func fileIsRegular(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+func (a *App) backupConfigFiles() []string {
+	sources := a.backupConfigSources()
+	out := make([]string, 0, len(sources))
+	for _, s := range sources {
+		out = append(out, s.Name)
 	}
 	return out
 }
@@ -227,6 +256,7 @@ func (a *App) runAutoBackup(trigger string) error {
 		a.recordAutoBackup(trigger, "", 0, err)
 		return err
 	}
+	a.cleanStaleBackupParts()
 	name := autoBackupPrefix + time.Now().Format(autoBackupFileLayout) + autoBackupSuffix
 	full := filepath.Join(a.Cfg.BackupDir, name)
 	partial := full + ".part"
@@ -303,6 +333,23 @@ func (a *App) autoBackupFiles() []autoBackupFile {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out
+}
+
+// cleanStaleBackupParts 删掉上次中断留下的 .part，否则新备份会一直撞 O_EXCL 失败。
+func (a *App) cleanStaleBackupParts() {
+	entries, err := os.ReadDir(a.Cfg.BackupDir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".part") {
+			continue
+		}
+		if strings.HasPrefix(name, autoBackupPrefix) {
+			_ = os.Remove(filepath.Join(a.Cfg.BackupDir, name))
+		}
+	}
 }
 
 func (a *App) pruneAutoBackups(keep int) {
@@ -388,6 +435,45 @@ func (a *App) adminAutoBackupDownload(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, full)
 }
 
+// adminAutoBackupDelete 删除单个自动备份文件；名字先过白名单，避免越权删别的路径。
+func (a *App) adminAutoBackupDelete(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdmin(a, w, r); !ok {
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if !validAutoBackupName(name) {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("备份文件不存在"), http.StatusSeeOther)
+		return
+	}
+	full := filepath.Join(a.Cfg.BackupDir, name)
+	if fi, err := os.Stat(full); err != nil || fi.IsDir() {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("备份文件不存在"), http.StatusSeeOther)
+		return
+	}
+	if err := os.Remove(full); err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("删除失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	log.Printf("已手动删除备份：%s", name)
+	http.Redirect(w, r, "/admin/backup?msg="+urlq("已删除 "+name), http.StatusSeeOther)
+}
+
+// adminAutoBackupDeleteAll 清空全部自动备份，只动 autoBackupPrefix 前缀的文件。
+func (a *App) adminAutoBackupDeleteAll(w http.ResponseWriter, r *http.Request) {
+	if _, ok := requireAdmin(a, w, r); !ok {
+		return
+	}
+	names := a.autoBackupNames()
+	removed := 0
+	for _, name := range names {
+		if err := os.Remove(filepath.Join(a.Cfg.BackupDir, name)); err == nil {
+			removed++
+		}
+	}
+	log.Printf("已清空自动备份：%d 份", removed)
+	http.Redirect(w, r, "/admin/backup?msg="+urlq(fmt.Sprintf("已删除 %d 份自动备份", removed)), http.StatusSeeOther)
+}
+
 func (a *App) adminAutoBackupHTML(st Settings) string {
 	enabled := strings.TrimSpace(st["auto_backup_enabled"]) == "1"
 	checked := ""
@@ -425,12 +511,18 @@ func (a *App) adminAutoBackupHTML(st Settings) string {
 	}
 
 	var rows strings.Builder
-	for _, f := range a.autoBackupFiles() {
-		rows.WriteString(`<tr><td class="breakall">` + esc(f.Name) + `</td><td>` + humanSize(f.Size) + `</td><td class="meta">` + esc(f.At.Format("2006-01-02 15:04")) + `</td><td class="ops"><a class="mini" href="/admin/backup/auto/download?name=` + url.QueryEscape(f.Name) + `">下载</a></td></tr>`)
+	var totalSize int64
+	backupList := a.autoBackupFiles()
+	for _, f := range backupList {
+		totalSize += f.Size
+		rows.WriteString(`<tr><td class="breakall">` + esc(f.Name) + `</td><td>` + humanSize(f.Size) + `</td><td class="meta">` + esc(f.At.Format("2006-01-02 15:04")) + `</td><td class="ops"><a class="mini" href="/admin/backup/auto/download?name=` + url.QueryEscape(f.Name) + `">下载</a>` +
+			`<form method="post" action="/admin/backup/auto/delete" class="inline-form" onsubmit="return confirm('删除这份备份？删除后无法恢复。')"><input type="hidden" name="name" value="` + esc(f.Name) + `"><button class="mini danger" type="submit">删除</button></form></td></tr>`)
 	}
 	files := `<p class="meta">暂无自动备份文件。可在关闭定时任务时使用“立即备份一次”。</p>`
 	if rows.Len() > 0 {
-		files = `<div class="adm-table"><table class="tbl"><thead><tr><th>备份文件</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div>`
+		files = `<p class="meta">当前共 <b>` + strconv.Itoa(len(backupList)) + `</b> 份，占用 <b>` + humanSize(totalSize) + `</b>。删除只删服务器 <b>` + esc(a.Cfg.BackupDir) + `</b> 下的文件，不影响站点数据。</p>` +
+			`<div class="adm-table"><table class="tbl"><thead><tr><th>备份文件</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div>` +
+			`<form method="post" action="/admin/backup/auto/delete-all" onsubmit="return confirm('清空全部自动备份？删除后无法恢复。')"><button class="mini danger" type="submit">清空全部自动备份</button></form>`
 	}
 
 	return `<section class="panel"><h2>自动备份 <span class="adm-hint">管理员可控，默认关闭</span></h2>` +

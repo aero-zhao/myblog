@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1078,5 +1079,102 @@ func TestMusicTracksParse(t *testing.T) {
 	}
 	if list[1].Name != "2.mp3" {
 		t.Fatalf("name should fall back to filename, got %+v", list[1])
+	}
+}
+
+func TestFooterOmitsContactBlock(t *testing.T) {
+	st := Settings{
+		"contact_dock":   "1",
+		"contact_email":  "a@b.com",
+		"contact_qq":     "123456",
+		"contact_wechat": "wx_aero",
+		"contact_phone":  "13800001234",
+	}
+	h := footHTML(st, "zh")
+	foot, _, _ := strings.Cut(h, `<nav class="cdock"`)
+	for _, bad := range []string{"foot-block", "foot-h", "mailto:a@b.com", "123456", "wx_aero"} {
+		if strings.Contains(foot, bad) {
+			t.Fatalf("footer should not repeat contact info, found %q: %s", bad, foot)
+		}
+	}
+	if !strings.Contains(foot, "foot-bottom is-solo") {
+		t.Fatalf("footer bottom should drop the divider line, got %s", foot)
+	}
+	if !strings.Contains(h, "cdock") {
+		t.Fatalf("footer should still render the right dock: %s", h)
+	}
+}
+
+func TestAutoBackupDeleteGuards(t *testing.T) {
+	for _, bad := range []string{"", "..", "../myblog-auto-x.tar.gz", "/etc/passwd", "myblog-auto-x.tar.gz.part", "other.tar.gz", "http://evil/myblog-auto-1.tar.gz"} {
+		if validAutoBackupName(bad) {
+			t.Fatalf("name %q must be rejected", bad)
+		}
+	}
+	if !validAutoBackupName("myblog-auto-20261210-101500.000000000.tar.gz") {
+		t.Fatal("legit backup name rejected")
+	}
+}
+
+func TestAutoBackupListHasDeleteAndCleansParts(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{Cfg: Config{BackupDir: dir}}
+	good := filepath.Join(dir, "myblog-auto-20261210-101500.000000000.tar.gz")
+	part := filepath.Join(dir, "myblog-auto-20261210-111500.000000000.tar.gz.part")
+	other := filepath.Join(dir, "deploy-v2.12.2-2026-12-10-1200")
+	for _, p := range []string{good, part, other} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	html := a.adminAutoBackupHTML(Settings{})
+	if !strings.Contains(html, "/admin/backup/auto/delete") || !strings.Contains(html, "清空全部自动备份") {
+		t.Fatalf("backup list missing manual delete entries: %s", html)
+	}
+	if strings.Contains(html, "deploy-v2.12.2") {
+		t.Fatalf("list should only show auto backups: %s", html)
+	}
+	a.cleanStaleBackupParts()
+	if _, err := os.Stat(part); err == nil {
+		t.Fatal("stale .part file should be removed")
+	}
+	for _, p := range []string{good, other} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s should be kept: %v", p, err)
+		}
+	}
+}
+
+func TestBackupConfigSourcesSkipsMissing(t *testing.T) {
+	dir := t.TempDir()
+	envFile := filepath.Join(dir, ".env")
+	nginx := filepath.Join(dir, "myblog.conf")
+	if err := os.WriteFile(envFile, []byte("A=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nginx, []byte("server{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{Cfg: Config{
+		EnvFile:     envFile,
+		NginxConf:   nginx,
+		PortFile:    filepath.Join(dir, "no-port.conf"),
+		ServiceName: "myblog-nonexistent-for-test",
+	}}
+	srcs := a.backupConfigSources()
+	got := map[string]string{}
+	for _, s := range srcs {
+		got[s.Name] = s.Path
+	}
+	if got["config/myblog.env"] != envFile || got["config/nginx.conf"] != nginx {
+		t.Fatalf("existing config files should be packed: %+v", got)
+	}
+	for _, name := range []string{"config/port.conf", "config/myblog.service", "config/tls-cert.pem"} {
+		if _, ok := got[name]; ok {
+			t.Fatalf("%s should be skipped when missing: %+v", name, got)
+		}
+	}
+	if names := a.backupConfigFiles(); len(names) != len(srcs) {
+		t.Fatalf("backupConfigFiles out of sync: %v vs %v", names, srcs)
 	}
 }
