@@ -227,6 +227,7 @@ UC网盘
 	"review_mode":        "off",
 	"default_theme":      "dark",
 	"bg_style":           "aurora",
+	"theme_skin":         "",
 	"page_size":          "12",
 	"list_cols":          "2",
 	"feedback_on":        "1",

@@ -21,6 +21,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 install -m 644 static/style.css "$STAGE/static/style.css"
 install -m 644 static/themes.css "$STAGE/static/themes.css"
 [[ -f static/backgrounds.css ]] && install -m 644 static/backgrounds.css "$STAGE/static/backgrounds.css"
+[[ -f static/skins.css ]] && install -m 644 static/skins.css "$STAGE/static/skins.css"
 [[ -f static/uploads/.gitkeep ]] && install -m 644 static/uploads/.gitkeep "$STAGE/static/uploads/.gitkeep"
 install -m 644 MANUAL.md "$STAGE/MANUAL.md"
 install -m 644 MANUAL.en.md "$STAGE/MANUAL.en.md"
@@ -28,6 +29,8 @@ install -m 644 ADMIN_MANUAL.md "$STAGE/ADMIN_MANUAL.md"
 install -m 644 ADMIN_MANUAL.en.md "$STAGE/ADMIN_MANUAL.en.md"
 install -m 644 DEPLOY.md "$STAGE/DEPLOY.md"
 install -m 644 DEPLOY.en.md "$STAGE/DEPLOY.en.md"
+[[ -f THEME.md ]] && install -m 644 THEME.md "$STAGE/THEME.md"
+[[ -f THEME.en.md ]] && install -m 644 THEME.en.md "$STAGE/THEME.en.md"
 install -m 644 README.md "$STAGE/README.md"
 install -m 644 VERSION "$STAGE/VERSION"
 install -m 644 .env.example "$STAGE/.env.example"
@@ -40,7 +43,7 @@ install -m 755 deploy/upgrade-2.2.sh "$STAGE/deploy/upgrade-2.2.sh"
 install -m 644 deploy/myblog.service "$STAGE/deploy/myblog.service"
 
 tar -czf "$ARCHIVE" -C "$STAGE" \
-  myblog-linux-amd64 static MANUAL.md MANUAL.en.md ADMIN_MANUAL.md ADMIN_MANUAL.en.md DEPLOY.md DEPLOY.en.md README.md VERSION .env.example deploy
+  myblog-linux-amd64 static MANUAL.md MANUAL.en.md ADMIN_MANUAL.md ADMIN_MANUAL.en.md DEPLOY.md DEPLOY.en.md THEME.md THEME.en.md README.md VERSION .env.example deploy
 
 echo "发布包：$ARCHIVE"
 sha256sum "$ARCHIVE"

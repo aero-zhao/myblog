@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Lang}}" data-theme="{{.Theme}}" data-bg="{{.Background}}">
+<html lang="{{.Lang}}" data-theme="{{.Theme}}" data-bg="{{.Background}}"{{if .SkinID}} data-skin="{{.SkinID}}" data-skin-contact="{{.SkinContact}}" data-skin-feedback="{{.SkinFeedback}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="/static/style.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/backgrounds.css?v={{.CSSVersion}}">
+<link rel="stylesheet" href="/static/skins.css?v={{.CSSVersion}}">
+{{.SkinHead}}
 <script>try{var t=localStorage.getItem("myblog_theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 </head>
 <body class="{{.BodyClass}}">

@@ -176,7 +176,7 @@ func shouldGzip(r *http.Request) bool {
 	if strings.HasPrefix(p, "/static/") || p == "/healthz" || p == "/favicon.ico" {
 		return false
 	}
-	if strings.HasPrefix(p, "/admin/backup/download") || strings.HasPrefix(p, "/admin/backup/auto/download") || strings.Contains(p, "/export/") || p == "/admin/backup/posts" {
+	if strings.HasPrefix(p, "/admin/backup/download") || strings.HasPrefix(p, "/admin/backup/auto/download") || strings.Contains(p, "/export/") || p == "/admin/backup/posts" || strings.HasPrefix(p, "/admin/themes/") {
 		return false
 	}
 	return true
@@ -186,6 +186,10 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	if strings.HasPrefix(path, "/static/") {
 		a.serveStatic(w, r, path)
+		return
+	}
+	if strings.HasPrefix(path, "/themes/") {
+		a.serveThemeAsset(w, r)
 		return
 	}
 	if path == "/healthz" {
@@ -281,6 +285,20 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminIPDB(w, r)
 	case path == "/admin/https":
 		a.adminHTTPS(w, r)
+	case path == "/admin/themes":
+		a.adminThemes(w, r)
+	case path == "/admin/themes/download":
+		u, ok := requireAdmin(a, w, r)
+		if !ok {
+			return
+		}
+		a.adminSkinDownload(w, r, u)
+	case path == "/admin/themes/sample.zip":
+		u, ok := requireAdmin(a, w, r)
+		if !ok {
+			return
+		}
+		a.adminSkinSample(w, r, u)
 	case path == "/admin/logs":
 		a.adminLogs(w, r)
 	case path == "/admin/access":
@@ -620,20 +638,25 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool) {
 	fs := friendsAll(a.DB, true)
+	skin := a.skinPageCtx(st)
 	ctx := PageCtx{
-		Title:      title,
-		Body:       template.HTML(body),
-		Lang:       "zh-CN",
-		Theme:      st["default_theme"],
-		Background: st["bg_style"],
-		BodyClass:  "",
-		MainClass:  "site-main",
-		ShellOpen:  `<div class="site-shell">`,
-		ShellClose: `</div>`,
-		Foot:       template.HTML(footHTML(st, lang)),
-		Feedback:   template.HTML(feedbackTab(st, lang)),
-		SiteTitle:  st["site_title"],
-		CSSVersion: cssVersion(),
+		Title:        title,
+		Body:         template.HTML(body),
+		Lang:         "zh-CN",
+		Theme:        st["default_theme"],
+		Background:   st["bg_style"],
+		SkinID:       skin.ID,
+		SkinHead:     skin.Head,
+		SkinContact:  skin.Contact,
+		SkinFeedback: skin.Feedback,
+		BodyClass:    "",
+		MainClass:    "site-main",
+		ShellOpen:    `<div class="site-shell">`,
+		ShellClose:   `</div>`,
+		Foot:         template.HTML(footHTML(st, lang)),
+		Feedback:     template.HTML(feedbackTab(st, lang)),
+		SiteTitle:    st["site_title"],
+		CSSVersion:   cssVersion(),
 	}
 	if lang == "en" {
 		ctx.Lang = "en"
@@ -676,17 +699,22 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 	if lang == "en" {
 		pageLang = "en"
 	}
+	skin := a.skinPageCtx(st)
 	ctx := PageCtx{
-		Title:      title,
-		Body:       adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts, lang, r.URL.RequestURI()),
-		Lang:       pageLang,
-		Theme:      st["default_theme"],
-		Background: st["bg_style"],
-		BodyClass:  "admin-mode",
-		MainClass:  "plain-main",
-		Foot:       "",
-		Admin:      true,
-		CSSVersion: cssVersion(),
+		Title:        title,
+		Body:         adminShell(a.Tpl, u, title, sub, active, template.HTML(body), msg, st, counts, lang, r.URL.RequestURI()),
+		Lang:         pageLang,
+		Theme:        st["default_theme"],
+		Background:   st["bg_style"],
+		SkinID:       skin.ID,
+		SkinHead:     skin.Head,
+		SkinContact:  skin.Contact,
+		SkinFeedback: skin.Feedback,
+		BodyClass:    "admin-mode",
+		MainClass:    "plain-main",
+		Foot:         "",
+		Admin:        true,
+		CSSVersion:   cssVersion(),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := a.Tpl.layout.Execute(w, ctx); err != nil {

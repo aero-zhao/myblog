@@ -1,4 +1,4 @@
-Applies to: **Go 2.6.0** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.7.0** (2026-12-10) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -12,6 +12,7 @@ This manual is for administrators and editors. It explains every admin page, the
 4. Users, groups and permissions
 5. Interaction review
 6. Site settings
+6b. Theme packages
 7. Analytics and IP policy
 8. System status and logs
 8b. Domain & HTTPS
@@ -179,6 +180,41 @@ Changes render immediately; theme, logo and contact changes do not require a res
 
 Page background comes in six options: Modern (default, broad soft gradients), Sci-Fi (deep-space stars with blue-violet glow), Anime (pink-blue light and beams), Business (fine vertical lines and a top wash), Tech (coordinate grid and a scan line) and Solid (no extra layer). Background and theme are independent dimensions and combine freely: the background only paints the bottom layer, cards and text keep their own colors, and all colors come from theme variables, so light, warm-white and sepia themes automatically get a pale version instead of a muddy one. Switching theme on the front end re-tints the background instantly, no reload needed.
 
+## 6b. Theme packages
+
+Theme packages are the third appearance layer added in 2.7.0: built-in theme (palette baseline) → page background (bottom-layer glow) → theme package (full reskin plus layout variants). A package is a zip the owner uploads; it only changes looks, never templates, and never runs scripts, so you can restyle freely without breaking the page structure.
+
+### 1. Upload and activate
+
+1. Admin → Site → Themes.
+2. To start from scratch, click **Download sample package** and edit `theme.json` and `theme.css`.
+3. Zip it with `theme.json` at the zip root (do not wrap it in an extra folder).
+4. Choose the file and click **Upload & install**; tick **Overwrite same id** to replace an older build.
+5. Uploading does **not** activate anything. Check name, author, base theme, background, contact and feedback variants and size, then click **Activate**.
+
+Activating does three things at once: switches the default theme to the package `base`, applies the `background` field, and switches the contact block and feedback entry to the variants declared in the package. **Turn off** returns to the built-in theme (site settings still apply), **Download** exports the installed package, and **Delete** only works for inactive packages. No restart is required.
+
+### 2. What a package can change
+
+| Item | Options |
+|---|---|
+| Palette (CSS variables) | Background, panels, borders, text, accent, chips, code blocks, state colors, shadow, left dock, background glows — 38 variables |
+| Background | Keep the site setting, or pick Modern / Sci-Fi / Anime / Business / Tech / Solid |
+| Contact block | Inline row (default), cards, two-column list |
+| Feedback entry | Right-edge drawer tab (default), bottom-left pill, navigation entry only |
+| Extra CSS | Anything in `theme.css`, including packaged images and fonts under `assets/` |
+
+Palette variables only apply to the built-in theme named by `base`: visitors who switch to a light or sepia theme keep the built-in palette instead of getting a dark skin on a pale canvas. `theme.css` always applies, so authors are asked to read colors via `var(--xxx)`.
+
+### 3. Safety limits
+
+- Zip only: ≤ 3 MB, single file ≤ 2 MB, total uncompressed ≤ 6 MB, ≤ 60 files.
+- Whitelisted files: `theme.json`, `theme.css`, `preview.png|jpg|webp`, images and fonts under `assets/`.
+- No `..`, absolute paths or backslashes inside the archive; files are unpacked to a temp directory and renamed into place, so a failed install never leaves a half-written theme.
+- Variable values strip `url(`, `expression`, `javascript` and `{ } ;` so a package cannot inject extra CSS rules.
+- Only administrators can upload, activate and delete; packages live in `themes/<id>/` under the site root and are not stored in the database.
+
+Field reference, variable list, stable selectors and the pre-release checklist are in **THEME.en.md** next to this file (identical to the copy in the repository root).
 ## 7. Analytics and IP policy
 
 Analytics records page and API requests, not form contents, excludes `/static/` assets and counts blocked requests.

@@ -1,0 +1,245 @@
+/* 主题包（theme plugin）配套样式：
+   1) 联系方式 / 反馈入口的版式枚举，由 <html data-skin-contact> / <html data-skin-feedback> 决定；
+   2) 后台「主题包」页的卡片样式。
+   主题包自带的 theme.css 在这一层之后加载，可以继续覆盖。 */
+
+/* ---------- 联系方式版式 ---------- */
+
+html[data-skin-contact="cards"] .foot-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html[data-skin-contact="cards"] .foot-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+html[data-skin-contact="cards"] .foot-items .foot-sep {
+  display: none;
+}
+html[data-skin-contact="cards"] .foot-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  white-space: normal;
+  transition: border-color .15s, transform .15s;
+}
+html[data-skin-contact="cards"] .foot-item:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+html[data-skin-contact="cards"] .foot-item span {
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+html[data-skin-contact="cards"] .foot-item b {
+  font-size: 13.5px;
+  word-break: break-all;
+}
+
+html[data-skin-contact="stack"] .foot-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+html[data-skin-contact="stack"] .foot-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 2px 20px;
+  width: 100%;
+}
+html[data-skin-contact="stack"] .foot-items .foot-sep {
+  display: none;
+}
+html[data-skin-contact="stack"] .foot-item {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line2);
+  white-space: normal;
+}
+html[data-skin-contact="stack"] .foot-item b {
+  text-align: right;
+  word-break: break-all;
+}
+
+/* ---------- 反馈入口版式 ---------- */
+
+/* plain：只保留左侧导航里的「反馈建议」，不显示悬浮页签 */
+html[data-skin-feedback="plain"] .fb-tab {
+  display: none;
+}
+
+/* dock：左下角一颗圆角按钮，不遮挡右侧阅读区 */
+html[data-skin-feedback="dock"] .fb-tab {
+  right: auto;
+  left: 18px;
+  top: auto;
+  bottom: 22px;
+  transform: none;
+  flex-direction: row;
+  gap: 7px;
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .28);
+}
+html[data-skin-feedback="dock"] .fb-txt {
+  writing-mode: horizontal-tb;
+  letter-spacing: .04em;
+  font-size: 12.5px;
+}
+
+/* ---------- 后台：主题包管理页 ---------- */
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel2);
+}
+.skin-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.skin-prev {
+  aspect-ratio: 16 / 9;
+  background: var(--code-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+.skin-prev img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.skin-prev-empty {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+.skin-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.skin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.skin-head b {
+  color: var(--title);
+  font-size: 15px;
+}
+.skin-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.skin-badge.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--tag-bg);
+}
+.skin-id {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.skin-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text);
+  opacity: .85;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.skin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.skin-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.skin-ops form {
+  margin: 0;
+}
+.skin-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.skin-upload label.chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.skin-spec {
+  margin-top: 16px;
+  border-top: 1px dashed var(--line2);
+  padding-top: 12px;
+}
+.skin-spec summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--title);
+}
+.skin-spec-body {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.skin-code {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow: auto;
+  max-height: 320px;
+  white-space: pre;
+}
+.btn.danger,
+.btn.ghost.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}

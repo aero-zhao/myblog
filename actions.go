@@ -180,6 +180,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	switch path {
 	case "/admin/settings":
 		a.saveSettings(w, r, u)
+	case "/admin/themes/upload":
+		a.saveSkinUpload(w, r, u)
+	case "/admin/themes/action":
+		a.skinAction(w, r, u)
 	case "/admin/post/save":
 		a.savePost(w, r, u)
 	case "/admin/posts/batch":

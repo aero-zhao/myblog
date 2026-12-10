@@ -18,6 +18,7 @@ type Config struct {
 	DBPath         string
 	StaticDir      string
 	UploadDir      string
+	ThemesDir      string
 	LogDir         string
 	BackupDir      string
 	Domain         string
@@ -80,6 +81,7 @@ func loadConfig() Config {
 		DBPath:         env("MYBLOG_DB", filepath.Join(base, "data", "blog.db")),
 		StaticDir:      env("MYBLOG_STATIC", filepath.Join(base, "static")),
 		UploadDir:      env("MYBLOG_UPLOADS", filepath.Join(base, "static", "uploads")),
+		ThemesDir:      env("MYBLOG_THEMES", filepath.Join(base, "themes")),
 		LogDir:         env("MYBLOG_LOG_DIR", filepath.Join(base, "logs")),
 		BackupDir:      env("MYBLOG_BACKUP_DIR", filepath.Join(base, "backup")),
 		Domain:         domain,

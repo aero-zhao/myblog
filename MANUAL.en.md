@@ -1,4 +1,4 @@
-Applies to: **Go 2.6.0** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.7.0** (2026-12-10) | Site: https://aerozhao.com
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -58,6 +58,7 @@ The **Theme** selector in the top-right toolbar offers six palettes: Dark, Light
 - The selector appears in the desktop sidebar and the narrow-screen toolbar, and both stay in sync.
 - Clearing browser data or changing devices restores the site default.
 - The bottom page background is chosen by the site owner (Modern, Sci-Fi, Anime, Business, Tech or Solid). It paints only the bottom layer, so cards and text keep their own colors, and its palette comes from theme variables — switching theme re-tints the background so light, warm-white and sepia themes stay bright.
+- The owner may also install a **theme package** for a full reskin; the footer contact block and feedback entry may change shape with it. Your light or sepia choice still wins, so a dark package never dims a bright palette.
 
 ### 1.5 Interface language
 

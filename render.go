@@ -28,24 +28,28 @@ type Templates struct {
 }
 
 type PageCtx struct {
-	Title      string
-	Body       template.HTML
-	Lang       string
-	Theme      string
-	Background string
-	BodyClass  string
-	MainClass  string
-	ShellOpen  template.HTML
-	ShellClose template.HTML
-	Sidebar    template.HTML
-	Rail       template.HTML
-	Foot       template.HTML
-	Feedback   template.HTML
-	CSSVersion string
-	Favicon    template.HTML
-	SiteTitle  string
-	Admin      bool
-	Plain      bool
+	Title        string
+	Body         template.HTML
+	Lang         string
+	Theme        string
+	Background   string
+	SkinID       string
+	SkinHead     template.HTML
+	SkinContact  string
+	SkinFeedback string
+	BodyClass    string
+	MainClass    string
+	ShellOpen    template.HTML
+	ShellClose   template.HTML
+	Sidebar      template.HTML
+	Rail         template.HTML
+	Foot         template.HTML
+	Feedback     template.HTML
+	CSSVersion   string
+	Favicon      template.HTML
+	SiteTitle    string
+	Admin        bool
+	Plain        bool
 }
 
 func parseTemplates() (*Templates, error) {
@@ -802,6 +806,12 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 		ctx.Theme = "dark"
 	}
 	ctx.Background = normalizeBG(ctx.Background)
+	if ctx.SkinContact == "" {
+		ctx.SkinContact = "inline"
+	}
+	if ctx.SkinFeedback == "" {
+		ctx.SkinFeedback = "drawer"
+	}
 	if ctx.Lang == "" {
 		ctx.Lang = "zh"
 	}
@@ -846,6 +856,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 		}},
 		{"站点", []item{
 			{"settings", "/admin/settings", "站点设置", 0},
+			{"themes", "/admin/themes", "主题包", 0},
 			{"ipdb", "/admin/ipdb", "IP 地址库", 0},
 			{"https", "/admin/https", "域名与 HTTPS", 0},
 			{"system", "/admin/system", "系统与服务", 0},
@@ -856,7 +867,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 			{"manual", "/admin/manual", "手册中心", 0},
 		}},
 	}
-	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "ipdb": true, "https": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
+	adminOnly := map[string]bool{"trash": true, "users": true, "groups": true, "perms": true, "settings": true, "themes": true, "ipdb": true, "https": true, "system": true, "logs": true, "access": true, "backup": true, "manual": true}
 	logo := ""
 	if v := normLogo(st["site_logo"]); v != "" {
 		logo = `<span class="adm-logo"><img src="` + esc(v) + `" alt=""></span>`

@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.6.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.7.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 🔗 在线站点：https://aerozhao.com（IT 运维笔记，本站即运行此代码）
 
@@ -33,6 +33,7 @@
 - `2.4.5`：恢复单篇文章“共享编辑权限”，作者或管理员可在编辑页添加/撤销授权；被授权者文章列表显示“共享”标记，可改正文、分类和下载资源，不能删除或继续授权
 - `2.4.6`：页面底部信息重排为左联系 / 右备案版权两栏；文章编辑页新增「共享编辑（N）」跳转入口；NGINX 模板默认拒绝 IP 与未知域名，证书脚本支持预检、续期自检与 `SKIP_HTTPS=1` 先签后切
 - `2.6.0`：后台可切「页面背景」（现代/科幻/二次元/商务/秀技术/纯色），与 6 套主题自动联动，纯 CSS 实现不加载图片
+- `2.7.0`：新增「主题包」——后台上传 zip 安装第三方主题，可启用/停用/下载/删除；主题包只改外观（38 个 CSS 变量、附加样式），并可指定背景、联系方式与反馈入口版式，不碰模板不跑脚本，附带示例包与开发规范 [THEME.md](THEME.md)
 - `2.5.1`：强制跳转增加「探测不可达仍开启」确认项，避免安全组回连失败时无法切换
 - `2.5.0`：后台新增「域名与 HTTPS」，证书申请、443 启用、强制跳转与自动续签全部网页化，写配置自动备份回滚
 - `2.4.8`：页脚重排——联系方式加大加粗更醒目，ICP/公安备案号另起一行居中，去掉重复的站点名版权行
@@ -59,7 +60,7 @@
 - SQLite：`modernc.org/sqlite`（纯 Go，CGO 关闭也能编译）
 - Markdown：`github.com/yuin/goldmark`（GFM）+ `bluemonday` 清洗
 - 单进程、单二进制；2C2G 足够。纯 Go 版直接监听对外端口，Nginx 版监听 `127.0.0.1:8080`
-- 样式沿用原 `static/style.css` 与 `static/themes.css`（6 套主题）
+- 样式沿用原 `static/style.css` 与 `static/themes.css`（6 套主题）、`static/backgrounds.css`（6 套页面背景）与 `static/skins.css`（主题包版式）；第三方主题包放在 `themes/<id>/`
 
 ## 目录结构
 
@@ -78,7 +79,8 @@ myblog-repo/
 ├── actions.go           # 前后台写操作、上传、抓取、整站 tar.gz 备份
 ├── backup.go            # 文章 JSON 导入导出
 ├── templates/           # HTML 外壳（Go html/template）
-├── static/              # style.css / themes.css / uploads
+├── skin.go              # 主题包引擎：清单解析、zip 安全安装、后台页、示例包
+├── static/              # style.css / themes.css / backgrounds.css / skins.css / uploads
 ├── data/                # 内置 IP 库、省级地图数据；运行时外部库在 data/ipdb/
 ├── deploy/
 │   ├── env.sh           # 统一读取仓库根目录 .env
@@ -102,6 +104,8 @@ myblog-repo/
 ├── ADMIN_MANUAL.en.md   # 管理手册英文版
 ├── DEPLOY.md            # 部署运维手册
 ├── DEPLOY.en.md         # 部署手册英文版
+├── THEME.md             # 主题包开发规范（上传格式、变量白名单、版式与校验）
+├── THEME.en.md          # 主题包开发规范英文版
 └── VERSION
 ```
 

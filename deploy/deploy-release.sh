@@ -179,7 +179,7 @@ HEALTH_ADDR="$7"
 STAMP="$(date +%Y-%m-%d-%H%M%S)"
 STAGE="$DIR/.deploy-$TAG-$STAMP"
 BACKUP="$DIR/backup/deploy-$TAG-$STAMP"
-mkdir -p "$STAGE" "$BACKUP" "$DIR/backup" "$DIR/data" "$DIR/logs" "$DIR/static/uploads"
+mkdir -p "$STAGE" "$BACKUP" "$DIR/backup" "$DIR/data" "$DIR/logs" "$DIR/static/uploads" "$DIR/themes"
 
 if [[ ! -f "$ASSET" ]]; then
   echo "发布包不存在：$ASSET" >&2
@@ -194,7 +194,7 @@ echo "备份当前版本到 $BACKUP"
 for f in myblog .env myblog.env MANUAL.md MANUAL.en.md ADMIN_MANUAL.md ADMIN_MANUAL.en.md DEPLOY.md DEPLOY.en.md VERSION; do
   [[ -e "$DIR/$f" ]] && cp -a "$DIR/$f" "$BACKUP/"
 done
-for f in style.css themes.css backgrounds.css; do
+for f in style.css themes.css backgrounds.css skins.css; do
   [[ -f "$DIR/static/$f" ]] && cp -a "$DIR/static/$f" "$BACKUP/"
 done
 [[ -f "$DIR/data/blog.db" ]] && cp -a "$DIR/data/blog.db" "$BACKUP/blog.db"
@@ -213,12 +213,15 @@ install -m 755 "$STAGE/myblog-linux-amd64" "$DIR/myblog"
 install -m 644 "$STAGE/static/style.css" "$DIR/static/style.css"
 [[ -f "$STAGE/static/themes.css" ]] && install -m 644 "$STAGE/static/themes.css" "$DIR/static/themes.css"
 [[ -f "$STAGE/static/backgrounds.css" ]] && install -m 644 "$STAGE/static/backgrounds.css" "$DIR/static/backgrounds.css"
+[[ -f "$STAGE/static/skins.css" ]] && install -m 644 "$STAGE/static/skins.css" "$DIR/static/skins.css"
 install -m 644 "$STAGE/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$STAGE/MANUAL.en.md" "$DIR/MANUAL.en.md"
 install -m 644 "$STAGE/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"
 install -m 644 "$STAGE/ADMIN_MANUAL.en.md" "$DIR/ADMIN_MANUAL.en.md"
 install -m 644 "$STAGE/DEPLOY.md" "$DIR/DEPLOY.md"
 install -m 644 "$STAGE/DEPLOY.en.md" "$DIR/DEPLOY.en.md"
+[[ -f "$STAGE/THEME.md" ]] && install -m 644 "$STAGE/THEME.md" "$DIR/THEME.md"
+[[ -f "$STAGE/THEME.en.md" ]] && install -m 644 "$STAGE/THEME.en.md" "$DIR/THEME.en.md"
 install -m 644 "$STAGE/VERSION" "$DIR/VERSION"
 
 if [[ ! -f "$DIR/.env" ]]; then
