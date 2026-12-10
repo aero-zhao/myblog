@@ -116,7 +116,11 @@ func themeCN(theme string) string {
 // 只留 6 套辨识度够的：网格、黄昏、科幻、二次元、秀技术、纯色（默认网格）。
 // 「现代」「商务」两套太平、和网格撞脸，已下线，旧值经 normalizeBG 归并到网格 / 纯色。
 var bgList = [][3]string{
-	{"mesh", "渐变网格", "墨青与沙金两色铺底 + 22px 点阵纸纹，默认"},
+	{"orbit", "轨道站", "深空行星边缘光 + 缓慢自转的轨道弧 + 星点，默认"},
+	{"station", "舱窗", "环形舱窗与地面对角透视，像站在空间站里往下看"},
+	{"atrium", "中庭", "玻璃幕墙与顶部灯带，浅色主题下最干净"},
+	{"stream", "数据流", "斜向数据带叠青紫冷光，技术感最强"},
+	{"mesh", "渐变网格", "墨青与沙金两色铺底 + 22px 点阵纸纹"},
 	{"dusk", "黄昏", "冷紫压到地平线，一条暖色收边，最像真实天色"},
 	{"scifi", "科幻", "深空星云 + 多层星点 + 地平线冷光"},
 	{"anime", "二次元", "粉蓝柔光、右上放射光与散景圆点"},
@@ -158,6 +162,14 @@ func bgNameEN(id string) string {
 		return "Dusk"
 	case "plain":
 		return "Solid"
+	case "orbit":
+		return "Orbit"
+	case "station":
+		return "Station window"
+	case "atrium":
+		return "Glass atrium"
+	case "stream":
+		return "Data stream"
 	default:
 		return "Modern"
 	}
@@ -193,6 +205,14 @@ func bgDescEN(id string) string {
 		return "Cool violet down to a warm horizon line, like a real sky at dusk"
 	case "plain":
 		return "Theme background only, no extra layers"
+	case "orbit":
+		return "Deep-space rim light, a slowly turning orbit arc and a star field"
+	case "station":
+		return "Ring windows with a diagonal floor grid, like standing inside a station"
+	case "atrium":
+		return "Glass curtain wall and ceiling light strip; cleanest in light mode"
+	case "stream":
+		return "Diagonal data bands with blue-violet glow; the most technical"
 	default:
 		return "Large soft gradients; steady and versatile (default)"
 	}

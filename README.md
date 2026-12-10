@@ -64,7 +64,7 @@
 - SQLite：`modernc.org/sqlite`（纯 Go，CGO 关闭也能编译）
 - Markdown：`github.com/yuin/goldmark`（GFM）+ `bluemonday` 清洗
 - 单进程、单二进制；2C2G 足够。纯 Go 版直接监听对外端口，Nginx 版监听 `127.0.0.1:8080`
-- 样式由 `static/style.css` 与 `static/themes.css`（深色 / 浅色 / 护眼米色）、`static/backgrounds.css`（6 套页面背景）、`static/skins.css`（主题包版式）和 `static/kb.css`（运维知识库整站组件）组成；第三方主题包放在 `themes/<id>/`
+- 样式由 `static/style.css` 与 `static/themes.css`（深色 / 浅色 / 护眼米色）、`static/backgrounds.css`（10 套页面背景）、`static/skins.css`（主题包版式）和 `static/kb.css`（运维知识库整站组件）与 `static/bg/`（4 张压暗后的场景底图）组成；第三方主题包放在 `themes/<id>/`
 
 ## 目录结构
 

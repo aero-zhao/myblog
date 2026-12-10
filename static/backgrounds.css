@@ -361,6 +361,42 @@ html[data-bg="dusk"] .bg-fx { display: none; }
   background-size: auto, auto, auto, 100% 30%;
   background-repeat: no-repeat;
 }
+/* 2.10 轨道站四套背景的后台小样 */
+.bg-swatch.sw-orbit {
+  background-image:
+    radial-gradient(120px 76px at 86% -10%, rgba(79, 157, 255, .70), transparent 66%),
+    radial-gradient(96px 60px at 2% 108%, rgba(255, 154, 77, .50), transparent 66%),
+    radial-gradient(1.4px 1.4px at 20px 18px, rgba(255, 255, 255, .70), transparent 60%),
+    radial-gradient(1.1px 1.1px at 58px 40px, rgba(207, 228, 255, .60), transparent 60%);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
+}
+
+.bg-swatch.sw-station {
+  background-image:
+    linear-gradient(180deg, rgba(143, 194, 255, .22), transparent 34%),
+    repeating-conic-gradient(from 197deg at 50% 126%,
+      rgba(143, 194, 255, .34) 0 1deg, transparent 1deg 7deg),
+    radial-gradient(96px 50px at 50% 110%, rgba(255, 178, 107, .34), transparent 72%);
+}
+
+.bg-swatch.sw-atrium {
+  background-color: #f2f5f9;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, .85), transparent 22%),
+    repeating-linear-gradient(90deg, rgba(111, 143, 181, .22) 0 1px, transparent 1px 22px),
+    repeating-conic-gradient(from 188deg at 50% 116%,
+      rgba(111, 143, 181, .20) 0 .9deg, transparent .9deg 6.2deg);
+}
+
+.bg-swatch.sw-stream {
+  background-image:
+    radial-gradient(110px 66px at 88% 6%, rgba(79, 157, 255, .55), transparent 66%),
+    radial-gradient(90px 56px at 4% 96%, rgba(154, 123, 255, .48), transparent 68%),
+    repeating-linear-gradient(58deg, rgba(127, 182, 255, .26) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(-58deg, rgba(127, 182, 255, .18) 0 1px, transparent 1px 14px);
+}
+
 /* 面板轻微透出背景：只在选了具体风格时生效（纯色保持实底） */
 html[data-bg]:not([data-bg="plain"]) { --panel: rgba(22, 29, 44, .86); --panel2: rgba(11, 17, 32, .84); }
 html[data-theme="light"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 255, 255, .84); --panel2: rgba(239, 243, 249, .82); }

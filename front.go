@@ -110,7 +110,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		cmtN = commentCountMap(a.DB, ids)
 	}
 	var items strings.Builder
-	for _, p := range pageRows {
+	for i, p := range pageRows {
 		tags := tagList(p.Tags)
 		var tagsHTML strings.Builder
 		for j, t := range tags {
@@ -123,7 +123,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		if len(tags) > 3 {
 			extra = `<span class="ptag more">+` + strconv.Itoa(len(tags)-3) + `</span>`
 		}
-		items.WriteString(`<article class="pcard"><div class="ptop"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span>` + func() string {
+		items.WriteString(`<article class="pcard" style="--row:` + strconv.Itoa(i) + `"><div class="ptop"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span>` + func() string {
 			if n := cmtN[p.ID]; n > 0 {
 				return `<span class="pdot"></span><span class="pcmt">` + strconv.Itoa(n) + ` ` + esc(tr(lang, "条评论", "comments")) + `</span>`
 			}

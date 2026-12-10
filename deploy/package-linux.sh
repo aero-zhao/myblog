@@ -23,6 +23,10 @@ install -m 644 static/themes.css "$STAGE/static/themes.css"
 [[ -f static/backgrounds.css ]] && install -m 644 static/backgrounds.css "$STAGE/static/backgrounds.css"
 [[ -f static/skins.css ]] && install -m 644 static/skins.css "$STAGE/static/skins.css"
 install -m 644 static/kb.css "$STAGE/static/kb.css"
+if [[ -d static/bg ]]; then
+  install -d -m 755 "$STAGE/static/bg"
+  for f in static/bg/*.jpg; do [[ -f "$f" ]] && install -m 644 "$f" "$STAGE/static/bg/"; done
+fi
 [[ -f static/uploads/.gitkeep ]] && install -m 644 static/uploads/.gitkeep "$STAGE/static/uploads/.gitkeep"
 install -m 644 MANUAL.md "$STAGE/MANUAL.md"
 install -m 644 MANUAL.en.md "$STAGE/MANUAL.en.md"

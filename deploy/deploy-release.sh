@@ -215,6 +215,10 @@ install -m 644 "$STAGE/static/style.css" "$DIR/static/style.css"
 [[ -f "$STAGE/static/backgrounds.css" ]] && install -m 644 "$STAGE/static/backgrounds.css" "$DIR/static/backgrounds.css"
 [[ -f "$STAGE/static/skins.css" ]] && install -m 644 "$STAGE/static/skins.css" "$DIR/static/skins.css"
 install -m 644 "$STAGE/static/kb.css" "$DIR/static/kb.css"
+if [[ -d "$STAGE/static/bg" ]]; then
+  mkdir -p "$DIR/static/bg"
+  install -m 644 "$STAGE"/static/bg/*.jpg "$DIR/static/bg/"
+fi
 install -m 644 "$STAGE/MANUAL.md" "$DIR/MANUAL.md"
 install -m 644 "$STAGE/MANUAL.en.md" "$DIR/MANUAL.en.md"
 install -m 644 "$STAGE/ADMIN_MANUAL.md" "$DIR/ADMIN_MANUAL.md"

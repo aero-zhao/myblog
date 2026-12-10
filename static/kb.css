@@ -725,3 +725,279 @@ body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(
   .content table th,.content table td { min-width:118px; }
   .content table code { white-space:nowrap; }
 }
+
+/* ==================================================================
+   2.10 「轨道站」：圆角 · 玻璃 · 环境动效
+   参考素材：深空轨道城市、环形舱窗、玻璃幕墙中庭、数据流面板。
+   原则：圆角给层次、玻璃给体积、动效只做「环境呼吸」，不抢阅读。
+   ================================================================== */
+:root {
+  --r-sm:6px; --r-md:10px; --r-lg:14px;
+  --ring-a:color-mix(in srgb,#66aaff 30%,transparent);
+  --ring-b:color-mix(in srgb,#ffa257 24%,transparent);
+  --glass-tint:#0a1524;
+}
+html[data-theme="light"] {
+  --ring-a:color-mix(in srgb,#3f7fd0 22%,transparent);
+  --ring-b:color-mix(in srgb,#c98a45 18%,transparent);
+  --glass-tint:#ffffff;
+}
+html[data-theme="sepia"] {
+  --ring-a:color-mix(in srgb,#5c7fa8 16%,transparent);
+  --ring-b:color-mix(in srgb,#b3803c 16%,transparent);
+  --glass-tint:#fffaf0;
+}
+
+/* ---------- 圆角：控件 6 / 面板 10 / 大块 14 ---------- */
+input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
+.ichip,.theme-opt,.theme-seg,.lang-seg,.lang-pill,.dock-cat,.bg-card,.msg-tag {
+  border-radius:var(--r-sm);
+}
+.panel,.widget,.plain-card,.login-card,.page-hero,.idx-search,.adm-card,.side-card,
+.adm .panel,.adm .widget {
+  border-radius:var(--r-md);
+}
+.page-hero .page-hero-icon,.page-hero-icon { border-radius:var(--r-sm); }
+.content img,.content pre,.content blockquote,.code-wrap pre { border-radius:var(--r-sm); }
+.content table { border-radius:var(--r-sm); overflow:hidden; }
+.foot,.mast,.dock { border-radius:0; }
+
+/* ---------- 玻璃：面板透出背景，但仍保持足够对比 ---------- */
+@media (min-width:981px) {
+  /* 正文区是一块悬在场景上的玻璃板：首屏头部直接压在场景上，正文落到磨砂板上 */
+  html[data-bg]:not([data-bg="plain"]) .site-main {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--panel) 8%,transparent) 0,
+      color-mix(in srgb,var(--panel) 40%,transparent) 240px,
+      color-mix(in srgb,var(--panel) 88%,transparent) 390px,
+      color-mix(in srgb,var(--panel) 90%,transparent));
+    backdrop-filter:blur(2px) saturate(1.04);
+    box-shadow:
+      inset 1px 0 0 color-mix(in srgb,var(--line) 60%,transparent),
+      inset -1px 0 0 color-mix(in srgb,var(--line) 60%,transparent);
+  }
+  html[data-theme="light"] .site-main,
+  html[data-theme="sepia"] .site-main {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--panel) 30%,transparent) 0,
+      color-mix(in srgb,var(--panel) 66%,transparent) 190px,
+      color-mix(in srgb,var(--panel) 92%,transparent) 330px,
+      color-mix(in srgb,var(--panel) 94%,transparent));
+  }
+  html[data-theme="light"] .index-hero h1,
+  html[data-theme="sepia"] .index-hero h1 { text-shadow:0 1px 20px rgba(255,255,255,.92); }
+  html[data-theme="light"] .index-hero .hero-sub,
+  html[data-theme="sepia"] .index-hero .hero-sub { text-shadow:0 1px 14px rgba(255,255,255,.95); }
+  html[data-theme="dark"] .index-hero h1,
+  html:not([data-theme]) .index-hero h1 { text-shadow:0 2px 24px rgba(0,0,0,.55); }
+  html[data-theme="dark"] .index-hero .hero-sub,
+  html:not([data-theme]) .index-hero .hero-sub { text-shadow:0 1px 12px rgba(0,0,0,.6); }
+  html[data-bg="plain"] .site-main { background:transparent; box-shadow:none; backdrop-filter:none; }
+  html[data-bg]:not([data-bg="plain"]) .widget,
+  html[data-bg]:not([data-bg="plain"]) .panel,
+  html[data-bg]:not([data-bg="plain"]) .idx-search {
+    background:color-mix(in srgb,var(--panel) 84%,transparent);
+    backdrop-filter:blur(8px) saturate(1.04);
+    box-shadow:0 16px 44px rgba(4,12,24,.10),inset 0 1px 0 color-mix(in srgb,#fff 42%,transparent);
+  }
+  html[data-theme="dark"] .idx-search {
+    box-shadow:0 16px 44px rgba(0,0,0,.30),inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent);
+  }
+}
+@media (max-width:980px) {
+  html[data-bg]:not([data-bg="plain"]) .site-main {
+    background:color-mix(in srgb,var(--panel) 92%,transparent);
+  }
+  html[data-bg]:not([data-bg="plain"]) .mast { background:color-mix(in srgb,var(--bg) 94%,transparent); }
+}
+
+/* ---------- 动效 ---------- */
+@keyframes kb-rise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+@keyframes kb-fade { from { opacity:0; } to { opacity:1; } }
+@keyframes kb-spin { to { transform:rotate(360deg); } }
+@keyframes kb-scan { from { transform:translateY(-30vh); } to { transform:translateY(120vh); } }
+@keyframes kb-gridmove { from { background-position:0 0; } to { background-position:0 72px; } }
+@keyframes kb-sweep { from { transform:translateX(-55%); } to { transform:translateX(155%); } }
+
+.index-hero { animation:kb-rise .55s cubic-bezier(.22,.7,.2,1) both; }
+.page-hero { animation:kb-rise .45s cubic-bezier(.22,.7,.2,1) both; }
+.pcard {
+  animation:kb-rise .5s cubic-bezier(.22,.7,.2,1) both;
+  animation-delay:calc(min(var(--row,0),7) * 40ms);
+  transition:background-color .18s ease, box-shadow .18s ease;
+}
+.pcard:hover { box-shadow:inset 2px 0 0 var(--accent); }
+
+/* 顶栏：一条缓慢扫过的细光，提醒「工具在这里」而不制造干扰 */
+.mast { overflow:hidden; }
+.mast::after {
+  content:""; position:absolute; left:0; right:0; bottom:0; height:1px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 65%,transparent),transparent);
+  opacity:.55; pointer-events:none;
+  animation:kb-sweep 14s linear infinite;
+}
+
+.btn,.mini,.theme-opt,.lang-pill,.ichip,.dock-cat {
+  transition:background-color .16s ease,color .16s ease,border-color .16s ease,
+             box-shadow .16s ease,transform .16s ease;
+}
+.btn:hover,.mini:hover { transform:translateY(-1px); }
+.btn:active,.mini:active { transform:translateY(0); }
+.idx-search { transition:box-shadow .22s ease,border-color .22s ease; }
+.idx-search:focus-within {
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent),0 16px 38px rgba(6,14,26,.14);
+}
+.wpost { transition:border-color .2s ease,transform .2s ease; }
+.wpost:hover { transform:translateX(2px); }
+
+/* ---------- 环境层：轨道弧 / 扫描光 / 透视网格 ---------- */
+.bg-fx i { position:absolute; display:block; pointer-events:none; opacity:0; }
+.fx-ring {
+  left:50%; top:-34vmax; width:124vmax; height:124vmax; margin-left:-62vmax;
+  border-radius:50%;
+  background:conic-gradient(from 0deg,
+    transparent 0 38deg, var(--ring-a) 60deg, transparent 82deg 176deg,
+    var(--ring-b) 198deg, transparent 220deg 360deg);
+  -webkit-mask-image:radial-gradient(closest-side,transparent 62%,#000 63%,#000 65.2%,transparent 66.2%);
+  mask-image:radial-gradient(closest-side,transparent 62%,#000 63%,#000 65.2%,transparent 66.2%);
+  animation:kb-spin 180s linear infinite;
+  will-change:transform;
+}
+.fx-scan {
+  left:-10%; right:-10%; top:0; height:38vh;
+  background:linear-gradient(180deg,transparent,color-mix(in srgb,#8cc0ff 9%,transparent),transparent);
+  animation:kb-scan 26s linear infinite;
+}
+.fx-grid {
+  inset:0;
+  background-image:linear-gradient(0deg,color-mix(in srgb,#8cc0ff 10%,transparent) 1px,transparent 1px);
+  background-size:100% 72px;
+  animation:kb-gridmove 30s linear infinite;
+}
+
+/* ---------- 四套「轨道站」背景 ---------- */
+html[data-bg="orbit"] {
+  background-color:color-mix(in srgb,var(--bg) 86%,var(--glass-tint));
+  background-image:
+    linear-gradient(180deg,rgba(5,10,19,.14),rgba(5,10,19,.42) 42%,rgba(4,9,17,.80)),
+    radial-gradient(1200px 720px at 86% -12%,color-mix(in srgb,#4f9dff 30%,transparent),transparent 66%),
+    radial-gradient(940px 560px at 0% 108%,color-mix(in srgb,#ff9440 22%,transparent),transparent 64%),
+    url("/static/bg/orbit.jpg");
+  background-size:auto,auto,auto,cover;
+  background-position:center center,0 0,0 0,center 32%;
+  background-repeat:no-repeat;
+}
+html[data-theme="dark"][data-bg="orbit"],
+html:not([data-theme])[data-bg="orbit"] { background-color:#070d18; }
+html[data-theme="light"][data-bg="orbit"],
+html[data-theme="sepia"][data-bg="orbit"] {
+  background-color:var(--bg);
+  background-image:
+    linear-gradient(180deg,rgba(244,247,252,.40),rgba(244,247,252,.66) 46%,rgba(240,244,250,.88)),
+    radial-gradient(1000px 600px at 88% -10%,color-mix(in srgb,#5f9fe6 16%,transparent),transparent 66%),
+    url("/static/bg/orbit.jpg");
+  background-size:auto,auto,cover;
+  background-position:center center,0 0,center 32%;
+}
+html[data-theme="sepia"][data-bg="orbit"] {
+  background-image:
+    linear-gradient(180deg,rgba(246,240,228,.90),rgba(246,240,228,.95) 46%,rgba(242,235,221,.97)),
+    radial-gradient(1000px 600px at 88% -10%,color-mix(in srgb,#b98a4c 14%,transparent),transparent 66%),
+    url("/static/bg/orbit.jpg");
+}
+html[data-bg="orbit"] .bg-fx,
+html[data-bg="station"] .bg-fx,
+html[data-bg="atrium"] .bg-fx,
+html[data-bg="stream"] .bg-fx { display:block; opacity:1; }
+
+html[data-bg="orbit"] .fx-ring,html[data-bg="orbit"] .fx-scan { opacity:1; }
+html[data-theme="light"][data-bg="orbit"] .fx-grid,
+html[data-theme="sepia"][data-bg="orbit"] .fx-grid { opacity:.35; }
+
+html[data-bg="station"] {
+  background-color:color-mix(in srgb,var(--bg) 88%,var(--glass-tint));
+  background-image:
+    linear-gradient(180deg,rgba(6,12,22,.40),rgba(6,12,22,.70) 44%,rgba(5,10,18,.88)),
+    repeating-conic-gradient(from 197deg at 50% 126%,
+      color-mix(in srgb,#8fc2ff 12%,transparent) 0 1deg, transparent 1deg 7deg),
+    radial-gradient(940px 420px at 50% 110%,color-mix(in srgb,#ffb26b 16%,transparent),transparent 72%),
+    url("/static/bg/station.jpg");
+  background-size:auto,auto,auto,cover;
+  background-position:center center,0 0,0 0,center 38%;
+  background-repeat:no-repeat;
+}
+html[data-theme="light"][data-bg="station"],
+html[data-theme="sepia"][data-bg="station"] {
+  background-image:
+    linear-gradient(180deg,rgba(246,248,252,.72),rgba(243,246,251,.86) 44%,rgba(240,244,250,.94)),
+    repeating-conic-gradient(from 197deg at 50% 126%,
+      color-mix(in srgb,#5f8fbf 14%,transparent) 0 1deg, transparent 1deg 7deg),
+    url("/static/bg/station.jpg");
+  background-size:auto,auto,cover;
+  background-position:center center,0 0,center 38%;
+}
+html[data-bg="station"] .bg-fx { opacity:1; }
+html[data-bg="station"] .fx-ring { opacity:.75; }
+html[data-bg="station"] .fx-grid { opacity:.55; }
+
+html[data-bg="atrium"] {
+  background-color:var(--bg);
+  background-image:
+    linear-gradient(180deg,rgba(252,253,255,.62),rgba(246,249,253,.82) 46%,rgba(242,246,252,.92)),
+    repeating-linear-gradient(90deg,color-mix(in srgb,#6f8fb5 8%,transparent) 0 1px,transparent 1px 116px),
+    url("/static/bg/atrium.jpg");
+  background-size:auto,auto,cover;
+  background-position:center center,0 0,center 42%;
+  background-repeat:no-repeat;
+}
+html[data-theme="dark"][data-bg="atrium"],
+html:not([data-theme])[data-bg="atrium"] {
+  background-image:
+    linear-gradient(180deg,rgba(6,11,20,.58),rgba(5,10,18,.78) 44%,rgba(4,9,16,.92)),
+    repeating-linear-gradient(90deg,color-mix(in srgb,#8fb6e0 8%,transparent) 0 1px,transparent 1px 116px),
+    url("/static/bg/atrium.jpg");
+}
+html[data-bg="atrium"] .bg-fx { opacity:1; }
+html[data-bg="atrium"] .fx-grid { opacity:.45; }
+
+html[data-bg="stream"] {
+  background-color:color-mix(in srgb,var(--bg) 88%,var(--glass-tint));
+  background-image:
+    linear-gradient(180deg,rgba(6,11,22,.48),rgba(5,10,20,.74) 44%,rgba(4,9,18,.90)),
+    repeating-linear-gradient(58deg,color-mix(in srgb,#7fb6ff 10%,transparent) 0 1px,transparent 1px 32px),
+    url("/static/bg/stream.jpg");
+  background-size:auto,auto,cover;
+  background-position:center center,0 0,center 45%;
+  background-repeat:no-repeat;
+}
+html[data-theme="light"][data-bg="stream"],
+html[data-theme="sepia"][data-bg="stream"] {
+  background-image:
+    linear-gradient(180deg,rgba(245,248,253,.86),rgba(242,246,252,.93) 46%,rgba(239,244,251,.96)),
+    repeating-linear-gradient(58deg,color-mix(in srgb,#4f7fb8 10%,transparent) 0 1px,transparent 1px 32px),
+    url("/static/bg/stream.jpg");
+  background-size:auto,auto,cover;
+  background-position:center center,0 0,center 45%;
+}
+html[data-bg="stream"] .bg-fx { opacity:1; }
+html[data-bg="stream"] .fx-scan { opacity:.85; }
+
+/* 深色轨道背景时，左侧导航变成一块冷色玻璃板 */
+html[data-bg="orbit"] .dock,
+html[data-bg="station"] .dock,
+html[data-bg="stream"] .dock {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 84%,var(--glass-tint)),var(--dock));
+  box-shadow:inset -1px 0 0 color-mix(in srgb,#8fc2ff 10%,transparent);
+}
+
+/* 手机上关掉旋转与扫描，只保留静态构图与网格 */
+@media (max-width:760px) {
+  .fx-ring,.fx-scan { display:none; }
+  .fx-grid { animation:none; }
+  .pcard { animation-delay:calc(min(var(--row,0),5) * 30ms); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .index-hero,.page-hero,.pcard,.widget,.fx-ring,.fx-scan,.fx-grid,.mast::after { animation:none !important; }
+  .btn:hover,.mini:hover,.wpost:hover,.pcard:hover { transform:none; }
+}
