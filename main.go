@@ -339,6 +339,11 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	full := filepath.Join(a.Cfg.StaticDir, filepath.FromSlash(name))
 	if fi, err := os.Stat(full); err != nil || fi.IsDir() {
+		// 内置图片（联盟标识）在没有磁盘文件时由二进制直接输出
+		if name == unionBadgeName {
+			serveUnionBadge(w)
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}

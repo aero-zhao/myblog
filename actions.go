@@ -494,6 +494,10 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	} else if v := strings.TrimSpace(r.FormValue("site_logo")); v != "" {
 		_ = setSetting(a.DB, "site_logo", normLogo(v))
 	}
+	// 联盟标识图上传到本站 uploads，覆盖上面填写的图片地址
+	if path, err := a.saveUpload(r, "union_file"); err == nil && path != "" {
+		_ = setSetting(a.DB, "union_img", path)
+	}
 	http.Redirect(w, r, "/admin/settings?msg="+urlq("设置已保存"), http.StatusSeeOther)
 }
 

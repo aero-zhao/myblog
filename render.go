@@ -741,7 +741,7 @@ func footHTML(st Settings, lang string) string {
 	beian.WriteString(`</div>`)
 
 	// 底部一行：联盟标识靠左，备案信息保持页面正中；窄屏改为上下两行，备案在上。
-	beianLine := `<div class="foot-beian">` + beian.String() + `</div>`
+	beianLine := beian.String()
 	bottomCls := "foot-bottom"
 	if st["feedback_on"] == "1" {
 		bottomCls += " has-fbtab"

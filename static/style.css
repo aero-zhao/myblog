@@ -231,6 +231,9 @@ body.admin-mode .foot{display:none}
 .site-logo-preview{margin:4px 0 10px}
 .site-logo-preview img{display:block;max-width:96px;max-height:96px;border-radius:12px;
   object-fit:contain;border:1px solid var(--line2);background:var(--panel2)}
+.union-preview{margin:4px 0 10px}
+.union-preview img{display:block;width:140px;height:auto;border-radius:8px;object-fit:contain;
+  border:1px solid var(--line2);background:var(--panel2)}
 .adm-brand a{display:block}
 .adm-brand b{display:block;font-size:15px;color:var(--title);line-height:1.4;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

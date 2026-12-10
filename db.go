@@ -244,7 +244,7 @@ UC网盘
 	"police_url":         "",
 	"union_badge":        "1",
 	"union_url":          "https://union.xiaoranzj.com",
-	"union_img":          "https://union.xiaoranzj.com/img/footer-img.png",
+	"union_img":          "/static/union-badge.png",
 	"review_mode":        "off",
 	"default_theme":      "dark",
 	"bg_style":           "aurora",
@@ -524,6 +524,10 @@ func migrateDB(db *sql.DB) error {
 		return err
 	}
 	if _, err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_post_perms_unique ON post_perms(post_id,user_id)"); err != nil {
+		return err
+	}
+	// 2.8.3：联盟标识图改为本地提供，把老库里指向远端的默认值一次性迁到本地路径。
+	if _, err := db.Exec("UPDATE settings SET value=? WHERE key=? AND value=?", "/static/union-badge.png", "union_img", "https://union.xiaoranzj.com/img/footer-img.png"); err != nil {
 		return err
 	}
 	return nil

@@ -1,4 +1,4 @@
-Applies to: **Go 2.8.2** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.3** (2026-12-10) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -192,7 +192,7 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 | Group | Main items |
 |---|---|
-| Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL, footer webring badge (image and link) |
+| Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
 | Appearance and lists | Default theme, page background, posts per page, two/one column, friend-link note in the top-right |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
