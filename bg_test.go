@@ -15,9 +15,9 @@ func TestNormalizeBG(t *testing.T) {
 	}
 }
 
-func TestBGListHasSixStyles(t *testing.T) {
-	if len(bgList) != 6 {
-		t.Fatalf("bgList has %d entries, want 6", len(bgList))
+func TestBGListHasEightStyles(t *testing.T) {
+	if len(bgList) != 8 {
+		t.Fatalf("bgList has %d entries, want 8", len(bgList))
 	}
 	seen := map[string]bool{}
 	for _, b := range bgList {

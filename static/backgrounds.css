@@ -1,30 +1,40 @@
-/* 背景风格：只负责 <html> 上的底层背景层，主题色板仍由 themes.css 提供。
-   通过 <html data-bg="aurora|scifi|anime|biz|tech|plain"> 切换。
-   所有渐变都用低透明度叠在 var(--bg) 上，因此换主题（深色/浅色/护眼…）时自动适配。 */
+/* 背景风格（v2）：分三层叠出来——静态底层渐变、缓慢漂移的光斑、全局颗粒。
+   1) html：每个风格自己的底层渐变与图案，用低透明度叠在 var(--bg) 上，主题一变自动适配；
+   2) .bg-fx：两块超大柔光斑，几十秒一轮极慢漂移，只动 transform，不触发重排；
+   3) html::after：细颗粒噪点（SVG turbulence 内联，无额外请求），顺带压一点暗角。
+
+   2026 的主流做法是「渐变网格 + 颗粒」（grainy gradient）：纯渐变容易像 2019 年的 Stripe 克隆，
+   叠一层噪点才有质感；暗色背景则讲究层次与边缘光，而不是纯黑。
+   通过 <html data-bg="aurora|scifi|anime|biz|tech|mesh|dusk|plain"> 切换。 */
 
 :root {
-  --glow1: rgba(78, 161, 255, .26);
-  --glow2: rgba(51, 214, 159, .18);
-  --glow3: rgba(140, 110, 255, .20);
+  /* 兼容 2.7.x 主题包的 --glow1/2/3：旧参数仍然生效 */
+  --b1: var(--glow1, rgba(72, 156, 255, .40));
+  --b2: var(--glow2, rgba(52, 211, 153, .26));
+  --b3: var(--glow3, rgba(150, 112, 255, .34));
+  --b4: rgba(255, 138, 92, .22);
   --grid: rgba(130, 175, 235, .10);
   --grid2: rgba(130, 175, 235, .05);
   --wash: rgba(255, 255, 255, .045);
-  --topwash: rgba(255, 255, 255, .055);
-  --vignette: rgba(0, 0, 0, .22);
+  --topwash: rgba(255, 255, 255, .07);
+  --vignette: rgba(0, 0, 0, .24);
+  --grain-op: .065;
 }
 
-/* 浅色系主题把光斑换成淡彩，避免发灰发脏 */
+/* 浅色系主题：同样的构图，但换成淡水彩，避免纸面发灰发脏 */
 html[data-theme="light"],
 html[data-theme="paper"],
 html[data-theme="sepia"] {
-  --glow1: rgba(56, 120, 220, .13);
-  --glow2: rgba(16, 160, 120, .11);
-  --glow3: rgba(120, 90, 220, .10);
+  --b1: rgba(56, 120, 220, .30);
+  --b2: rgba(16, 160, 120, .22);
+  --b3: rgba(126, 96, 226, .24);
+  --b4: rgba(230, 126, 70, .20);
   --grid: rgba(40, 70, 120, .07);
   --grid2: rgba(40, 70, 120, .035);
-  --wash: rgba(0, 0, 0, .015);
-  --topwash: rgba(255, 255, 255, .45);
-  --vignette: rgba(30, 40, 60, .06);
+  --wash: rgba(0, 0, 0, .012);
+  --topwash: rgba(255, 255, 255, .5);
+  --vignette: rgba(30, 40, 60, .05);
+  --grain-op: .04;
 }
 
 html {
@@ -38,72 +48,193 @@ body {
   background: transparent;
 }
 
+/* 噪点 + 暗角：内联 SVG，无网络请求，不占带宽 */
+html::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, transparent 58%, var(--vignette), transparent 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: auto, 140px 140px;
+  mix-blend-mode: overlay;
+  opacity: var(--grain-op);
+}
+
+/* 漂移光斑层：默认藏起来，只有具体风格打开 */
+.bg-fx {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+.bg-fx::before,
+.bg-fx::after {
+  content: "";
+  position: absolute;
+  width: 82vmax;
+  height: 82vmax;
+  border-radius: 50%;
+  will-change: transform;
+  animation: bgDriftA 58s ease-in-out infinite alternate;
+}
+
+.bg-fx::before {
+  top: -40vmax;
+  left: -30vmax;
+  background: radial-gradient(closest-side, var(--b1), transparent 72%);
+}
+
+.bg-fx::after {
+  right: -34vmax;
+  bottom: -44vmax;
+  background: radial-gradient(closest-side, var(--b3), transparent 72%);
+  animation-name: bgDriftB;
+  animation-duration: 74s;
+}
+
+@keyframes bgDriftA {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(7vw, 5vh, 0) scale(1.14); }
+}
+
+@keyframes bgDriftB {
+  from { transform: translate3d(0, 0, 0) scale(1.06); }
+  to   { transform: translate3d(-8vw, -4vh, 0) scale(.94); }
+}
+
+/* 系统开了「减少动态效果」就只留静态渐变 */
+@media (prefers-reduced-motion: reduce) {
+  .bg-fx::before,
+  .bg-fx::after { animation: none; }
+}
+
+/* 移动端光斑收小一点，避免横向溢出和掉帧 */
+@media (max-width: 761px) {
+  .bg-fx::before,
+  .bg-fx::after { width: 96vmax; height: 96vmax; }
+}
+
 /* 1. 纯色（无附加层） */
 html[data-bg="plain"] {
   background-image: none;
 }
+html[data-bg="plain"]::after {
+  opacity: 0;
+}
 
-/* 2. 现代：大范围柔光 + 顶部提亮，最稳最百搭 */
+/* 2. 现代：三团柔光 + 顶部提亮 + 一道斜向薄光，最稳最百搭 */
 html[data-bg="aurora"] {
   background-image:
-    linear-gradient(180deg, var(--topwash), transparent 460px),
-    radial-gradient(1100px 720px at 12% -10%, var(--glow1), transparent 64%),
-    radial-gradient(900px 620px at 100% 8%, var(--glow3), transparent 62%),
-    radial-gradient(1000px 700px at 55% 118%, var(--glow2), transparent 64%),
-    linear-gradient(160deg, var(--wash), transparent 55%);
+    linear-gradient(180deg, var(--topwash), transparent 520px),
+    radial-gradient(1200px 780px at 8% -12%, var(--b1), transparent 66%),
+    radial-gradient(980px 680px at 104% 6%, var(--b3), transparent 64%),
+    radial-gradient(1100px 760px at 52% 120%, var(--b2), transparent 66%),
+    linear-gradient(118deg, transparent 32%, var(--wash) 48%, transparent 62%);
 }
+html[data-bg="aurora"] .bg-fx { display: block; }
 
-/* 3. 科幻：深空光晕 + 星点 + 极淡横向扫描网格 */
+/* 3. 科幻：深空星云 + 三层星点 + 地平线冷光 + 极淡扫描网格 */
 html[data-bg="scifi"] {
   background-image:
-    linear-gradient(180deg, var(--topwash), transparent 420px),
-    radial-gradient(820px 520px at 18% 4%, rgba(90, 130, 255, .34), transparent 68%),
-    radial-gradient(760px 500px at 88% 16%, rgba(180, 90, 255, .26), transparent 66%),
-    radial-gradient(900px 620px at 50% 120%, rgba(0, 200, 255, .20), transparent 68%),
-    radial-gradient(1.8px 1.8px at 24px 38px, rgba(255, 255, 255, .55), transparent 60%),
-    radial-gradient(1.4px 1.4px at 96px 122px, rgba(190, 220, 255, .50), transparent 60%),
-    radial-gradient(1.6px 1.6px at 168px 74px, rgba(255, 255, 255, .40), transparent 60%),
-    radial-gradient(1.2px 1.2px at 210px 176px, rgba(160, 200, 255, .45), transparent 60%),
-    repeating-linear-gradient(0deg, var(--grid2) 0 1px, transparent 1px 46px);
-  background-size: auto, auto, auto, auto, 240px 240px, 240px 240px, 240px 240px, 240px 240px, auto;
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
+    radial-gradient(900px 560px at 16% 0%, rgba(88, 132, 255, .42), transparent 70%),
+    radial-gradient(820px 540px at 92% 10%, rgba(184, 88, 255, .30), transparent 68%),
+    radial-gradient(1200px 640px at 50% 118%, rgba(0, 198, 255, .26), transparent 72%),
+    radial-gradient(2px 2px at 26px 42px, rgba(255, 255, 255, .60), transparent 60%),
+    radial-gradient(1.4px 1.4px at 104px 128px, rgba(186, 216, 255, .55), transparent 60%),
+    radial-gradient(1.8px 1.8px at 172px 78px, rgba(255, 255, 255, .45), transparent 60%),
+    radial-gradient(1.2px 1.2px at 214px 182px, rgba(166, 204, 255, .50), transparent 60%),
+    radial-gradient(1.6px 1.6px at 58px 206px, rgba(210, 230, 255, .38), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(120, 160, 220, .07) 0 1px, transparent 1px 54px);
+  background-size: auto, auto, auto, 260px 260px, 260px 260px, 260px 260px, 260px 260px, 420px 420px, auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat, repeat;
 }
+html[data-bg="scifi"] .bg-fx { display: block; }
+html[data-bg="scifi"] .bg-fx::before { background: radial-gradient(closest-side, rgba(72, 120, 255, .42), transparent 70%); }
+html[data-bg="scifi"] .bg-fx::after { background: radial-gradient(closest-side, rgba(170, 92, 255, .30), transparent 70%); }
 
-/* 4. 二次元：粉蓝柔光 + 宽光束 + 圆点散景 */
+/* 4. 二次元：粉蓝柔光 + 右上放射光 + 宽斜光束 + 散景圆点 */
 html[data-bg="anime"] {
   background-image:
-    linear-gradient(180deg, var(--topwash), transparent 440px),
-    radial-gradient(700px 480px at 12% 6%, rgba(255, 150, 205, .30), transparent 66%),
-    radial-gradient(760px 520px at 92% 12%, rgba(120, 200, 255, .30), transparent 66%),
-    radial-gradient(820px 560px at 50% 112%, rgba(190, 160, 255, .24), transparent 68%),
-    repeating-linear-gradient(112deg, rgba(255, 255, 255, .05) 0 46px, transparent 46px 132px),
-    radial-gradient(7px 7px at 36px 52px, rgba(255, 235, 245, .30), transparent 60%),
-    radial-gradient(5px 5px at 128px 152px, rgba(215, 240, 255, .28), transparent 60%),
-    radial-gradient(6px 6px at 196px 88px, rgba(255, 225, 240, .24), transparent 60%);
-  background-size: auto, auto, auto, auto, auto, 280px 280px, 280px 280px, 280px 280px;
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat;
+    radial-gradient(760px 520px at 10% 4%, rgba(255, 150, 205, .36), transparent 66%),
+    radial-gradient(820px 560px at 94% 10%, rgba(120, 200, 255, .34), transparent 66%),
+    radial-gradient(900px 600px at 48% 112%, rgba(190, 160, 255, .26), transparent 68%),
+    repeating-conic-gradient(from 200deg at 92% -8%, rgba(255, 255, 255, .032) 0deg 2.5deg, transparent 2.5deg 10deg),
+    repeating-linear-gradient(112deg, rgba(255, 255, 255, .06) 0 42px, transparent 42px 138px),
+    radial-gradient(8px 8px at 36px 52px, rgba(255, 235, 245, .34), transparent 60%),
+    radial-gradient(5px 5px at 128px 152px, rgba(215, 240, 255, .30), transparent 60%),
+    radial-gradient(6px 6px at 196px 88px, rgba(255, 225, 240, .26), transparent 60%);
+  background-size: auto, auto, auto, 620px 620px, auto, 300px 300px, 300px 300px, 300px 300px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
 }
+html[data-bg="anime"] .bg-fx { display: block; }
+html[data-bg="anime"] .bg-fx::before { background: radial-gradient(closest-side, rgba(255, 152, 206, .34), transparent 72%); }
+html[data-bg="anime"] .bg-fx::after { background: radial-gradient(closest-side, rgba(126, 200, 255, .30), transparent 72%); }
 
-/* 5. 商务：克制的细竖纹 + 顶部浅色压光 + 四周收边 */
+/* 5. 商务：极细竖纹 + 顶部压光 + 四角收边细线，克制但不空 */
 html[data-bg="biz"] {
   background-image:
-    linear-gradient(180deg, var(--wash), transparent 40%),
-    repeating-linear-gradient(90deg, var(--grid2) 0 1px, transparent 1px 34px),
-    radial-gradient(1200px 600px at 50% -20%, var(--glow1), transparent 70%),
-    radial-gradient(120% 90% at 50% 50%, transparent 55%, var(--vignette), transparent 100%);
-  background-repeat: repeat, repeat, no-repeat, no-repeat;
+    linear-gradient(180deg, var(--topwash), transparent 44%),
+    repeating-linear-gradient(90deg, var(--grid2) 0 1px, transparent 1px 32px),
+    linear-gradient(90deg, var(--grid) 0 1px, transparent 1px),
+    linear-gradient(0deg, var(--grid) 0 1px, transparent 1px),
+    radial-gradient(1100px 520px at 50% -18%, var(--b1), transparent 72%);
+  background-size: auto, auto, 100% 100%, 100% 100%, auto;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
 }
+html[data-bg="biz"] .bg-fx { display: none; }
 
-/* 6. 秀技术：细密坐标网格 + 顶部强调色辉光 + 一条扫描亮线 */
+/* 6. 秀技术：主次双网格 + 角落强调色辉光 + 一条扫描亮线 + 刻度锚点 */
 html[data-bg="tech"] {
   background-image:
-    radial-gradient(760px 420px at 50% -8%, rgba(78, 161, 255, .38), transparent 72%),
-    radial-gradient(900px 600px at 100% 100%, rgba(51, 214, 159, .20), transparent 70%),
-    linear-gradient(180deg, transparent 0 46%, rgba(255, 255, 255, .10) 49%, transparent 52% 100%),
+    radial-gradient(760px 430px at 50% -8%, rgba(78, 161, 255, .42), transparent 72%),
+    radial-gradient(900px 620px at 100% 104%, rgba(51, 214, 159, .22), transparent 72%),
+    linear-gradient(180deg, transparent 0 46%, rgba(120, 190, 255, .06) 47.4%, transparent 48.8% 100%),
     repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 28px);
-  background-repeat: no-repeat, no-repeat, repeat, repeat, repeat;
+    repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgba(78, 161, 255, .16) 0 1px, transparent 1px 140px),
+    repeating-linear-gradient(90deg, rgba(78, 161, 255, .16) 0 1px, transparent 1px 140px);
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat;
 }
+html[data-bg="tech"] .bg-fx { display: block; }
+html[data-bg="tech"] .bg-fx::before { background: radial-gradient(closest-side, rgba(78, 161, 255, .30), transparent 74%); }
+html[data-bg="tech"] .bg-fx::after { background: radial-gradient(closest-side, rgba(51, 214, 159, .20), transparent 74%); }
+
+/* 7. 渐变网格：四色颗粒网格（grainy gradient），2026 最主流的现代感底 */
+html[data-bg="mesh"] {
+  background-image:
+    radial-gradient(900px 700px at 6% 0%, var(--b1), transparent 62%),
+    radial-gradient(860px 640px at 96% 4%, var(--b3), transparent 60%),
+    radial-gradient(940px 720px at 82% 96%, var(--b2), transparent 62%),
+    radial-gradient(780px 600px at 12% 92%, var(--b4), transparent 62%),
+    linear-gradient(180deg, var(--topwash), transparent 60%);
+}
+html[data-bg="mesh"] .bg-fx { display: block; }
+html[data-bg="mesh"] .bg-fx::before { background: radial-gradient(closest-side, var(--b4), transparent 70%); }
+html[data-bg="mesh"] .bg-fx::after { background: radial-gradient(closest-side, var(--b2), transparent 70%); }
+html[data-bg="mesh"]::after { opacity: calc(var(--grain-op) * 1.5); }
+
+/* 8. 黄昏：冷紫到暖橙的竖向渐层 + 地平线太阳光 + 细地平线 */
+html[data-bg="dusk"] {
+  background-image:
+    radial-gradient(760px 420px at 78% 108%, rgba(255, 152, 74, .46), transparent 66%),
+    radial-gradient(620px 380px at 84% 96%, rgba(255, 214, 130, .34), transparent 60%),
+    radial-gradient(1000px 620px at 10% -6%, rgba(112, 88, 220, .34), transparent 68%),
+    linear-gradient(0deg, rgba(255, 138, 92, .10) 0 1px, transparent 1px 100%),
+    linear-gradient(180deg, var(--topwash), transparent 55%);
+  background-size: auto, auto, auto, 100% 46%, auto;
+  background-position: 0 0, 0 0, 0 0, 0 100%, 0 0;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+}
+html[data-bg="dusk"] .bg-fx { display: block; }
+html[data-bg="dusk"] .bg-fx::before { background: radial-gradient(closest-side, rgba(255, 150, 84, .30), transparent 72%); }
+html[data-bg="dusk"] .bg-fx::after { background: radial-gradient(closest-side, rgba(126, 96, 226, .30), transparent 72%); }
 
 /* ------------------------------------------------------------------ */
 /* 后台「页面背景」选择卡                                                */
@@ -164,39 +295,61 @@ html[data-bg="tech"] {
 
 .bg-swatch.sw-aurora {
   background-image:
-    radial-gradient(140px 90px at 12% -10%, rgba(78, 161, 255, .55), transparent 62%),
-    radial-gradient(130px 80px at 100% 8%, rgba(140, 110, 255, .45), transparent 60%),
-    radial-gradient(140px 90px at 55% 118%, rgba(51, 214, 159, .35), transparent 62%);
+    radial-gradient(150px 96px at 10% -12%, rgba(72, 156, 255, .70), transparent 62%),
+    radial-gradient(140px 88px at 102% 6%, rgba(150, 112, 255, .58), transparent 60%),
+    radial-gradient(150px 96px at 52% 118%, rgba(52, 211, 153, .48), transparent 62%);
 }
 
 .bg-swatch.sw-scifi {
   background-image:
-    radial-gradient(120px 76px at 18% 4%, rgba(90, 130, 255, .60), transparent 66%),
-    radial-gradient(120px 76px at 88% 16%, rgba(180, 90, 255, .45), transparent 64%),
-    radial-gradient(1.4px 1.4px at 18px 22px, rgba(255, 255, 255, .55), transparent 60%),
-    radial-gradient(1.4px 1.4px at 62px 40px, rgba(200, 225, 255, .45), transparent 60%),
+    radial-gradient(130px 80px at 16% 2%, rgba(88, 132, 255, .72), transparent 66%),
+    radial-gradient(130px 80px at 90% 14%, rgba(184, 88, 255, .55), transparent 64%),
+    radial-gradient(1.5px 1.5px at 18px 22px, rgba(255, 255, 255, .65), transparent 60%),
+    radial-gradient(1.3px 1.3px at 62px 40px, rgba(200, 225, 255, .55), transparent 60%),
     repeating-linear-gradient(0deg, rgba(120, 160, 220, .10) 0 1px, transparent 1px 12px);
-  background-size: auto, auto, 60px 60px, 60px 60px, auto;
+  background-size: auto, auto, 64px 64px, 64px 64px, auto;
 }
 
 .bg-swatch.sw-anime {
   background-image:
-    radial-gradient(110px 74px at 12% 6%, rgba(255, 150, 205, .55), transparent 64%),
-    radial-gradient(120px 78px at 92% 12%, rgba(120, 200, 255, .55), transparent 64%),
-    repeating-linear-gradient(105deg, rgba(255, 255, 255, .08) 0 2px, transparent 2px 16px);
+    radial-gradient(120px 80px at 10% 6%, rgba(255, 150, 205, .65), transparent 64%),
+    radial-gradient(130px 84px at 94% 10%, rgba(120, 200, 255, .65), transparent 64%),
+    repeating-linear-gradient(105deg, rgba(255, 255, 255, .09) 0 2px, transparent 2px 16px);
 }
 
 .bg-swatch.sw-biz {
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 40%),
-    repeating-linear-gradient(90deg, rgba(120, 160, 220, .10) 0 1px, transparent 1px 14px),
-    radial-gradient(200px 90px at 50% -20%, rgba(78, 161, 255, .40), transparent 70%);
+    linear-gradient(180deg, rgba(255, 255, 255, .08), transparent 42%),
+    repeating-linear-gradient(90deg, rgba(120, 160, 220, .11) 0 1px, transparent 1px 12px),
+    radial-gradient(210px 96px at 50% -20%, rgba(72, 156, 255, .44), transparent 70%);
 }
 
 .bg-swatch.sw-tech {
   background-image:
-    radial-gradient(150px 80px at 50% -8%, rgba(78, 161, 255, .55), transparent 70%),
-    linear-gradient(180deg, transparent 0 46%, rgba(255, 255, 255, .10) 49%, transparent 52% 100%),
+    radial-gradient(160px 84px at 50% -8%, rgba(78, 161, 255, .60), transparent 70%),
+    linear-gradient(180deg, transparent 0 45%, rgba(120, 190, 255, .16) 47%, transparent 49% 100%),
     repeating-linear-gradient(0deg, rgba(120, 160, 220, .12) 0 1px, transparent 1px 12px),
     repeating-linear-gradient(90deg, rgba(120, 160, 220, .12) 0 1px, transparent 1px 12px);
 }
+
+.bg-swatch.sw-mesh {
+  background-image:
+    radial-gradient(110px 80px at 8% -6%, rgba(72, 156, 255, .75), transparent 62%),
+    radial-gradient(120px 80px at 96% 4%, rgba(150, 112, 255, .65), transparent 60%),
+    radial-gradient(120px 84px at 84% 102%, rgba(52, 211, 153, .55), transparent 62%),
+    radial-gradient(100px 74px at 8% 96%, rgba(255, 138, 92, .45), transparent 62%);
+}
+
+.bg-swatch.sw-dusk {
+  background-image:
+    radial-gradient(140px 84px at 78% 106%, rgba(255, 152, 74, .65), transparent 64%),
+    radial-gradient(110px 70px at 84% 92%, rgba(255, 214, 130, .45), transparent 60%),
+    radial-gradient(150px 90px at 10% -4%, rgba(112, 88, 220, .55), transparent 68%);
+}
+/* 面板轻微透出背景：只在选了具体风格时生效（纯色保持实底） */
+html[data-bg]:not([data-bg="plain"]) { --panel: rgba(22, 29, 44, .86); --panel2: rgba(11, 17, 32, .84); }
+html[data-theme="light"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 255, 255, .84); --panel2: rgba(239, 243, 249, .82); }
+html[data-theme="paper"][data-bg]:not([data-bg="plain"]) { --panel: rgba(251, 243, 226, .86); --panel2: rgba(238, 224, 197, .84); }
+html[data-theme="sepia"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 253, 249, .85); --panel2: rgba(245, 240, 229, .83); }
+html[data-theme="night"][data-bg]:not([data-bg="plain"]) { --panel: rgba(11, 11, 11, .85); --panel2: rgba(17, 17, 17, .83); }
+html[data-theme="ocean"][data-bg]:not([data-bg="plain"]) { --panel: rgba(14, 44, 53, .85); --panel2: rgba(8, 32, 41, .83); }

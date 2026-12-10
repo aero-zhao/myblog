@@ -118,7 +118,9 @@ var bgList = [][3]string{
 	{"scifi", "科幻", "深空星点 + 蓝紫光晕 + 极淡扫描网格"},
 	{"anime", "二次元", "粉蓝柔光、斜向光束与散景圆点"},
 	{"biz", "商务", "细竖纹 + 顶部压光，正式、克制"},
-	{"tech", "秀技术", "坐标网格 + 强调色辉光 + 一条扫描亮线"},
+	{"tech", "秀技术", "主次双网格 + 强调色辉光 + 一条扫描亮线"},
+	{"mesh", "渐变网格", "四色柔光网格叠颗粒，最接近当下流行的质感"},
+	{"dusk", "黄昏", "冷紫到暖橙的渐层，像傍晚的窗外"},
 	{"plain", "纯色", "不加任何背景层，只用主题底色"},
 }
 
@@ -141,6 +143,10 @@ func bgNameEN(id string) string {
 		return "Business"
 	case "tech":
 		return "Tech"
+	case "mesh":
+		return "Gradient mesh"
+	case "dusk":
+		return "Dusk"
 	case "plain":
 		return "Solid"
 	default:
@@ -158,6 +164,10 @@ func bgDescEN(id string) string {
 		return "Fine vertical lines and a top wash; formal and restrained"
 	case "tech":
 		return "Coordinate grid, accent glow and one scan line"
+	case "mesh":
+		return "Four-colour soft mesh with film grain; closest to current design taste"
+	case "dusk":
+		return "Cool violet fading into warm amber, like a window at sunset"
 	case "plain":
 		return "Theme background only, no extra layers"
 	default:

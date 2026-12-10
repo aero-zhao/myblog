@@ -47,6 +47,7 @@ var skinTokenAllow = map[string]bool{
 	"--shadow": true,
 	"--dock":   true, "--dock-panel": true, "--dock-text": true, "--dock-muted": true, "--dock-line": true,
 	"--glow1": true, "--glow2": true, "--glow3": true,
+	"--b1": true, "--b2": true, "--b3": true, "--b4": true,
 	"--grid": true, "--grid2": true, "--wash": true, "--topwash": true, "--vignette": true,
 }
 

@@ -1,4 +1,4 @@
-Applies to: **Go 2.8.4** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.5** (2026-12-10) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -200,7 +200,11 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
-Page background comes in six options: Modern (default, broad soft gradients), Sci-Fi (deep-space stars with blue-violet glow), Anime (pink-blue light and beams), Business (fine vertical lines and a top wash), Tech (coordinate grid and a scan line) and Solid (no extra layer). Background and theme are independent dimensions and combine freely: the background only paints the bottom layer, cards and text keep their own colors, and all colors come from theme variables, so light, warm-white and sepia themes automatically get a pale version instead of a muddy one. Switching theme on the front end re-tints the background instantly, no reload needed.
+Page background comes in eight options: Modern (default, broad soft gradients), Sci-Fi (deep-space nebula, layered stars and a cold horizon glow), Anime (pink-blue light, a radiating burst and angled beams), Business (fine vertical lines with a top wash), Tech (dual grids and corner glow), Gradient mesh (four-colour soft mesh — the most common 2026 look), Dusk (cool violet fading into warm amber) and Solid (no extra layer).
+
+The background is built in three layers: the style's own gradients and patterns at the bottom, two very large light blobs drifting on a ~1 minute cycle above it, and a faint film grain on top (with a light vignette, so large gradients do not look like plastic). With a real style selected, cards let about 15% of the background through, so the glow reaches the panel edges; **Solid** returns cards to a flat fill and leaves only the theme colour.
+
+Background and theme are independent dimensions and combine freely: every colour comes from theme variables, so light, warm-white and sepia themes automatically get a pale version that never muddies text. Animation stops when the system prefers reduced motion, and switching theme on the front end re-tints the background instantly without a reload.
 
 ## 6b. Theme packages
 
@@ -221,7 +225,7 @@ Activating does three things at once: switches the default theme to the package 
 | Item | Options |
 |---|---|
 | Palette (CSS variables) | Background, panels, borders, text, accent, chips, code blocks, state colors, shadow, left dock, background glows — 38 variables |
-| Background | Keep the site setting, or pick Modern / Sci-Fi / Anime / Business / Tech / Solid |
+| Background | Keep the site setting, or pick Modern / Sci-Fi / Anime / Business / Tech / Gradient mesh / Dusk / Solid |
 | Contact block | Inline row (default), cards, two-column list |
 | Feedback entry | Right-edge drawer tab (default), bottom-left pill, navigation entry only |
 | Extra CSS | Anything in `theme.css`, including packaged images and fonts under `assets/` |

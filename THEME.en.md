@@ -1,6 +1,6 @@
 # Theme Package Spec
 
-Applies to: **Go 2.8.4** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.5** (2026-12-10) | Site: https://aerozhao.com
 
 A theme package is a zip the site owner uploads at **Admin → Themes**. It never touches templates and never runs scripts: it only overrides **CSS variables**, adds extra CSS, and picks **layout variants** for the background, the contact block and the feedback entry. That keeps the page skeleton intact while letting you restyle freely.
 
@@ -12,7 +12,7 @@ Short version: **built-in themes own the palette baseline; a package reskins the
 
 | | |
 | --- | --- |
-| Allowed | Colors and shadows (CSS variables), card texture, radius, fonts (in extra CSS), background style (one of six), contact layout (one of three), feedback layout (one of three), images and webfonts, admin preview image |
+| Allowed | Colors and shadows (CSS variables), card texture, radius, fonts (in extra CSS), background style (one of eight), contact layout (one of three), feedback layout (one of three), images and webfonts, admin preview image |
 | Not allowed | Editing HTML templates, injecting JavaScript, replacing page structure, changing layout dimensions (fixed widths, large `position:fixed` blocks), loading third-party CDN assets |
 
 Rule of thumb: **skin the appearance, never take over layout.** This keeps theme switching, upgrades and mobile layout safe.
@@ -72,7 +72,7 @@ my-theme.zip
 | `author` / `homepage` | no | Up to 60 / 200 chars |
 | `description` / `description_en` | no | One-liner, up to 200 chars |
 | `base` | no | Built-in theme the token overrides apply to: `dark`/`light`/`paper`/`sepia`/`night`/`ocean`, default `dark`. Activating the package also switches the site default theme to it |
-| `background` | no | Background switched on activation: `aurora`/`scifi`/`anime`/`biz`/`tech`/`plain`; empty keeps the current one |
+| `background` | no | Background switched on activation: `aurora`/`scifi`/`anime`/`biz`/`tech`/`mesh`/`dusk`/`plain`; empty keeps the current one |
 | `contact` | no | `inline` (default, one row) / `cards` / `stack` (two-column list) |
 | `feedback` | no | `drawer` (default, right-edge tab) / `dock` (bottom-left pill) / `plain` (nav entry only) |
 | `tokens` | no | CSS variable overrides; unknown names and invalid values are silently dropped |
@@ -97,7 +97,7 @@ Only these names can be overridden:
 | States | `--ok` `--warn` `--warn-bg` `--warn-bd` `--danger` |
 | Shadow | `--shadow` |
 | Left dock | `--dock` `--dock-panel` `--dock-text` `--dock-muted` `--dock-line` |
-| Background glows | `--glow1` `--glow2` `--glow3` `--grid` `--grid2` `--wash` `--topwash` `--vignette` |
+| Background glows | `--b1` `--b2` `--b3` `--b4` (since 2.8.5; the old `--glow1` `--glow2` `--glow3` still work as fallbacks for `--b1`~`--b3`) `--grid` `--grid2` `--wash` `--topwash` `--vignette` |
 
 Values allow `#`, letters, digits, spaces, `.` `,` `%` `/` `(` `)` `+` `-`, max 80 chars. Values containing `{ } ;`, `url(`, `expression` or `javascript` are dropped; `rgba(...)` is fine.
 
