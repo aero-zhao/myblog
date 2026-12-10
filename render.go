@@ -261,20 +261,26 @@ func normalizeTheme(v string) string {
 }
 
 func themeSwitch(st Settings, lang string) string {
-	var b strings.Builder
-	b.WriteString(`<label class="theme-switch" title="` + esc(tr(lang, "切换主题", "Switch theme")) + `"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select class="theme-sel" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
-	for _, t := range themeList {
-		sel := ""
-		if normalizeTheme(st["default_theme"]) == t[0] {
-			sel = " selected"
-		}
-		label := t[1]
-		if lang == "en" {
-			label = map[string]string{"dark": "Dark", "light": "Light", "sepia": "Sepia"}[t[0]]
-		}
-		b.WriteString(`<option value="` + t[0] + `"` + sel + `>` + esc(label) + `</option>`)
+	cur := normalizeTheme(st["default_theme"])
+	items := []struct{ key, zh, en string }{
+		{"dark", "深色", "Dark"},
+		{"light", "浅色", "Light"},
+		{"sepia", "护眼", "Sepia"},
 	}
-	b.WriteString(`</select></label>`)
+	var b strings.Builder
+	b.WriteString(`<div class="theme-seg" role="group" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
+	for _, it := range items {
+		label := it.zh
+		if lang == "en" {
+			label = it.en
+		}
+		on := ""
+		if cur == it.key {
+			on = " on"
+		}
+		b.WriteString(`<button type="button" class="theme-opt` + on + `" data-theme-opt="` + it.key + `" aria-pressed="` + strconv.FormatBool(cur == it.key) + `" title="` + esc(label) + `">` + esc(label) + `</button>`)
+	}
+	b.WriteString(`</div>`)
 	return b.String()
 }
 
@@ -401,16 +407,16 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	nxt := urlq(path)
 	var langHTML string
 	if lang == "en" {
-		langHTML = `<a class="lang-pill" href="/lang/zh?next=` + nxt + `">中文</a><span class="lang-pill on">EN</span>`
+		langHTML = `<div class="lang-seg" role="group" aria-label="Language"><a class="lang-pill" href="/lang/zh?next=` + nxt + `" title="中文">中</a><span class="lang-pill on" aria-current="true">EN</span></div>`
 	} else {
-		langHTML = `<span class="lang-pill on">中文</span><a class="lang-pill" href="/lang/en?next=` + nxt + `">EN</a>`
+		langHTML = `<div class="lang-seg" role="group" aria-label="Language"><span class="lang-pill on" aria-current="true">中</span><a class="lang-pill" href="/lang/en?next=` + nxt + `" title="English">EN</a></div>`
 	}
 	ghTitle := tr(lang, "本站代码开源仓库", "Open-source repository")
 	ghLink := ""
 	if ghURL := normURL(st["site_github"]); ghURL != "" {
 		ghLink = `<a class="tool-link gh-link" href="` + esc(ghURL) + `" target="_blank" rel="noopener noreferrer" title="` + esc(ghTitle) + `" aria-label="` + esc(ghTitle) + `"><span class="gh-text">GitHub</span></a>`
 	}
-	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
+	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link adm-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
 }
 
 func visitMapMax(vm visitMapData) int {
@@ -651,6 +657,7 @@ func uiIcon(name string) string {
 		"chat":  `<path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z"/>`,
 		"link":  `<path d="M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z"/>`,
 		"mail":  `<path d="M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48Zm-96,85.15L52.57,64H203.43ZM98.71,128,40,181.81V74.19Zm11.84,10.85,12,11.05a8,8,0,0,0,10.82,0l12-11.05,58,53.15H52.57ZM157.29,128,216,74.18V181.82Z"/>`,
+		"search": `<path d="M232.49,215.51,185,168a92.12,92.12,0,1,0-17,17l47.53,47.54a12,12,0,0,0,17-17ZM44,112a68,68,0,1,1,68,68A68.07,68.07,0,0,1,44,112Z"/>`,
 	}
 	return `<svg class="ui-ic" width="18" height="18" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">` + paths[name] + `</svg>`
 }
@@ -676,22 +683,25 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	} else {
 		brandMark = `<span class="dock-mark">` + esc(mark) + `</span>`
 	}
-	type navItem struct{ key, href, icon, label string }
-	nav := []navItem{{"home", "/", "house", tr(lang, "首页", "Home")}, {"visitmap", "/visit-map", "map", tr(lang, "访问地图", "Visitor map")}}
+	type navItem struct{ key, href, icon, label, short string }
+	nav := []navItem{
+		{"home", "/", "house", tr(lang, "首页", "Home"), tr(lang, "首页", "Home")},
+		{"visitmap", "/visit-map", "map", tr(lang, "访问地图", "Visitor map"), tr(lang, "地图", "Map")},
+	}
 	if st["guestbook_on"] == "1" {
-		nav = append(nav, navItem{"guestbook", "/guestbook", "chat", tr(lang, "留言板", "Guestbook")})
+		nav = append(nav, navItem{"guestbook", "/guestbook", "chat", tr(lang, "留言板", "Guestbook"), tr(lang, "留言", "Guest")})
 	}
 	if st["link_apply_on"] == "1" {
-		nav = append(nav, navItem{"apply", "/apply-link", "link", tr(lang, "友链申请", "Link request")})
+		nav = append(nav, navItem{"apply", "/apply-link", "link", tr(lang, "友链申请", "Link request"), tr(lang, "友链", "Links")})
 	}
-	nav = append(nav, navItem{"feedback", "/feedback", "mail", tr(lang, "反馈建议", "Feedback")})
+	nav = append(nav, navItem{"feedback", "/feedback", "mail", tr(lang, "反馈建议", "Feedback"), tr(lang, "反馈", "Feedback")})
 	var navHTML strings.Builder
 	for _, n := range nav {
 		on := ""
 		if active == n.key {
 			on = " on"
 		}
-		navHTML.WriteString(`<a class="dock-nav-a` + on + `" href="` + n.href + `">` + uiIcon(n.icon) + `<span>` + esc(n.label) + `</span></a>`)
+		navHTML.WriteString(`<a class="dock-nav-a` + on + `" href="` + n.href + `">` + uiIcon(n.icon) + `<span class="nav-long">` + esc(n.label) + `</span><span class="nav-short">` + esc(n.short) + `</span></a>`)
 	}
 	var catsHTML strings.Builder
 	for _, c := range sum.Cats {
@@ -714,8 +724,10 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 		mapHeadLink = `<span class="dock-sec-link is-current">` + esc(tr(lang, "近 30 天 · 当前页", "30 days · This page")) + `</span>`
 	}
 	mapSection := `<div class="` + mapClass + `"><div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span>` + mapHeadLink + `</div>` + visitMapHTML(vm, lang, !mapFull) + `</div>`
+	_ = path
+	_ = fs
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
-		siteTools(st, fs, lang, path, "dock-tools") + `<nav class="dock-nav">` + navHTML.String() + `</nav>` +
+		`<nav class="dock-nav">` + navHTML.String() + `</nav>` +
 		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
 		mapSection + `</aside>`
 }
@@ -732,7 +744,9 @@ func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string
 	if len(extra) > 0 {
 		prefix = extra[0]
 	}
-	return `<aside class="rail">` + prefix + siteTools(st, fs, lang, path, "rail-tools") +
+	_ = path
+	_ = fs
+	return `<aside class="rail">` + prefix +
 		`<section class="widget"><h3>` + esc(tr(lang, "博客信息", "Blog info")) + `</h3><div class="winfos">` +
 		`<div class="winfo"><span>` + esc(tr(lang, "文章数目", "Posts")) + `</span><em class="b">` + strconv.Itoa(sum.Total) + `</em></div>` +
 		`<div class="winfo"><span>` + esc(tr(lang, "分类数目", "Categories")) + `</span><em class="g">` + strconv.Itoa(sum.CatTotal) + `</em></div>` +

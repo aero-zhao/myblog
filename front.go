@@ -110,11 +110,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		cmtN = commentCountMap(a.DB, ids)
 	}
 	var items strings.Builder
-	for i, p := range pageRows {
-		feat := ""
-		if i == 0 && cat == "" && tag == "" && len(terms) == 0 {
-			feat = " feat"
-		}
+	for _, p := range pageRows {
 		tags := tagList(p.Tags)
 		var tagsHTML strings.Builder
 		for j, t := range tags {
@@ -127,13 +123,9 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		if len(tags) > 3 {
 			extra = `<span class="ptag more">+` + strconv.Itoa(len(tags)-3) + `</span>`
 		}
-		items.WriteString(`<article class="pcard` + feat + `"><div class="ptop"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a>`)
-		if feat != "" {
-			items.WriteString(`<span class="pnew">` + esc(tr(lang, "最新", "Newest")) + `</span>`)
-		}
-		items.WriteString(`</div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span>` + func() string {
+		items.WriteString(`<article class="pcard"><div class="ptop"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><a class="pcat" href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span>` + func() string {
 			if n := cmtN[p.ID]; n > 0 {
-				return `<span class="pdot"></span><span class="pcmt">💬 ` + strconv.Itoa(n) + `</span>`
+				return `<span class="pdot"></span><span class="pcmt">` + strconv.Itoa(n) + ` ` + esc(tr(lang, "条评论", "comments")) + `</span>`
 			}
 			return ""
 		}() + `<div class="ptags">` + tagsHTML.String() + extra + `</div></div></article>`)
@@ -174,17 +166,15 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		}
 		clearHTML = `<a class="tag-clear" href="` + href + `">` + esc(label) + `</a>`
 	}
-	var acts strings.Builder
+	var links strings.Builder
 	if st["guestbook_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/guestbook">` + uiIcon("chat") + `<span><b>` + esc(tr(lang, "留言板", "Guestbook")) + `</b><em>` + esc(tr(lang, "写下问题、建议或想说的话，访客都能看到", "Leave a question, suggestion or note; visitors can see it")) + `</em></span><u>→</u></a>`)
+		links.WriteString(`<a href="/guestbook">` + esc(tr(lang, "留言板", "Guestbook")) + `</a>`)
 	}
 	if st["link_apply_on"] == "1" {
-		acts.WriteString(`<a class="home-act" href="/apply-link">` + uiIcon("link") + `<span><b>` + esc(tr(lang, "友链申请", "Link request")) + `</b><em>` + esc(tr(lang, "交换友链，提交后由站长审核", "Exchange links; the owner reviews each request")) + `</em></span><u>→</u></a>`)
+		links.WriteString(`<a href="/apply-link">` + esc(tr(lang, "友链申请", "Link requests")) + `</a>`)
 	}
-	interact := ""
-	if acts.Len() > 0 {
-		interact = `<section class="home-interact">` + acts.String() + `</section>`
-	}
+	links.WriteString(`<a href="/feedback">` + esc(tr(lang, "反馈建议", "Feedback")) + `</a>`)
+	homeLinks := `<nav class="home-links" aria-label="` + esc(tr(lang, "参与", "Participate")) + `"><span class="home-links-h">` + esc(tr(lang, "参与", "Join in")) + `</span>` + links.String() + `</nav>`
 	about := ""
 	aboutText := strings.TrimSpace(st["site_about"])
 	if cat == "" && tag == "" && len(terms) == 0 && page == 1 && aboutText != "" {
@@ -202,11 +192,26 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		}
 		about = `<section class="home-about" aria-label="` + esc(tr(lang, "站长自述", "About the owner")) + `"><p class="about-kicker">` + esc(tr(lang, "ABOUT / 站长自述", "ABOUT / THE OWNER")) + `</p>` + blocks.String() + `</section>`
 	}
+	var chips strings.Builder
+	allOn := ""
+	if cat == "" {
+		allOn = " on"
+	}
+	chips.WriteString(`<a class="ichip` + allOn + `" href="/">` + esc(tr(lang, "全部", "All")) + `<i>` + strconv.Itoa(sum.Total) + `</i></a>`)
+	for _, c := range sum.Cats {
+		on := ""
+		if cat == c.Name {
+			on = " on"
+		}
+		chips.WriteString(`<a class="ichip` + on + `" href="/?cat=` + urlq(c.Name) + `">` + esc(c.Name) + `<i>` + strconv.Itoa(c.Count) + `</i></a>`)
+	}
 	pager := pagerHTML(cat, page, pages, total, tag, q, lang)
-	body := `<section class="feed-head"><p class="eyebrow">` + esc(tr(lang, "OPERATIONS HANDBOOK", "OPERATIONS HANDBOOK")) + `</p><h1>` + esc(tr(lang, "运维知识库", "Operations knowledge base")) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
-		`<p class="feed-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
-		`<form class="tag-search" method="get" action="/"><input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="` + esc(tr(lang, "搜索标题、摘要、正文、分类、标签", "Search title, summary, body, category or tag")) + `" aria-label="` + esc(tr(lang, "搜索文章", "Search posts")) + `"><button type="submit">` + esc(tr(lang, "搜索", "Search")) + `</button>` + clearHTML + `</form></section>` +
-		about + catbar + interact + `<section class="post-grid cols` + listCols(st) + `">` + items.String() + empty + `</section>` + pager
+	body := `<section class="index-hero"><p class="eyebrow">` + esc(tr(lang, "OPERATIONS HANDBOOK", "OPERATIONS HANDBOOK")) + `</p><h1>` + esc(tr(lang, "运维知识库", "Operations knowledge base")) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
+		`<form class="idx-search" method="get" action="/" role="search">` + uiIcon("search") + `<input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="` + esc(tr(lang, "搜索标题、正文、标签", "Search title, body or tag")) + `" aria-label="` + esc(tr(lang, "搜索文章", "Search posts")) + `"><button type="submit">` + esc(tr(lang, "搜索", "Search")) + `</button>` + clearHTML + `</form>` +
+		`<div class="idx-chips">` + chips.String() + `</div>` +
+		`<p class="idx-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
+		`</section>` +
+		catbar + `<div class="idx-head" aria-hidden="true"><span>` + esc(tr(lang, "编号", "No.")) + `</span><span>` + esc(tr(lang, "文档标题与摘要", "Title & summary")) + `</span><span>` + esc(tr(lang, "标签", "Tags")) + `</span></div><section class="post-grid">` + items.String() + empty + `</section>` + pager + about + homeLinks
 	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false)
 }
 
