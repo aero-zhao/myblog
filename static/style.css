@@ -1,7 +1,7 @@
 /* 布局与组件：颜色一律取自 CSS 变量（见 themes.css），换主题只换变量 */
 *{box-sizing:border-box}
 body{
-  margin:0;background:var(--bg);color:var(--text);
+  margin:0;background:transparent;color:var(--text);
   font:15px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
 }
 a{color:var(--accent);text-decoration:none}

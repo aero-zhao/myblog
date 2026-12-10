@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<html lang="{{.Lang}}" data-theme="{{.Theme}}" data-bg="{{.Background}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,7 @@
 {{.Favicon}}
 <link rel="stylesheet" href="/static/style.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">
+<link rel="stylesheet" href="/static/backgrounds.css?v={{.CSSVersion}}">
 <script>try{var t=localStorage.getItem("myblog_theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 </head>
 <body class="{{.BodyClass}}">

@@ -1,4 +1,4 @@
-Applies to: **Go 2.5.1** (2026-12-09)
+Applies to: **Go 2.6.0** (2026-12-10)
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -170,12 +170,14 @@ Groups label accounts for team or responsibility management. A group does not gr
 | Group | Main items |
 |---|---|
 | Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL |
-| Appearance and lists | Default theme, posts per page, two/one column, friend-link note in the top-right |
+| Appearance and lists | Default theme, page background, posts per page, two/one column, friend-link note in the top-right |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
 | Interaction | Guestbook / link request / feedback switches, region display, page descriptions, success-page countdown |
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
+
+Page background comes in six options: Modern (default, broad soft gradients), Sci-Fi (deep-space stars with blue-violet glow), Anime (pink-blue light and beams), Business (fine vertical lines and a top wash), Tech (coordinate grid and a scan line) and Solid (no extra layer). Background and theme are independent dimensions and combine freely: the background only paints the bottom layer, cards and text keep their own colors, and all colors come from theme variables, so light, warm-white and sepia themes automatically get a pale version instead of a muddy one. Switching theme on the front end re-tints the background instantly, no reload needed.
 
 ## 7. Analytics and IP policy
 

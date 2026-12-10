@@ -20,6 +20,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 install -m 644 static/style.css "$STAGE/static/style.css"
 install -m 644 static/themes.css "$STAGE/static/themes.css"
+[[ -f static/backgrounds.css ]] && install -m 644 static/backgrounds.css "$STAGE/static/backgrounds.css"
 [[ -f static/uploads/.gitkeep ]] && install -m 644 static/uploads/.gitkeep "$STAGE/static/uploads/.gitkeep"
 install -m 644 MANUAL.md "$STAGE/MANUAL.md"
 install -m 644 MANUAL.en.md "$STAGE/MANUAL.en.md"

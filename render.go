@@ -32,6 +32,7 @@ type PageCtx struct {
 	Body       template.HTML
 	Lang       string
 	Theme      string
+	Background string
 	BodyClass  string
 	MainClass  string
 	ShellOpen  template.HTML
@@ -103,6 +104,94 @@ func themeCN(theme string) string {
 		return "深海青"
 	default:
 		return "深色"
+	}
+}
+
+// bgList 是后台可选的页面背景风格：id、名称、说明。
+// 背景只叠加在 <html> 底层，配色取主题变量，所以 6 套主题 × 6 套背景都能组合。
+var bgList = [][3]string{
+	{"aurora", "现代", "大面积柔光渐变，稳重百搭，默认"},
+	{"scifi", "科幻", "深空星点 + 蓝紫光晕 + 极淡扫描网格"},
+	{"anime", "二次元", "粉蓝柔光、斜向光束与散景圆点"},
+	{"biz", "商务", "细竖纹 + 顶部压光，正式、克制"},
+	{"tech", "秀技术", "坐标网格 + 强调色辉光 + 一条扫描亮线"},
+	{"plain", "纯色", "不加任何背景层，只用主题底色"},
+}
+
+func normalizeBG(v string) string {
+	for _, b := range bgList {
+		if b[0] == v {
+			return v
+		}
+	}
+	return "aurora"
+}
+
+func bgNameEN(id string) string {
+	switch id {
+	case "scifi":
+		return "Sci-Fi"
+	case "anime":
+		return "Anime"
+	case "biz":
+		return "Business"
+	case "tech":
+		return "Tech"
+	case "plain":
+		return "Solid"
+	default:
+		return "Modern"
+	}
+}
+
+func bgDescEN(id string) string {
+	switch id {
+	case "scifi":
+		return "Deep-space stars, blue-violet glow and a faint scan grid"
+	case "anime":
+		return "Pink-blue soft light, diagonal beams and bokeh dots"
+	case "biz":
+		return "Fine vertical lines and a top wash; formal and restrained"
+	case "tech":
+		return "Coordinate grid, accent glow and one scan line"
+	case "plain":
+		return "Theme background only, no extra layers"
+	default:
+		return "Large soft gradients; steady and versatile (default)"
+	}
+}
+
+func themeNameEN(id string) string {
+	switch id {
+	case "light":
+		return "Light"
+	case "paper":
+		return "Warm white"
+	case "sepia":
+		return "Sepia"
+	case "night":
+		return "Black"
+	case "ocean":
+		return "Deep teal"
+	default:
+		return "Dark"
+	}
+}
+
+func themeDescEN(id string) string {
+	switch id {
+	case "light":
+		return "Clean white, higher information density"
+	case "paper":
+		return "Ivory paper with ink-green accent, easiest for long reads"
+	case "sepia":
+		return "Warm beige, gentle on the eyes"
+	case "night":
+		return "Pure black, saves power on OLED and stays dim at night"
+	case "ocean":
+		return "Deep teal, cool tone with a technical feel"
+	default:
+		return "Deep blue night; code and tables stay crisp"
 	}
 }
 
@@ -712,6 +801,7 @@ func renderPage(t *Templates, w io.Writer, ctx PageCtx) error {
 	if ctx.Theme == "" {
 		ctx.Theme = "dark"
 	}
+	ctx.Background = normalizeBG(ctx.Background)
 	if ctx.Lang == "" {
 		ctx.Lang = "zh"
 	}

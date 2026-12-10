@@ -216,6 +216,8 @@ var uiEN = map[string]string{
 	// Admin settings
 	"副标题": "Subtitle", "建站日期": "Site launch date", "首页站长自述": "Owner introduction on the home page",
 	"默认主题（前台与后台共用）": "Default theme (shared by site and admin)", "深色": "Dark",
+	"页面背景（随主题自动配色，切换主题时背景同步变化）": "Page background (auto-tinted by theme; follows theme switching)",
+	"背景只作用于底层页面，卡片、正文与表格仍是原来的底色，不影响可读性；访问者在前台右上角切换深色/浅色/护眼等主题时，背景会自动换成与该主题相配的色调。": "The background only paints the bottom layer; cards, text and tables keep their own colors, so readability is unaffected. When a visitor switches theme (dark / light / sepia…) in the top-right, the background re-tints to match.",
 	"深蓝夜色，代码与表格都清楚": "Deep blue night; code and tables stay clear",
 	"浅色": "Light", "干净白底，信息密度更高": "Clean white background with higher density",
 	"暖白": "Warm white", "米白纸面 + 墨绿强调，长时间阅读最舒服": "Warm paper with green accents; comfortable for long reading",

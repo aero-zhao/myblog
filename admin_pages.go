@@ -832,6 +832,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := getSettings(a.DB)
+	lang := langFromRequest(r)
 	curTheme := st["default_theme"]
 	if curTheme == "" {
 		curTheme = "dark"
@@ -842,7 +843,16 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		if curTheme == t[0] {
 			checked = " checked"
 		}
-		themeCards.WriteString(`<label class="theme-card"><input type="radio" name="default_theme" value="` + t[0] + `"` + checked + `><span class="tname">` + esc(t[1]) + `</span><span class="tdesc">` + esc(t[2]) + `</span></label>`)
+		themeCards.WriteString(`<label class="theme-card"><input type="radio" name="default_theme" value="` + t[0] + `"` + checked + `><span class="tname">` + esc(tr(lang, t[1], themeNameEN(t[0]))) + `</span><span class="tdesc">` + esc(tr(lang, t[2], themeDescEN(t[0]))) + `</span></label>`)
+	}
+	curBG := normalizeBG(st["bg_style"])
+	var bgCards strings.Builder
+	for _, b := range bgList {
+		checked := ""
+		if curBG == b[0] {
+			checked = " checked"
+		}
+		bgCards.WriteString(`<label class="bg-card"><span class="bg-swatch sw-` + b[0] + `"></span><input type="radio" name="bg_style" value="` + b[0] + `"` + checked + `><span class="bg-name">` + esc(tr(lang, b[1], bgNameEN(b[0]))) + `</span><span class="bg-desc">` + esc(tr(lang, b[2], bgDescEN(b[0]))) + `</span></label>`)
 	}
 	pageOpts := ""
 	for _, n := range []string{"8", "10", "12", "15", "20", "30"} {
@@ -860,6 +870,8 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
 		`<label>首页站长自述<textarea name="site_about" rows="6">` + esc(st["site_about"]) + `</textarea></label>` +
 		`<label>默认主题（前台与后台共用）</label><div class="theme-grid">` + themeCards.String() + `</div>` +
+		`<label>页面背景（随主题自动配色，切换主题时背景同步变化）</label><div class="bg-grid">` + bgCards.String() + `</div>` +
+		`<p class="meta">背景只作用于底层页面，卡片、正文与表格仍是原来的底色，不影响可读性；访问者在前台右上角切换深色/浅色/护眼等主题时，背景会自动换成与该主题相配的色调。</p>` +
 		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(st["list_cols"] == "2") + `>双列</option><option value="1"` + selected(st["list_cols"] == "1") + `>单列</option></select></label></div>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>QQ<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `"></label></div>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
