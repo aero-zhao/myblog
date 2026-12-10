@@ -1,6 +1,6 @@
 # Theme Package Spec
 
-Applies to: **Go 2.8.5** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.6** (2026-12-10) | Site: https://aerozhao.com
 
 A theme package is a zip the site owner uploads at **Admin → Themes**. It never touches templates and never runs scripts: it only overrides **CSS variables**, adds extra CSS, and picks **layout variants** for the background, the contact block and the feedback entry. That keeps the page skeleton intact while letting you restyle freely.
 
@@ -51,7 +51,7 @@ my-theme.zip
   "homepage": "https://aerozhao.com",
   "description": "半透明玻璃卡片 + 青紫极光，联系方式卡片化",
   "description_en": "Translucent glass panels with a teal-violet aurora",
-  "base": "ocean",
+  "base": "dark",
   "background": "scifi",
   "contact": "cards",
   "feedback": "dock",
@@ -71,8 +71,8 @@ my-theme.zip
 | `version` | no | Package version, display only, default `1.0.0` |
 | `author` / `homepage` | no | Up to 60 / 200 chars |
 | `description` / `description_en` | no | One-liner, up to 200 chars |
-| `base` | no | Built-in theme the token overrides apply to: `dark`/`light`/`paper`/`sepia`/`night`/`ocean`, default `dark`. Activating the package also switches the site default theme to it |
-| `background` | no | Background switched on activation: `aurora`/`scifi`/`anime`/`biz`/`tech`/`mesh`/`dusk`/`plain`; empty keeps the current one |
+| `base` | no | Built-in theme the token overrides apply to: `dark`/`light`/`sepia`, default `dark`. Activating the package also switches the site default theme to it. The old `paper` (→`sepia`), `night` (→`dark`) and `ocean` (→`dark`) are still accepted |
+| `background` | no | Background switched on activation: `mesh`/`dusk`/`scifi`/`anime`/`tech`/`plain`; the old `aurora` (→`mesh`) and `biz` (→`plain`) are still accepted; empty keeps the current one |
 | `contact` | no | `inline` (default, one row) / `cards` / `stack` (two-column list) |
 | `feedback` | no | `drawer` (default, right-edge tab) / `dock` (bottom-left pill) / `plain` (nav entry only) |
 | `tokens` | no | CSS variable overrides; unknown names and invalid values are silently dropped |
@@ -108,7 +108,7 @@ Values allow `#`, letters, digits, spaces, `.` `,` `%` `/` `(` `)` `+` `-`, max 
 The package drives data attributes on `<html>`:
 
 ```html
-<html data-theme="ocean" data-bg="scifi"
+<html data-theme="dark" data-bg="scifi"
       data-skin="aurora-glass"
       data-skin-contact="cards"
       data-skin-feedback="dock">

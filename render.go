@@ -112,25 +112,33 @@ func themeCN(theme string) string {
 }
 
 // bgList 是后台可选的页面背景风格：id、名称、说明。
-// 背景只叠加在 <html> 底层，配色取主题变量，所以 6 套主题 × 6 套背景都能组合。
+// 只留 6 套辨识度够的：网格、黄昏、科幻、二次元、秀技术、纯色（默认网格）。
+// 「现代」「商务」两套太平、和网格撞脸，已下线，旧值经 normalizeBG 归并到网格 / 纯色。
 var bgList = [][3]string{
-	{"aurora", "现代", "大面积柔光渐变，稳重百搭，默认"},
-	{"scifi", "科幻", "深空星点 + 蓝紫光晕 + 极淡扫描网格"},
-	{"anime", "二次元", "粉蓝柔光、斜向光束与散景圆点"},
-	{"biz", "商务", "细竖纹 + 顶部压光，正式、克制"},
-	{"tech", "秀技术", "主次双网格 + 强调色辉光 + 一条扫描亮线"},
-	{"mesh", "渐变网格", "四色柔光网格叠颗粒，最接近当下流行的质感"},
-	{"dusk", "黄昏", "冷紫到暖橙的渐层，像傍晚的窗外"},
+	{"mesh", "渐变网格", "墨青与沙金两色铺底 + 22px 点阵纸纹，默认"},
+	{"dusk", "黄昏", "冷紫压到地平线，一条暖色收边，最像真实天色"},
+	{"scifi", "科幻", "深空星云 + 多层星点 + 地平线冷光"},
+	{"anime", "二次元", "粉蓝柔光、右上放射光与散景圆点"},
+	{"tech", "秀技术", "主次双网格 + 角落辉光，工程图纸感"},
 	{"plain", "纯色", "不加任何背景层，只用主题底色"},
 }
 
+var bgAlias = map[string]string{
+	"aurora": "mesh",
+	"biz":    "plain",
+}
+
 func normalizeBG(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if a, ok := bgAlias[v]; ok {
+		return a
+	}
 	for _, b := range bgList {
 		if b[0] == v {
 			return v
 		}
 	}
-	return "aurora"
+	return "mesh"
 }
 
 func bgNameEN(id string) string {
@@ -154,6 +162,20 @@ func bgNameEN(id string) string {
 	}
 }
 
+// validBG 用于主题包 background 字段：历史值也算合法，避免老主题包升级后被打回默认。
+func validBG(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if _, ok := bgAlias[v]; ok {
+		return true
+	}
+	for _, b := range bgList {
+		if b[0] == v {
+			return true
+		}
+	}
+	return v == "aurora" || v == "biz"
+}
+
 func bgDescEN(id string) string {
 	switch id {
 	case "scifi":
@@ -165,9 +187,9 @@ func bgDescEN(id string) string {
 	case "tech":
 		return "Coordinate grid, accent glow and one scan line"
 	case "mesh":
-		return "Four-colour soft mesh with film grain; closest to current design taste"
+		return "Ink-teal and sand washes over a 22px dot grid; textured, not blurry"
 	case "dusk":
-		return "Cool violet fading into warm amber, like a window at sunset"
+		return "Cool violet down to a warm horizon line, like a real sky at dusk"
 	case "plain":
 		return "Theme background only, no extra layers"
 	default:
@@ -209,13 +231,32 @@ func themeDescEN(id string) string {
 	}
 }
 
+// themeList 只对外三套：深色、浅色、护眼。paper / night / ocean 的样式仍保留在 themes.css，
+// 老站点里的旧值由 normalizeTheme 归到这三套之一，不会一升级就变样。
 var themeList = [][3]string{
 	{"dark", "深色", "深蓝夜色，代码与表格都清楚"},
 	{"light", "浅色", "干净白底，信息密度更高"},
-	{"paper", "暖白", "米白纸面 + 墨绿强调，长时间阅读最舒服"},
 	{"sepia", "护眼米色", "米黄底色，长时间阅读不刺眼"},
-	{"night", "纯黑", "纯黑底，OLED 屏省电、夜里不晃眼"},
-	{"ocean", "深海青", "深青底色，冷色调，偏技术风"},
+}
+
+var themeAlias = map[string]string{
+	"paper": "sepia",
+	"night": "dark",
+	"ocean": "dark",
+}
+
+// normalizeTheme 把历史主题名映射到现有三套，未知值回落深色。
+func normalizeTheme(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if a, ok := themeAlias[v]; ok {
+		return a
+	}
+	for _, t := range themeList {
+		if t[0] == v {
+			return v
+		}
+	}
+	return "dark"
 }
 
 func themeSwitch(st Settings, lang string) string {
@@ -223,12 +264,12 @@ func themeSwitch(st Settings, lang string) string {
 	b.WriteString(`<label class="theme-switch" title="` + esc(tr(lang, "切换主题", "Switch theme")) + `"><span>` + esc(tr(lang, "主题", "Theme")) + `</span><select class="theme-sel" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
 	for _, t := range themeList {
 		sel := ""
-		if st["default_theme"] == t[0] {
+		if normalizeTheme(st["default_theme"]) == t[0] {
 			sel = " selected"
 		}
 		label := t[1]
 		if lang == "en" {
-			label = map[string]string{"dark": "Dark", "light": "Light", "paper": "Warm paper", "sepia": "Sepia", "night": "Pure black", "ocean": "Ocean"}[t[0]]
+			label = map[string]string{"dark": "Dark", "light": "Light", "sepia": "Sepia"}[t[0]]
 		}
 		b.WriteString(`<option value="` + t[0] + `"` + sel + `>` + esc(label) + `</option>`)
 	}

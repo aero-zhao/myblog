@@ -1,6 +1,6 @@
 # 主题开发规范（Theme Package Spec）
 
-适用版本：**Go 2.8.5**（2026-12-10）　｜　站点：https://aerozhao.com
+适用版本：**Go 2.8.6**（2026-12-10）　｜　站点：https://aerozhao.com
 
 主题包（Theme Package）是一个 zip，站长在「后台 → 主题包」上传后即可启用。它不改模板、不执行脚本，只通过 **CSS 变量覆盖 + 附加样式 + 版式枚举** 影响前台，所以可以自由 DIY，同时不会把站点结构弄坏。
 
@@ -12,7 +12,7 @@
 
 | | 内容 |
 | --- | --- |
-| 可以 | 颜色与阴影等 CSS 变量、卡片质感、圆角、字体（附加样式里写）、背景风格（八选一）、联系方式版式（三选一）、反馈入口版式（三选一）、自定义图片与字体、后台预览图 |
+| 可以 | 颜色与阴影等 CSS 变量、卡片质感、圆角、字体（附加样式里写）、背景风格（六选一）、联系方式版式（三选一）、反馈入口版式（三选一）、自定义图片与字体、后台预览图 |
 | 不可以 | 修改 HTML 模板、注入 JavaScript、替换页面结构、改变布局尺寸（如固定宽度、`position:fixed` 大区块）、引用外部 CDN 资源 |
 
 设计原则：**只覆盖外观，不接管布局**。这样主题切换、后台升级、移动端适配都不会被主题包破坏。
@@ -53,7 +53,7 @@ my-theme.zip
   "homepage": "https://aerozhao.com",
   "description": "半透明玻璃卡片 + 青紫极光，联系方式卡片化",
   "description_en": "Translucent glass panels with a teal-violet aurora",
-  "base": "ocean",
+  "base": "dark",
   "background": "scifi",
   "contact": "cards",
   "feedback": "dock",
@@ -73,8 +73,8 @@ my-theme.zip
 | `version` | 否 | 主题自身版本号，默认 `1.0.0`，只用于展示 |
 | `author` / `homepage` | 否 | 作者与主页，最多 60 / 200 字 |
 | `description` / `description_en` | 否 | 一句话说明，最多 200 字；建议写清风格与适用场景 |
-| `base` | 否 | 变量覆盖生效的内置主题：`dark`/`light`/`paper`/`sepia`/`night`/`ocean`，默认 `dark`。启用主题包时会把站点默认主题切到它 |
-| `background` | 否 | 启用时顺带切换的背景：`aurora`/`scifi`/`anime`/`biz`/`tech`/`mesh`/`dusk`/`plain`；留空则沿用站点当前背景 |
+| `base` | 否 | 变量覆盖生效的内置主题：`dark`/`light`/`sepia`，默认 `dark`。启用主题包时会把站点默认主题切到它。旧值 `paper`（→`sepia`）、`night`（→`dark`）、`ocean`（→`dark`）仍被接受 |
+| `background` | 否 | 启用时顺带切换的背景：`mesh`/`dusk`/`scifi`/`anime`/`tech`/`plain`；旧的 `aurora`（→`mesh`）、`biz`（→`plain`）仍被接受；留空则沿用站点当前背景 |
 | `contact` | 否 | 联系方式版式：`inline`（默认，一行 · 分隔）/ `cards`（卡片）/ `stack`（两列清单） |
 | `feedback` | 否 | 反馈入口版式：`drawer`（默认，右侧悬浮页签）/ `dock`（左下角圆角按钮）/ `plain`（只保留左侧导航入口） |
 | `tokens` | 否 | CSS 变量覆盖，白名单见第 4 节；未知变量与非法值会被静默忽略 |
@@ -110,7 +110,7 @@ my-theme.zip
 主题包通过 `<html>` 上的 data 属性生效，`theme.css` 与内置 `skins.css` 都用它们做选择器：
 
 ```html
-<html data-theme="ocean" data-bg="scifi"
+<html data-theme="dark" data-bg="scifi"
       data-skin="aurora-glass"
       data-skin-contact="cards"
       data-skin-feedback="dock">
@@ -216,7 +216,7 @@ html[data-skin="aurora-glass"] .card {
   "name": "极光玻璃",
   "name_en": "Aurora Glass",
   "version": "1.0.0",
-  "base": "ocean",
+  "base": "dark",
   "background": "scifi",
   "contact": "cards",
   "feedback": "dock",

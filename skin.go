@@ -113,13 +113,7 @@ func (a *App) themesDir() string {
 }
 
 func normalizeSkinBase(v string) string {
-	v = strings.ToLower(strings.TrimSpace(v))
-	for _, t := range themeList {
-		if t[0] == v {
-			return v
-		}
-	}
-	return "dark"
+	return normalizeTheme(v)
 }
 
 func normalizeSkinChoice(v string, allowed [][3]string, def string) string {

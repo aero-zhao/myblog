@@ -1,4 +1,4 @@
-Applies to: **Go 2.8.5** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.6** (2026-12-10) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -200,9 +200,9 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
-Page background comes in eight options: Modern (default, broad soft gradients), Sci-Fi (deep-space nebula, layered stars and a cold horizon glow), Anime (pink-blue light, a radiating burst and angled beams), Business (fine vertical lines with a top wash), Tech (dual grids and corner glow), Gradient mesh (four-colour soft mesh — the most common 2026 look), Dusk (cool violet fading into warm amber) and Solid (no extra layer).
+Page background comes in six options: Gradient mesh (default — ink-teal and sand-gold washes under a 22px dot grid, the most restrained of the set), Dusk (cool violet pressed onto the horizon with one warm rim), Sci-Fi (deep-space nebula, layered stars and a cold horizon glow), Anime (pink-blue light, a radiating burst and angled beams), Tech (dual grids with corner glow — blueprint feel) and Solid (no extra layer). 2.8.6 dropped Modern and Business: both were broad soft gradients in the usual blue-violet range, too close to Gradient mesh and the most likely to read as a generated template.
 
-The background is built in three layers: the style's own gradients and patterns at the bottom, two very large light blobs drifting on a ~1 minute cycle above it, and a faint film grain on top (with a light vignette, so large gradients do not look like plastic). With a real style selected, cards let about 15% of the background through, so the glow reaches the panel edges; **Solid** returns cards to a flat fill and leaves only the theme colour.
+The background is built in three layers: the style's own gradients and patterns at the bottom, very slow drifting light blobs above it (kept only for Sci-Fi and Anime — every other style switches them off, so nothing smears), and a faint film grain on top (with a light vignette, so large gradients do not look like plastic). With a real style selected, cards let about 15% of the background through, so the glow reaches the panel edges; **Solid** returns cards to a flat fill and leaves only the theme colour.
 
 Background and theme are independent dimensions and combine freely: every colour comes from theme variables, so light, warm-white and sepia themes automatically get a pale version that never muddies text. Animation stops when the system prefers reduced motion, and switching theme on the front end re-tints the background instantly without a reload.
 

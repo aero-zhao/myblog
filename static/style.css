@@ -1261,24 +1261,54 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .cmt-state.approved{color:var(--accent2);border-color:var(--tag-bd);background:var(--tag-bg)}
 .cmt-state.pending{color:var(--warn);border-color:var(--warn-bd);background:var(--warn-bg)}
 .cmt-state.spam{color:var(--danger)}
+/* 评论表：不给 table-layout:fixed。固定列宽 + 自动列 在窄容器里会把「评论内容」压成一条竖线（每个字一行），
+   所以这里交给自动布局，只限制几个会撑破的列，外层兜底横向滚动。
+   另外要抵消通用规则 .adm .tbl td:nth-child(2){min-width:180px}——它会把 ID 列撑成 180px。 */
+/* 百分比 + fixed：各列按比例分配，永远不会出现「某一列被压成 0」或「右边被裁掉」 */
 .cmt-tbl{width:100%;table-layout:fixed}
-.cmt-tbl th:nth-child(1){width:30px}
-.cmt-tbl th:nth-child(2){width:40px}
-.cmt-tbl th:nth-child(3){width:140px}
-.cmt-tbl th:nth-child(4){width:auto}
-.cmt-tbl th:nth-child(5){width:132px}
-.cmt-tbl th:nth-child(6){width:86px}
-.cmt-tbl th:nth-child(7){width:72px}
-.cmt-tbl th:nth-child(8){width:134px;text-align:right}
+.adm .cmt-tbl td:nth-child(2),
+.adm .cmt-tbl th:nth-child(2){min-width:0}
+.cmt-tbl th:nth-child(1){width:4%}
+.cmt-tbl th:nth-child(2){width:5%}
+.cmt-tbl th:nth-child(3){width:17%}
+.cmt-tbl th:nth-child(4){width:36%}
+.cmt-tbl th:nth-child(5){width:13%}
+.cmt-tbl th:nth-child(6){width:11%}
+.cmt-tbl th:nth-child(7){width:8%}
+.cmt-tbl th:nth-child(7){width:7%}
+.cmt-tbl th:nth-child(8){width:17%}
+/* 窄窗口先把 IP/属地、时间 收起来，保住评论正文的宽度，而不是让它挤成一列字 */
+/* 窄窗口（侧栏展开时后台内容只剩 600 多像素）不再硬塞 8 列，改成一条一条的块：
+   昵称/正文在上，IP、时间、状态、操作在下，勾选框浮到左侧。 */
+@media(max-width:1180px){
+  .cmt-tbl,.cmt-tbl tbody{display:block;width:100%;table-layout:auto}
+  .cmt-tbl thead{display:none}
+  .cmt-tbl tr{display:block;position:relative;padding:11px 0 11px 26px;border-bottom:1px solid var(--line2)}
+  .cmt-tbl tr:nth-child(even){background:var(--panel2)}
+  .cmt-tbl tr:hover td{background:transparent}
+  .cmt-tbl td{display:block;width:auto;border:0;padding:0;white-space:normal;background:transparent}
+  .cmt-tbl td.pick{position:absolute;left:0;top:13px;width:20px}
+  .cmt-tbl td:nth-child(2){display:none}
+  .cmt-tbl td.cmt-name{max-width:none;margin-bottom:3px}
+  .cmt-tbl td.cmt-cell{margin:2px 0 7px;color:var(--text)}
+  .cmt-tbl td.cmt-ip,.cmt-tbl td.cmt-time,.cmt-tbl td:nth-child(7){display:inline-block;font-size:12px;color:var(--muted);margin-right:12px;max-width:none}
+  .cmt-tbl td.cmt-ip i{display:inline;max-width:none}
+  .cmt-tbl td.cmt-ip i:before{content:"·";margin:0 5px}
+  .cmt-tbl td.ops{margin-top:7px}
+  .cmt-tbl td.empty-row{padding:16px 0}
+}
 .tbl td.cmt-cell{white-space:normal;overflow-wrap:anywhere;line-height:1.7}
 .tbl td.cmt-name{max-width:170px;white-space:nowrap}
 .tbl td.cmt-name b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .tbl td.cmt-name i{display:block;color:var(--muted);font-style:normal;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
 .tbl td.cmt-name i a{color:var(--muted);text-decoration:none}
 .tbl td.cmt-name i a:hover{color:var(--accent)}
-.tbl td.cmt-ip{white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.5;max-width:138px;overflow:hidden}
-.tbl td.cmt-ip i{display:block;color:var(--muted);font-style:normal;font-size:11.5px;max-width:138px;overflow:hidden;text-overflow:ellipsis}
+.tbl td.cmt-ip{white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.5;max-width:124px;overflow:hidden;text-overflow:ellipsis}
+.tbl td.cmt-ip i{display:block;color:var(--muted);font-style:normal;font-size:11.5px;max-width:124px;overflow:hidden;text-overflow:ellipsis}
 .tbl td.cmt-time{white-space:nowrap;color:var(--muted)}
+.cmt-tbl td.ops{white-space:normal;text-align:left;line-height:1.8}
+.cmt-tbl td.ops form{display:inline-block;margin:0 3px 3px 0}
+.cmt-tbl td.ops .mini{padding:2px 5px;font-size:12px}
 .mini-tag{display:inline-block;margin-left:4px;padding:0 6px;border-radius:6px;background:var(--chip-bg);border:1px solid var(--chip-bd);color:var(--muted);font-size:11px}
 .bulk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 .bulk-row .meta{margin:0}

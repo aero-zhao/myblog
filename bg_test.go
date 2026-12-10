@@ -7,17 +7,26 @@ func TestNormalizeBG(t *testing.T) {
 		if got := normalizeBG(b[0]); got != b[0] {
 			t.Fatalf("normalizeBG(%q) = %q, want unchanged", b[0], got)
 		}
+	} // 旧 id 仍被接受并归并到新风格
+	for old, want := range map[string]string{"aurora": "mesh", "biz": "plain"} {
+		if got := normalizeBG(old); got != want {
+			t.Fatalf("normalizeBG(%q) = %q, want %q", old, got, want)
+		}
 	}
-	for _, bad := range []string{"", "SciFi", "<script>", "dark"} {
-		if got := normalizeBG(bad); got != "aurora" {
-			t.Fatalf("normalizeBG(%q) = %q, want aurora", bad, got)
+	// 大小写不敏感
+	if got := normalizeBG("SciFi"); got != "scifi" {
+		t.Fatalf(`normalizeBG("SciFi") = %q, want scifi`, got)
+	}
+	for _, bad := range []string{"", "nope", "<script>", "dark"} {
+		if got := normalizeBG(bad); got != "mesh" {
+			t.Fatalf("normalizeBG(%q) = %q, want mesh", bad, got)
 		}
 	}
 }
 
-func TestBGListHasEightStyles(t *testing.T) {
-	if len(bgList) != 8 {
-		t.Fatalf("bgList has %d entries, want 8", len(bgList))
+func TestBGListHasSixStyles(t *testing.T) {
+	if len(bgList) != 6 {
+		t.Fatalf("bgList has %d entries, want 6", len(bgList))
 	}
 	seen := map[string]bool{}
 	for _, b := range bgList {
@@ -29,7 +38,7 @@ func TestBGListHasEightStyles(t *testing.T) {
 			t.Fatalf("bg %q missing label or description", b[0])
 		}
 	}
-	for _, id := range []string{"aurora", "scifi", "anime", "biz", "tech", "plain"} {
+	for _, id := range []string{"mesh", "dusk", "scifi", "anime", "tech", "plain"} {
 		if !seen[id] {
 			t.Fatalf("bg %q missing", id)
 		}

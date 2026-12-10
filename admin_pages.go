@@ -889,7 +889,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
-	curTheme := st["default_theme"]
+	curTheme := normalizeTheme(st["default_theme"])
 	if curTheme == "" {
 		curTheme = "dark"
 	}

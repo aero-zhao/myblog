@@ -71,8 +71,8 @@ func TestParseSkinManifestTokenSanitize(t *testing.T) {
 	if m.Contact != "cards" || m.Feedback != "dock" {
 		t.Fatalf("enum normalize failed: %q %q", m.Contact, m.Feedback)
 	}
-	if m.Base != "ocean" || m.Background != "scifi" {
-		t.Fatalf("base/background = %q/%q", m.Base, m.Background)
+	if m.Base != "dark" || m.Background != "scifi" {
+		t.Fatalf("base/background = %q/%q (ocean 应归并到 dark)", m.Base, m.Background)
 	}
 	if m.Tokens["--accent"] != "#5eead4" {
 		t.Fatalf("accent token lost: %v", m.Tokens)
@@ -172,7 +172,7 @@ func TestSkinPageCtxBuildsHead(t *testing.T) {
 	if !strings.Contains(head, `/themes/demo/theme.css?v=`) {
 		t.Fatalf("head missing theme.css: %s", head)
 	}
-	if !strings.Contains(head, `html[data-theme="ocean"]{--accent:#5eead4;}`) {
+	if !strings.Contains(head, `html[data-theme="dark"]{--accent:#5eead4;}`) {
 		t.Fatalf("head missing tokens: %s", head)
 	}
 	// 未启用时回落到内置默认值

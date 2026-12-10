@@ -247,7 +247,7 @@ UC网盘
 	"union_img":          "/static/union-badge.png",
 	"review_mode":        "off",
 	"default_theme":      "dark",
-	"bg_style":           "aurora",
+	"bg_style":           "mesh",
 	"theme_skin":         "",
 	"page_size":          "12",
 	"list_cols":          "2",
