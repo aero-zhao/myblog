@@ -166,15 +166,6 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		}
 		clearHTML = `<a class="tag-clear" href="` + href + `">` + esc(label) + `</a>`
 	}
-	var links strings.Builder
-	if st["guestbook_on"] == "1" {
-		links.WriteString(`<a href="/guestbook">` + esc(tr(lang, "留言板", "Guestbook")) + `</a>`)
-	}
-	if st["link_apply_on"] == "1" {
-		links.WriteString(`<a href="/apply-link">` + esc(tr(lang, "友链申请", "Link requests")) + `</a>`)
-	}
-	links.WriteString(`<a href="/feedback">` + esc(tr(lang, "反馈建议", "Feedback")) + `</a>`)
-	homeLinks := `<nav class="home-links" aria-label="` + esc(tr(lang, "参与", "Participate")) + `"><span class="home-links-h">` + esc(tr(lang, "参与", "Join in")) + `</span>` + links.String() + `</nav>`
 	about := ""
 	aboutText := strings.TrimSpace(st["site_about"])
 	if cat == "" && tag == "" && len(terms) == 0 && page == 1 && aboutText != "" {
@@ -211,7 +202,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		`<div class="idx-chips">` + chips.String() + `</div>` +
 		`<p class="idx-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
 		`</section>` +
-		catbar + `<div class="idx-head" aria-hidden="true"><span>` + esc(tr(lang, "编号", "No.")) + `</span><span>` + esc(tr(lang, "文档标题与摘要", "Title & summary")) + `</span><span>` + esc(tr(lang, "标签", "Tags")) + `</span></div><section class="post-grid">` + items.String() + empty + `</section>` + pager + about + homeLinks
+		about + catbar + `<div class="idx-head" aria-hidden="true"><span>` + esc(tr(lang, "编号", "No.")) + `</span><span>` + esc(tr(lang, "文档标题与摘要", "Title & summary")) + `</span><span>` + esc(tr(lang, "标签", "Tags")) + `</span></div><section class="post-grid">` + items.String() + empty + `</section>` + pager
 	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false)
 }
 

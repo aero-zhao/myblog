@@ -85,8 +85,8 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 
 /* ============ 骨架：导航 / 文档 / 页内工具 ============ */
 .site-shell {
-  max-width:1480px; padding:0 26px; gap:0;
-  grid-template-columns:236px minmax(0,1fr) 268px;
+  max-width:1480px; padding:0 26px; gap:0; --gutter:26px;
+  grid-template-columns:244px minmax(0,1fr) 244px;
 }
 .site-main { padding:0 40px 64px; min-width:0; }
 
@@ -95,6 +95,8 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   height:100vh; margin-left:-26px; padding:26px 18px 20px 22px;
   border:0; border-right:1px solid var(--dock-line); border-radius:0;
   box-shadow:none; background:var(--dock);
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent 100%);
 }
 .dock-brand { padding:0 4px 22px; border-bottom:1px solid var(--dock-line); }
 .dock-mark {
@@ -118,8 +120,8 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .dock-nav-a.on .ui-ic { color:var(--accent); }
 .dock-nav-a:hover { background:var(--dock-panel); }
 .dock-sec {
-  margin:16px 4px 8px; padding-top:14px; border-top:1px solid var(--dock-line);
-  font:600 10px/1.4 "Cascadia Code",Consolas,monospace; letter-spacing:.12em; text-transform:uppercase;
+  margin:16px 2px 8px; padding:14px 0 0; border-top:1px solid var(--dock-line);
+  font:600 10px/1.4 "Cascadia Code",Consolas,monospace; letter-spacing:.13em; text-transform:uppercase;
 }
 /* 单列 + 整条侧栏滚动：分类全显示，不再藏进 100px 的小滚动框 */
 .dock { overflow-y:auto; scrollbar-width:none; }
@@ -140,6 +142,23 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .rail {
   position:static; padding:18px 0 40px; gap:0;
 }
+/* 首页右栏与左栏对称：同样钉在视口、同样 26px 起头、同样一条内边线 */
+@media (min-width:981px){
+  .rail {
+    position:sticky; top:0; align-self:start;
+    height:100vh; overflow-y:auto;
+    margin-right:calc(var(--gutter) * -1); padding:26px 22px 24px 18px;
+    border-left:1px solid var(--dock-line); background:var(--dock);
+    /* 右栏与左栏同一套配色：把面板类变量重定向到 dock 系列，白卡不会浮在深色板上 */
+    --text:var(--dock-text); --title:var(--dock-text); --muted:var(--dock-muted);
+    --line:var(--dock-line); --line2:var(--dock-line);
+    --panel:var(--dock-panel); --panel2:var(--dock-panel); --plate:var(--dock-panel);
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+    mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+    scrollbar-width:none;
+  }
+  .rail::-webkit-scrollbar { width:0; height:0; }
+}
 .rail:has(.doc-toc) {
   position:sticky; top:58px; max-height:calc(100vh - 58px); overflow:auto;
   scrollbar-width:thin;
@@ -149,7 +168,8 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   border-radius:0; box-shadow:none;
 }
 .widget h3 {
-  margin:0 0 12px; color:var(--muted); font:600 10px/1.4 "Cascadia Code",Consolas,monospace;
+  margin:0 0 12px; padding-left:2px; color:var(--muted);
+  font:600 10px/1.4 "Cascadia Code",Consolas,monospace;
   letter-spacing:.13em; text-transform:uppercase;
 }
 .winfos { grid-template-columns:1fr 1fr; border-top:1px solid var(--line); border-left:1px solid var(--line); }
@@ -333,8 +353,10 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .pager .pg-cur { background:var(--title); border-color:var(--title); color:var(--bg); }
 
 /* 关于与入口：页尾两条安静的补充信息。 */
+/* 站长自述回到列表上方，作为首页的开场说明 */
 .home-about {
-  margin:44px 0 0; padding:22px 0 0; border:0; border-top:1px solid var(--line);
+  margin:26px 0 0; padding:14px 0 18px; border:0;
+  border-top:1px solid var(--line); border-bottom:1px solid var(--line);
   border-radius:0; background:transparent; box-shadow:none;
 }
 .home-about .about-kicker { margin:0 0 10px; }
@@ -563,11 +585,11 @@ body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(
 .post-neighbors:has(.post-neighbor:only-child) { grid-template-columns:1fr; }
 
 @media(min-width:1600px) {
-  .site-shell { grid-template-columns:250px minmax(0,1fr) 286px; }
+  .site-shell { grid-template-columns:244px minmax(0,1fr) 244px; }
   .article-card { padding-left:46px; padding-right:46px; }
 }
 @media(max-width:1240px) {
-  .site-shell { grid-template-columns:220px minmax(0,1fr) 236px; padding:0 20px; }
+  .site-shell { grid-template-columns:220px minmax(0,1fr) 220px; padding:0 20px; --gutter:20px; }
   .dock,.adm-side { margin-left:-20px; }
   .site-main { padding:0 30px 58px; }
   .mast { margin:0 -30px; padding:0 30px; }
@@ -992,12 +1014,18 @@ html[data-theme="sepia"][data-bg="stream"] {
 html[data-bg="stream"] .bg-fx { opacity:1; }
 html[data-bg="stream"] .fx-scan { opacity:.85; }
 
-/* 深色轨道背景时，左侧导航变成一块冷色玻璃板 */
+/* 深色轨道背景时，左右两栏都是同一块冷色玻璃板，镜像对称 */
 html[data-bg="orbit"] .dock,
 html[data-bg="station"] .dock,
 html[data-bg="stream"] .dock {
   background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 84%,var(--glass-tint)),var(--dock));
   box-shadow:inset -1px 0 0 color-mix(in srgb,#8fc2ff 10%,transparent);
+}
+html[data-bg="orbit"] .rail,
+html[data-bg="station"] .rail,
+html[data-bg="stream"] .rail {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 84%,var(--glass-tint)),var(--dock));
+  box-shadow:inset 1px 0 0 color-mix(in srgb,#8fc2ff 10%,transparent);
 }
 
 /* 手机上关掉旋转与扫描，只保留静态构图与网格 */
