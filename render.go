@@ -2,7 +2,6 @@ package main
 
 import (
 	"embed"
-	"fmt"
 	"html"
 	"html/template"
 	"io"
@@ -775,7 +774,7 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string, extra ...string) string {
 	var recent strings.Builder
 	for _, p := range sum.Recent {
-		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><span class="pcode">KB-` + fmt.Sprintf("%03d", p.ID) + `</span><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
+		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
 	}
 	if recent.Len() == 0 {
 		recent.WriteString(`<p class="wempty">` + esc(tr(lang, "暂无文章", "No posts yet")) + `</p>`)
