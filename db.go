@@ -215,10 +215,14 @@ var defaultSettings = map[string]string{
 	"log_keep_days":      "30",
 	"log_clean_interval": "60",
 	"log_last_clean":     "",
-	"contact_email":      "",
-	"contact_qq":         "",
-	"contact_wechat":     "",
-	"contact_other":      "",
+	"contact_email":       "",
+	"contact_qq":          "",
+	"contact_wechat":      "",
+	"contact_phone":       "",
+	"contact_wechat_qr":   "",
+	"contact_qq_qr":       "",
+	"contact_other":       "",
+	"contact_dock":        "1",
 	"friend_links":       "",
 	"dl_providers": `百度网盘
 阿里云盘

@@ -935,6 +935,14 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	if v := normLogo(st["site_logo"]); v != "" {
 		logoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前 Logo"></div>`
 	}
+	wxQRPreview := `<p class="meta">未上传微信二维码，右侧联系栏只显示微信号。</p>`
+	if v := normLogo(st["contact_wechat_qr"]); v != "" {
+		wxQRPreview = `<div class="union-preview"><img src="` + esc(v) + `" alt="微信二维码"></div>`
+	}
+	qqQRPreview := `<p class="meta">未上传 QQ 二维码，右侧联系栏只显示 QQ 号。</p>`
+	if v := normLogo(st["contact_qq_qr"]); v != "" {
+		qqQRPreview = `<div class="union-preview"><img src="` + esc(v) + `" alt="QQ 二维码"></div>`
+	}
 	body := `<form method="post" action="/admin/settings" class="panel form" enctype="multipart/form-data"><h2>站点设置</h2>` +
 		`<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
 		`<label>首页站长自述<textarea name="site_about" rows="6">` + esc(st["site_about"]) + `</textarea></label>` +
@@ -945,7 +953,11 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<p class="meta">` + esc(tr(lang, "列表版式只影响首页、分类与标签页的文章卡片：双列在宽屏自动排两栏，单列始终一行一篇；手机端始终单列。", "Layout applies to post cards on index, category and tag pages: two columns on wide screens, single column on mobile.")) + `</p>` +
 		`<div class="formrow"><label>面板通透度（左栏、右栏与顶栏工具条）<select name="glass">` + glassOpts + `</select></label><label>生效范围<input value="` + esc(tr(lang, "PC 端两侧与顶栏", "Desktop sidebars & top bar")) + `" disabled></label></div>` +
 		`<p class="meta">` + esc(tr(lang, "实底：两栏与顶栏完全遮住背景，长文阅读最稳。玻璃：默认，照片若隐若现，卡片仍是卡片。更透：照片更明显，适合选了大图背景、又不想遮住画面的情况。手机端不受影响。", "Solid: panels fully cover the background. Glass: default, photo faintly visible. Clear: photo more visible, best for large photo backgrounds. Mobile is unaffected.")) + `</p>` +
-		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>QQ<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `"></label></div>` +
+		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>电话<input name="contact_phone" value="` + esc(st["contact_phone"]) + `" placeholder="用于点按拨号"></label><label>QQ 号<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信号<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label></div>` +
+		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="https:// 或 /static/uploads/..."></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="留空则显示 QQ 号"></label><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label></div>` +
+		`<label>上传微信二维码<input type="file" name="contact_wechat_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + wxQRPreview +
+		`<label>上传 QQ 二维码<input type="file" name="contact_qq_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + qqQRPreview +
+		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock.")) + `</p>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="union_badge" value="1"` + checked(st["union_badge"] == "1") + `>页脚联盟标识</label><label>联盟标识链接<input name="union_url" value="` + esc(st["union_url"]) + `" placeholder="https://"></label><label>联盟标识图片地址<input name="union_img" value="` + esc(st["union_img"]) + `" placeholder="/static/union-badge.png"></label></div>` +

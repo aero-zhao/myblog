@@ -877,7 +877,7 @@ func footHTML(st Settings, lang string) string {
 		bottomCls += " has-fbtab"
 	}
 	bottom := `<div class="` + bottomCls + `"><div class="foot-bottom-union">` + unionBadge(st, lang) + `</div>` + beianLine + `<span class="foot-bottom-pad" aria-hidden="true"></span></div>`
-	return `<div class="foot-main">` + left.String() + bottom + `</div>`
+	return `<div class="foot-main">` + left.String() + bottom + `</div>` + contactDock(st, lang)
 }
 
 // unionBadge 是页脚的联盟标识：一张小图 + 外链，可在站点设置里换图、换地址或整体关掉。
@@ -1087,4 +1087,99 @@ func adminShell(t *Templates, u *User, title, sub, active string, body template.
 
 func pageLayout(t *Templates, w io.Writer, ctx PageCtx) error {
 	return renderPage(t, w, ctx)
+}
+
+// contactDock 是右侧悬浮联系栏：微信 / QQ / 电话 / 邮箱 / 其他。
+// 宽屏在窗口右边显示一列图标，悬停或键盘聚焦展开内容；微信、QQ 有二维码图就显示二维码，
+// 没图就显示号码。任何一项留空都不渲染，全空则整栏不出现，手机与窄屏由 CSS 隐藏。
+func contactDock(st Settings, lang string) string {
+	if st["contact_dock"] != "1" {
+		return ""
+	}
+	type dockItem struct {
+		icon  string
+		label string
+		value string
+		href  string
+		qr    string
+	}
+	var items []dockItem
+	wxQR := normLogo(st["contact_wechat_qr"])
+	if wx := strings.TrimSpace(st["contact_wechat"]); wx != "" || wxQR != "" {
+		items = append(items, dockItem{"chat", tr(lang, "微信", "WeChat"), wx, "", wxQR})
+	}
+	qqQR := normLogo(st["contact_qq_qr"])
+	if qq := strings.TrimSpace(st["contact_qq"]); qq != "" || qqQR != "" {
+		items = append(items, dockItem{"qq", "QQ", qq, "", qqQR})
+	}
+	if ph := strings.TrimSpace(st["contact_phone"]); ph != "" {
+		items = append(items, dockItem{"phone", tr(lang, "电话", "Phone"), ph, "tel:" + phoneDigits(ph), ""})
+	}
+	if em := strings.TrimSpace(st["contact_email"]); em != "" {
+		items = append(items, dockItem{"mail", tr(lang, "邮箱", "Email"), em, "mailto:" + em, ""})
+	}
+	if other := strings.TrimSpace(st["contact_other"]); other != "" {
+		items = append(items, dockItem{"dots", tr(lang, "其他", "Other"), other, "", ""})
+	}
+	if len(items) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+	b.WriteString(`<nav class="cdock" aria-label="` + esc(tr(lang, "联系方式", "Contact")) + `">`)
+	for _, it := range items {
+		pop := `<span class="cdock-pop` + map[bool]string{true: ` has-qr`, false: ``}[it.qr != ""] + `">`
+		pop += `<span class="cdock-k">` + esc(it.label) + `</span>`
+		if it.value != "" {
+			pop += `<span class="cdock-v">` + esc(it.value) + `</span>`
+		}
+		if it.qr != "" {
+			pop += `<img class="cdock-qr" src="` + esc(it.qr) + `" alt="` + esc(it.label+tr(lang, "二维码", " QR code")) + `" loading="lazy" decoding="async">`
+		}
+		pop += `</span>`
+		aria := it.label
+		if it.value != "" {
+			aria += tr(lang, "：", ": ") + it.value
+		}
+		if it.href != "" {
+			b.WriteString(`<a class="cdock-b" href="` + esc(it.href) + `" aria-label="` + esc(aria) + `">` + cdockIcon(it.icon) + pop + `</a>`)
+		} else {
+			b.WriteString(`<button class="cdock-b" type="button" aria-label="` + esc(aria) + `">` + cdockIcon(it.icon) + pop + `</button>`)
+		}
+	}
+	b.WriteString(`</nav>`)
+	return b.String()
+}
+
+// phoneDigits 只留数字与开头的 +，给 tel: 用；全是符号时退回原值。
+func phoneDigits(s string) string {
+	var b strings.Builder
+	for i, r := range strings.TrimSpace(s) {
+		if r >= '0' && r <= '9' || (r == '+' && i == 0) {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return strings.TrimSpace(s)
+	}
+	return b.String()
+}
+
+// cdockIcon 是联系栏用的线性图标，24 格、描边跟随文字颜色。
+func cdockIcon(name string) string {
+	head := `<svg class="cdock-ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">`
+	var body string
+	switch name {
+	case "chat":
+		body = `<path d="M9.5 4.6c-3.3 0-6 2.1-6 4.7 0 1.5.8 2.8 2.1 3.6l-.6 2 2.3-1.1c.7.2 1.4.3 2.2.3 3.3 0 6-2.1 6-4.8S12.8 4.6 9.5 4.6Z"/><path d="M15.6 9.5c2.7.3 4.9 2.2 4.9 4.6 0 1.2-.6 2.3-1.6 3.1l.5 1.8-2-.9"/>`
+	case "qq":
+		body = `<circle cx="12" cy="11" r="6.3"/><path d="m14.6 15 3.1 3.4"/>`
+	case "phone":
+		body = `<path d="M6.4 3.7h2.3l1.7 3.9-2 1.3a11.2 11.2 0 0 0 5.4 5.4l1.3-2 3.9 1.7v2.3a2.3 2.3 0 0 1-2.6 2.3C10.2 18.1 6.9 14.8 4.1 8.2A2.3 2.3 0 0 1 6.4 3.7Z"/>`
+	case "mail":
+		body = `<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2.2"/><path d="m4.4 7.2 7.6 5.2 7.6-5.2"/>`
+	default:
+		body = `<g fill="currentColor" stroke="none"><circle cx="5.6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.4" cy="12" r="1.5"/></g>`
+	}
+	return head + body + `</svg>`
 }

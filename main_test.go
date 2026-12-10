@@ -971,3 +971,29 @@ func TestListColsSetting(t *testing.T) {
 		t.Fatal("unreachable")
 	}
 }
+
+func TestContactDock(t *testing.T) {
+	st := Settings{
+		"contact_dock":      "1",
+		"contact_email":     "a@b.com",
+		"contact_qq":        "123456",
+		"contact_phone":     "+86 138 0000 1234",
+		"contact_wechat":    "wx_aero",
+		"contact_wechat_qr": "/static/q.png",
+	}
+	h := contactDock(st, "zh")
+	for _, want := range []string{`class="cdock"`, `href="mailto:a@b.com"`, `href="tel:+8613800001234"`, `src="/static/q.png"`, `aria-label="QQ：123456"`, `wx_aero`} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("contact dock missing %q: %s", want, h)
+		}
+	}
+	if got := contactDock(Settings{"contact_dock": "0", "contact_email": "a@b.com"}, "zh"); got != "" {
+		t.Fatalf("dock should be hidden when switched off, got %s", got)
+	}
+	if got := contactDock(Settings{"contact_dock": "1"}, "zh"); got != "" {
+		t.Fatalf("dock should be hidden when empty, got %s", got)
+	}
+	if got := phoneDigits("(010) 8888-6666"); got != "01088886666" {
+		t.Fatalf("phoneDigits = %q", got)
+	}
+}
