@@ -1050,3 +1050,196 @@ html[data-bg="stream"] .panel,html[data-bg="stream"] .widget,html[data-bg="strea
 html[data-bg="stream"] .dock-panel {
   -webkit-backdrop-filter:none; backdrop-filter:none;
 }
+/* ============================================================================
+   2.11.0 「回声」：把 2.8.6 的卡片式陈列接回当前骨架
+   —— 背景更透、两侧同样是一张浮起的卡、文章回到圆角卡片、分类按数量自适应
+   ============================================================================ */
+
+/* --- 1) 友链下拉被裁掉：.mast 的 overflow:hidden 会把 .fmenu-pop 整块剪没 --- */
+.mast { overflow:visible; }
+.fmenu-pop { z-index:80; }
+
+/* --- 2) 背景更突出：正文板退成一层薄纱，可读性交给各自的卡片 --- */
+@media (min-width:981px) {
+  html[data-bg]:not([data-bg="plain"]) .site-main {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--plate) 0%,transparent) 0,
+      color-mix(in srgb,var(--plate) 6%,transparent) 150px,
+      color-mix(in srgb,var(--plate) 14%,transparent) 300px,
+      color-mix(in srgb,var(--plate) 22%,transparent) 520px,
+      color-mix(in srgb,var(--plate) 30%,transparent) 100%);
+    box-shadow:none;
+  }
+  html[data-theme="light"] .site-main,
+  html[data-theme="sepia"] .site-main {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--plate) 0%,transparent) 0,
+      color-mix(in srgb,var(--plate) 8%,transparent) 150px,
+      color-mix(in srgb,var(--plate) 15%,transparent) 300px,
+      color-mix(in srgb,var(--plate) 21%,transparent) 520px,
+      color-mix(in srgb,var(--plate) 26%,transparent) 100%);
+  }
+}
+
+/* --- 3) 两侧对称：左 dock 与右 rail 都是浮起的一张卡，同宽、同顶、同圆角 --- */
+@media (min-width:981px) {
+  .dock, .rail {
+    position:sticky; top:16px; align-self:start;
+    height:calc(100vh - 32px); overflow-y:auto; overscroll-behavior:contain;
+    margin:0; border:1px solid var(--dock-line); border-radius:14px;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 88%,transparent),var(--dock));
+    box-shadow:0 20px 48px -30px rgba(0,0,0,.75), inset 0 1px 0 color-mix(in srgb,#fff 7%,transparent);
+    -webkit-mask-image:none; mask-image:none;
+    scrollbar-width:none;
+  }
+  .dock { padding:18px 14px 16px 16px; }
+  .rail { padding:16px 14px; }
+  .dock::-webkit-scrollbar, .rail::-webkit-scrollbar { width:0; height:0; }
+
+  /* 右栏每块 widget 都是一张独立小卡（2.8.6 的样子） */
+  .rail .widget {
+    margin:0 0 10px; padding:13px 13px 14px;
+    border:1px solid var(--dock-line); border-radius:10px;
+    background:color-mix(in srgb,var(--dock-panel) 62%,transparent);
+    box-shadow:none; transition:border-color .18s ease,background-color .18s ease;
+  }
+  .rail .widget:last-child { margin-bottom:0; }
+  .rail .widget:hover { border-color:color-mix(in srgb,var(--accent) 40%,var(--dock-line)); }
+  .rail .widget h3 { display:flex; align-items:center; gap:7px; margin:0 0 11px; }
+  .rail .widget h3::before {
+    content:""; width:5px; height:5px; border-radius:50%;
+    background:var(--accent); flex:0 0 5px;
+  }
+  .rail .winfos { border:0; display:flex; flex-direction:column; gap:0; }
+  .rail .winfo { display:flex; align-items:center; justify-content:space-between;
+    border:0; border-bottom:1px dashed color-mix(in srgb,var(--dock-line) 80%,transparent); padding:7px 0; }
+  .rail .winfo:last-child { border-bottom:0; }
+}
+
+/* 左栏导航与分类：圆角行，跟右栏小卡一个语汇（仅桌面；手机上 dock 是一条横向导航条） */
+@media (min-width:981px) {
+  .dock-nav-a { border-radius:8px; border-left:2px solid transparent; transition:background-color .16s ease,color .16s ease; }
+  .dock-nav-a:hover { background:color-mix(in srgb,var(--dock-panel) 70%,transparent); }
+  .dock-nav-a.on { background:var(--dock-panel); border-left-color:var(--accent); }
+  .dock-cat { border-radius:8px; }
+  .dock-cat:hover { background:color-mix(in srgb,var(--dock-panel) 70%,transparent); }
+
+  /* 分类：默认单列整条铺开；超过 12 个才自动分两列，不会被挤进小滚动框 */
+  .dock-cats { display:block; column-count:1; column-gap:8px; }
+  .dock-cats.cols2 { column-count:2; }
+  .dock-cat { break-inside:avoid; }
+}
+
+/* --- 4) 站长自述：回到独立圆角卡，压在列表之上 --- */
+.home-about {
+  position:relative; margin:20px 0 0; padding:16px 18px 16px 20px;
+  border:1px solid var(--line); border-radius:14px;
+  background:color-mix(in srgb,var(--plate) 76%,transparent);
+  box-shadow:0 14px 34px -28px rgba(0,0,0,.55);
+}
+.home-about::before {
+  content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px;
+  border-radius:3px; background:color-mix(in srgb,var(--accent) 80%,transparent);
+}
+.home-about .about-text:last-child { margin-bottom:0; }
+
+/* --- 5) 文章回到卡片：≥320px 自动排布，宽屏两列、窄屏一列 --- */
+.idx-head { display:none; }
+.post-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+  gap:14px; margin:0; padding:18px 0 0;
+}
+.pcard, .pcard.feat {
+  display:flex; flex-direction:column; grid-template-columns:none;
+  padding:18px 18px 15px; margin:0; min-height:0;
+  border:1px solid var(--line); border-radius:14px;
+  background:color-mix(in srgb,var(--plate) 84%,transparent);
+  box-shadow:0 14px 34px -30px rgba(0,0,0,.6);
+  transition:transform .18s cubic-bezier(.22,.7,.2,1), border-color .18s ease,
+             box-shadow .18s ease, background-color .18s ease;
+}
+.pcard:hover {
+  transform:translate3d(0,-3px,0); padding-left:18px;
+  border-color:color-mix(in srgb,var(--accent) 42%,var(--line));
+  background:color-mix(in srgb,var(--plate) 94%,transparent);
+  box-shadow:0 24px 48px -32px rgba(0,0,0,.65);
+}
+.ptop {
+  grid-column:auto; grid-row:auto; display:flex; flex-direction:row;
+  align-items:center; gap:8px; margin:0 0 10px;
+}
+.pcode {
+  font-size:9.5px; letter-spacing:.1em; color:var(--muted);
+  border:1px solid var(--line); border-radius:999px; padding:1px 7px;
+}
+.ptop .pcat {
+  font-size:9.5px; letter-spacing:.12em; text-transform:uppercase;
+  color:color-mix(in srgb,var(--accent) 85%,var(--text));
+}
+.pcard h2 { grid-column:auto; grid-row:auto; margin:0 0 8px; font-size:17px; line-height:1.45; }
+.psum { grid-column:auto; grid-row:auto; margin:0 0 12px; font-size:13px; line-height:1.72; }
+.pfoot {
+  grid-column:auto; grid-row:auto; margin-top:auto; padding-top:10px;
+  border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);
+  flex-wrap:wrap; row-gap:4px;
+}
+.ptags { gap:8px; }
+
+/* 右栏最近更新里的 KB-00x：它是行首小注，不是一个整行胶囊 */
+.rail .wpost .pcode, .rail .wpost .pcode {
+  display:inline; border:0; border-radius:0; padding:0;
+  background:none; color:var(--muted); font-size:9.5px; letter-spacing:.08em;
+}
+
+/* 入场：短、只播一次，不平移布局（transform 而已，不触发重排） */
+@media (prefers-reduced-motion:no-preference) {
+  .post-grid .pcard {
+    animation:pcard-in .46s cubic-bezier(.22,.7,.2,1) backwards;
+    animation-delay:calc(min(var(--row,0), 8) * 42ms);
+  }
+}
+@keyframes pcard-in {
+  from { opacity:0; transform:translate3d(0,10px,0); }
+  to   { opacity:1; transform:none; }
+}
+
+/* 首屏搜索框：跟着卡片一起圆起来，居中不变 */
+.idx-search { border-radius:11px; }
+.idx-search button { border-radius:0 9px 9px 0; }
+
+/* --- 6) 窄屏兜底：两栏收起后卡不再拉伸，行内边距收紧 --- */
+@media (max-width:980px) {
+  .dock { height:auto; }
+  .post-grid { grid-template-columns:1fr; gap:12px; padding-top:14px; }
+  .pcard, .pcard.feat { padding:15px 15px 13px; border-radius:12px; }
+  .pcard:hover { transform:none; }
+  .home-about { padding:14px 15px 14px 17px; border-radius:12px; }
+}
+
+/* 照片压在首屏上时，最小的那两行字需要一点背影才站得住 */
+html[data-theme="dark"] .index-hero .eyebrow,
+html:not([data-theme]) .index-hero .eyebrow { text-shadow:0 1px 12px rgba(0,0,0,.85); }
+html[data-theme="dark"] .index-hero h1,
+html:not([data-theme]) .index-hero h1 { text-shadow:0 2px 30px rgba(0,0,0,.7); }
+html[data-theme="dark"] .index-hero .feed-sub,
+html:not([data-theme]) .index-hero .feed-sub { text-shadow:0 1px 14px rgba(0,0,0,.85); }
+html[data-theme="dark"] .idx-meta, html:not([data-theme]) .idx-meta { text-shadow:0 1px 10px rgba(0,0,0,.9); }
+html[data-theme="light"] .index-hero .eyebrow,
+html[data-theme="sepia"] .index-hero .eyebrow { text-shadow:0 1px 10px rgba(255,255,255,.9); }
+
+/* 两侧都是满高滚动卡片：底部给 26px 渐隐，内容不会被「拦腰切断」 */
+@media (min-width:981px) {
+  .dock, .rail {
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 30px),transparent 100%);
+    mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 30px),transparent 100%);
+  }
+}
+
+/* 首屏小字：照片亮的时候，橙色眼眉与统计行的对比要再抬一档 */
+html[data-theme="dark"] .index-hero .eyebrow,
+html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
+
+/* 文档页右栏只有目录：内容少就让它矮一点，不要撑成一整块空板 */
+@media (min-width:981px) {
+  .rail:has(.doc-toc) { height:auto; max-height:calc(100vh - 32px); }
+}

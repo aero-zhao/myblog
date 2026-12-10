@@ -746,9 +746,14 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 	mapSection := `<div class="` + mapClass + `"><div class="dock-sec"><span>` + esc(tr(lang, "访问地图", "Visitor map")) + `</span>` + mapHeadLink + `</div>` + visitMapHTML(vm, lang, !mapFull) + `</div>`
 	_ = path
 	_ = fs
+	// 分类默认单列铺开；数量一多（>12）就自动分两列，避免左栏被拉得过长或被挤进小滚动框。
+	catCls := "dock-cats"
+	if sum.CatTotal > 12 {
+		catCls = "dock-cats cols2"
+	}
 	return `<aside class="dock"><a class="dock-brand" href="/">` + brandMark + `<span class="dock-name"><b>` + esc(title) + `</b><i>` + esc(sub) + `</i></span></a>` +
 		`<nav class="dock-nav">` + navHTML.String() + `</nav>` +
-		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="dock-cats">` + catsHTML.String() + `</div>` +
+		`<div class="dock-sec"><span>` + esc(tr(lang, "分类", "Categories")) + `</span><b>` + strconv.Itoa(sum.CatTotal) + `</b></div><div class="` + catCls + `">` + catsHTML.String() + `</div>` +
 		mapSection + `</aside>`
 }
 
