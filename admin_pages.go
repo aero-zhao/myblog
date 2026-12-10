@@ -912,7 +912,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	curAnim := normalizeAnimSetting(st["anim_style"])
 	animOpts := ""
-	for _, an := range [][2]string{{"auto", "跟随主题（推荐）"}, {"petals", "樱花飘落"}, {"stars", "星光闪烁"}, {"orbs", "柔光浮动"}, {"dust", "暖色浮尘"}, {"off", "关闭动效"}} {
+	for _, an := range [][2]string{{"auto", "跟随背景（推荐）"}, {"stars", "星光闪烁"}, {"orbs", "柔光浮动"}, {"dust", "暖色浮尘"}, {"scan", "扫描光带"}, {"petals", "樱花飘落"}, {"off", "关闭动效"}} {
 		animOpts += `<option value="` + an[0] + `"` + selected(curAnim == an[0]) + `>` + an[1] + `</option>`
 	}
 	curBG := normalizeBG(st["bg_style"])
@@ -922,7 +922,11 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		if curBG == b[0] {
 			checked = " checked"
 		}
-		bgCards.WriteString(`<label class="bg-card"><span class="bg-swatch sw-` + b[0] + `"></span><input type="radio" name="bg_style" value="` + b[0] + `"` + checked + `><span class="bg-name">` + esc(tr(lang, b[1], bgNameEN(b[0]))) + `</span><span class="bg-desc">` + esc(tr(lang, b[2], bgDescEN(b[0]))) + `</span></label>`)
+		animNote := ""
+		if a := animForBG(b[0]); a != "off" {
+			animNote = `<span class="bg-anim">动效 · ` + esc(animCN(a)) + `</span>`
+		}
+		bgCards.WriteString(`<label class="bg-card"><span class="bg-swatch sw-` + b[0] + `"></span><input type="radio" name="bg_style" value="` + b[0] + `"` + checked + `><span class="bg-name">` + esc(tr(lang, b[1], bgNameEN(b[0]))) + `</span><span class="bg-desc">` + esc(tr(lang, b[2], bgDescEN(b[0]))) + `</span>` + animNote + `</label>`)
 	}
 	pageOpts := ""
 	for _, n := range []string{"8", "10", "12", "15", "20", "30"} {
@@ -952,10 +956,10 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label>面板通透度（左栏、右栏与顶栏工具条）<select name="glass">` + glassOpts + `</select></label><label>生效范围<input value="` + esc(tr(lang, "PC 端两侧与顶栏", "Desktop sidebars & top bar")) + `" disabled></label></div>` +
 		`<p class="meta">` + esc(tr(lang, "实底：两栏与顶栏完全遮住背景，长文阅读最稳。玻璃：默认，照片若隐若现，卡片仍是卡片。更透：照片更明显，适合选了大图背景、又不想遮住画面的情况。手机端不受影响。", "Solid: panels fully cover the background. Glass: default, photo faintly visible. Clear: photo more visible, best for large photo backgrounds. Mobile is unaffected.")) + `</p>` +
 		`<div class="formrow"><label>页面动效<select name="anim_style">` + animOpts + `</select></label><label>音乐音量（0–100）<input name="music_volume" type="number" min="0" max="100" value="` + esc(st["music_volume"]) + `"></label></div>` +
-		`<p class="meta">动效是一层很淡的装饰，始终压在正文下面，不影响阅读。选「跟随主题」时四套主题各自动一种：深色=星光闪烁，浅色=柔光浮动，护眼=暖色浮尘，樱花=花瓣飘落；访客切换主题会立刻换动效。纯色背景不叠动效，访客系统开了「减少动态效果」时整层自动关闭。</p>` +
+		`<p class="meta">动效跟「页面背景」走，不跟主题走：换主题只换配色，动效不变；换背景才会换成那套背景自己的动效。轨道站/科幻=星光闪烁，舱窗/中庭/二次元=柔光浮动，数据流/秀技术=扫描光带，渐变网格/黄昏=暖色浮尘，樱花天空=花瓣飘落，纯色背景不叠动效。访客系统开了「减少动态效果」时整层自动关闭。</p>` +
 		`<label class="chk"><input type="checkbox" name="music_on" value="1"` + checked(st["music_on"] == "1") + `>左下角背景音乐</label>` +
 		`<div class="formrow"><label>深色主题曲目<textarea name="music_dark" rows="2" placeholder="夜航 | /static/music/dark.wav">` + esc(st["music_dark"]) + `</textarea></label><label>浅色主题曲目<textarea name="music_light" rows="2" placeholder="晨光 | /static/music/light.wav">` + esc(st["music_light"]) + `</textarea></label></div>` +
-		`<div class="formrow"><label>护眼主题曲目<textarea name="music_sepia" rows="2" placeholder="旧纸 | /static/music/sepia.wav">` + esc(st["music_sepia"]) + `</textarea></label><label>樱花主题曲目<textarea name="music_sakura" rows="2" placeholder="樱花治愈 | /static/music/sakura.wav">` + esc(st["music_sakura"]) + `</textarea></label></div>` +
+		`<div class="formrow"><label>护眼主题曲目<textarea name="music_sepia" rows="2" placeholder="旧纸 | /static/music/sepia.wav">` + esc(st["music_sepia"]) + `</textarea></label></div>` +
 		`<label>通用曲目（某套主题没单独配时用它，每行一首：名称 | 音频地址）<textarea name="music_tracks" rows="3" placeholder="夜航 | /static/music/night.mp3">` + esc(st["music_tracks"]) + `</textarea></label>` +
 		`<label class="chk"><input type="checkbox" name="music_autoplay" value="1"` + checked(st["music_autoplay"] == "1") + `>进站尝试自动播放（浏览器通常会拦截，需要访客点一下圆钮）</label>` +
 		`<p class="meta">音乐跟着主题走：访客切到哪套主题就播哪套曲目，正在播放时切主题会直接换曲、不中断播放；某套主题留空则用通用曲目，全空时前台不出现圆钮。地址支持站内路径（如 /static/music/xxx.mp3，文件放服务器 /opt/myblog/static/music/）或 https 外链。播放卡里的音量记在访客本地，不传服务器。</p>` +

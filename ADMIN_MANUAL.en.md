@@ -201,9 +201,11 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
-Page background keeps six options: Gradient mesh, Dusk, Sci-Fi, Anime, Tech and Solid. In 2.9.0 they share the Operations Handbook visual language: subtle paper texture, engineering grids and restrained theme colour replace large soft light effects. Panels, article bodies and tables keep their own surfaces for readable contrast.
+Page background keeps eleven options: Orbit, Station window, Atrium, Data stream, Gradient mesh, Dusk, Sci-Fi, Anime, Sakura sky, Tech and Solid. In 2.9.0 they share the Operations Handbook visual language: subtle paper texture, engineering grids and restrained theme colour replace large soft light effects. Panels, article bodies and tables keep their own surfaces for readable contrast. Dark-first backgrounds (Sci-Fi, Anime, Tech, Dusk) automatically switch to a light-composed twin under the Light and Sepia themes instead of showing a black slab on a pale page.
 
-Background and theme remain independent. The built-in themes are Dark, Light and Sepia; old settings and theme-package values are normalized automatically. A visitor's selector affects only that browser, while the site default remains under the owner's control. Reduced-motion preferences are respected.
+Ambient motion follows the **background**, not the theme: Orbit/Sci-Fi use twinkling stars, Station/Atrium/Anime use drifting soft light, Data stream/Tech use a scan band, Gradient mesh/Dusk use warm dust, Sakura sky uses falling petals, and Solid has none. Switching theme only changes colours; switching background changes the effect. Each background card shows which effect it brings, and the effect dropdown can still force one effect or turn motion off.
+
+Background and theme remain independent. The built-in themes are Dark, Light and Sepia (the Sakura theme was retired in 2.15.0 and its stored value resolves to Light; the Sakura sky background stays). Old settings and theme-package values are normalized automatically. A visitor's selector affects only that browser, while the site default remains under the owner's control. Reduced-motion preferences are respected.
 
 ## 6b. Theme packages
 

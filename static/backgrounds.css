@@ -311,6 +311,20 @@ html[data-bg="dusk"] .bg-fx { display: none; }
   color: var(--muted);
 }
 
+/* 每套背景自带的动效，直接写在卡片上，省得去猜「跟随背景」会得到什么 */
+.bg-card .bg-anim {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--tag-bd);
+  border-radius: 999px;
+  background: var(--tag-bg);
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--accent2);
+  letter-spacing: .02em;
+}
+
 .bg-swatch {
   display: block;
   height: 52px;
@@ -422,3 +436,113 @@ html[data-theme="sepia"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 25
 html[data-theme="sakura"][data-bg]:not([data-bg="plain"]) { --panel: rgba(255, 250, 253, .87); --panel2: rgba(251, 235, 244, .85); }
 html[data-theme="night"][data-bg]:not([data-bg="plain"]) { --panel: rgba(11, 11, 11, .85); --panel2: rgba(17, 17, 17, .83); }
 html[data-theme="ocean"][data-bg]:not([data-bg="plain"]) { --panel: rgba(14, 44, 53, .85); --panel2: rgba(8, 32, 41, .83); }
+
+/* ------------------------------------------------------------------ */
+/* 2.15.0 特殊适配：深色系背景在浅色 / 护眼主题下换成同构图的浅色版本      */
+/* 原来这几套背景只有深色版，切到浅色主题时整块发黑、点阵看不见。          */
+/* 构图不动，只把颜色按底色重算：云团降饱和、点阵换深墨、网格换暖灰。      */
+/* ------------------------------------------------------------------ */
+
+html[data-theme="light"][data-bg="scifi"] {
+  background-image:
+    radial-gradient(900px 560px at 16% 0%, rgba(96, 140, 255, .20), transparent 70%),
+    radial-gradient(820px 540px at 92% 10%, rgba(176, 110, 255, .15), transparent 68%),
+    radial-gradient(1200px 640px at 50% 118%, rgba(0, 170, 225, .13), transparent 72%),
+    radial-gradient(2.6px 2.6px at 26px 42px, rgba(66, 94, 148, .30), transparent 60%),
+    radial-gradient(2.2px 2.2px at 104px 128px, rgba(92, 122, 180, .26), transparent 60%),
+    radial-gradient(2.4px 2.4px at 172px 78px, rgba(120, 140, 190, .22), transparent 60%),
+    radial-gradient(2px 2px at 214px 182px, rgba(96, 118, 168, .20), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(96, 128, 186, .07) 0 1px, transparent 1px 54px);
+  background-size: auto, auto, auto, 260px 260px, 260px 260px, 260px 260px, 260px 260px, auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="sepia"][data-bg="scifi"] {
+  background-image:
+    radial-gradient(900px 560px at 16% 0%, rgba(126, 122, 190, .16), transparent 70%),
+    radial-gradient(820px 540px at 92% 10%, rgba(186, 132, 158, .14), transparent 68%),
+    radial-gradient(1200px 640px at 50% 118%, rgba(150, 140, 108, .14), transparent 72%),
+    radial-gradient(2.6px 2.6px at 26px 42px, rgba(122, 98, 66, .30), transparent 60%),
+    radial-gradient(2.2px 2.2px at 104px 128px, rgba(146, 118, 80, .24), transparent 60%),
+    radial-gradient(2.4px 2.4px at 172px 78px, rgba(132, 110, 84, .22), transparent 60%),
+    radial-gradient(2px 2px at 214px 182px, rgba(150, 124, 90, .20), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(150, 126, 92, .07) 0 1px, transparent 1px 54px);
+  background-size: auto, auto, auto, 260px 260px, 260px 260px, 260px 260px, 260px 260px, auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="light"][data-bg="anime"] {
+  background-image:
+    radial-gradient(760px 520px at 10% 4%, rgba(255, 150, 205, .26), transparent 66%),
+    radial-gradient(820px 560px at 94% 10%, rgba(120, 200, 255, .24), transparent 66%),
+    radial-gradient(900px 600px at 48% 112%, rgba(190, 160, 255, .20), transparent 68%),
+    repeating-conic-gradient(from 200deg at 92% -8%, rgba(150, 110, 160, .045) 0deg 2.5deg, transparent 2.5deg 10deg),
+    repeating-linear-gradient(112deg, rgba(150, 120, 170, .07) 0 42px, transparent 42px 138px),
+    radial-gradient(9px 9px at 36px 52px, rgba(222, 140, 186, .30), transparent 60%),
+    radial-gradient(6px 6px at 128px 152px, rgba(120, 176, 226, .26), transparent 60%),
+    radial-gradient(7px 7px at 196px 88px, rgba(214, 140, 190, .24), transparent 60%);
+  background-size: auto, auto, auto, 620px 620px, auto, 300px 300px, 300px 300px, 300px 300px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="sepia"][data-bg="anime"] {
+  background-image:
+    radial-gradient(760px 520px at 10% 4%, rgba(238, 168, 186, .22), transparent 66%),
+    radial-gradient(820px 560px at 94% 10%, rgba(196, 178, 152, .22), transparent 66%),
+    radial-gradient(900px 600px at 48% 112%, rgba(206, 176, 148, .20), transparent 68%),
+    repeating-conic-gradient(from 200deg at 92% -8%, rgba(150, 120, 90, .04) 0deg 2.5deg, transparent 2.5deg 10deg),
+    repeating-linear-gradient(112deg, rgba(160, 130, 96, .06) 0 42px, transparent 42px 138px),
+    radial-gradient(9px 9px at 36px 52px, rgba(220, 160, 150, .26), transparent 60%),
+    radial-gradient(6px 6px at 128px 152px, rgba(190, 168, 132, .24), transparent 60%),
+    radial-gradient(7px 7px at 196px 88px, rgba(212, 158, 146, .22), transparent 60%);
+  background-size: auto, auto, auto, 620px 620px, auto, 300px 300px, 300px 300px, 300px 300px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="light"][data-bg="tech"] {
+  background-image:
+    radial-gradient(760px 430px at 50% -8%, rgba(60, 140, 230, .22), transparent 72%),
+    radial-gradient(900px 620px at 100% 104%, rgba(30, 180, 130, .14), transparent 72%),
+    linear-gradient(180deg, transparent 0 46%, rgba(70, 140, 210, .07) 47.4%, transparent 48.8% 100%),
+    repeating-linear-gradient(0deg, rgba(70, 110, 170, .11) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(70, 110, 170, .11) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgba(60, 120, 200, .18) 0 1px, transparent 1px 140px),
+    repeating-linear-gradient(90deg, rgba(60, 120, 200, .18) 0 1px, transparent 1px 140px);
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="sepia"][data-bg="tech"] {
+  background-image:
+    radial-gradient(760px 430px at 50% -8%, rgba(150, 120, 70, .20), transparent 72%),
+    radial-gradient(900px 620px at 100% 104%, rgba(120, 140, 90, .16), transparent 72%),
+    linear-gradient(180deg, transparent 0 46%, rgba(150, 126, 84, .07) 47.4%, transparent 48.8% 100%),
+    repeating-linear-gradient(0deg, rgba(150, 126, 96, .11) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(150, 126, 96, .11) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgba(140, 116, 76, .18) 0 1px, transparent 1px 140px),
+    repeating-linear-gradient(90deg, rgba(140, 116, 76, .18) 0 1px, transparent 1px 140px);
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat;
+}
+
+html[data-theme="light"][data-bg="dusk"] {
+  background-image:
+    radial-gradient(760px 420px at 78% 108%, rgba(255, 168, 110, .34), transparent 66%),
+    radial-gradient(620px 380px at 84% 96%, rgba(255, 210, 156, .30), transparent 60%),
+    radial-gradient(1000px 620px at 10% -6%, rgba(140, 120, 230, .20), transparent 68%),
+    linear-gradient(0deg, rgba(240, 164, 116, .30) 0 2px, transparent 2px 100%),
+    linear-gradient(180deg, var(--topwash), transparent 55%);
+  background-size: auto, auto, auto, 100% 46%, auto;
+  background-position: 0 0, 0 0, 0 0, 0 100%, 0 0;
+  background-repeat: no-repeat;
+}
+
+html[data-theme="sepia"][data-bg="dusk"] {
+  background-image:
+    radial-gradient(760px 420px at 78% 108%, rgba(232, 158, 96, .30), transparent 66%),
+    radial-gradient(620px 380px at 84% 96%, rgba(238, 202, 150, .28), transparent 60%),
+    radial-gradient(1000px 620px at 10% -6%, rgba(150, 128, 200, .16), transparent 68%),
+    linear-gradient(0deg, rgba(220, 158, 110, .28) 0 2px, transparent 2px 100%),
+    linear-gradient(180deg, var(--topwash), transparent 55%);
+  background-size: auto, auto, auto, 100% 46%, auto;
+  background-position: 0 0, 0 0, 0 0, 0 100%, 0 0;
+  background-repeat: no-repeat;
+}

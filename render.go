@@ -130,9 +130,9 @@ var bgList = [][3]string{
 	{"dusk", "黄昏", "冷紫压到地平线，一条暖色收边，最像真实天色"},
 	{"scifi", "科幻", "深空星云 + 多层星点 + 地平线冷光"},
 	{"anime", "二次元", "粉蓝柔光、右上放射光与散景圆点"},
-	{"sakura", "樱花天空", "樱花枝、逆光与远处城市剪影，配樱花主题最正"},
+	{"sakura", "樱花天空", "樱花枝、逆光与远处城市剪影，配花瓣飘落"},
 	{"tech", "秀技术", "主次双网格 + 角落辉光，工程图纸感"},
-	{"plain", "纯色", "不加任何背景层，只用主题底色"},
+	{"plain", "纯色", "不加任何背景层，只用主题底色（默认不带动效）"},
 }
 
 var bgAlias = map[string]string{
@@ -296,13 +296,13 @@ var themeList = [][3]string{
 	{"dark", "深色", "深蓝夜色，代码与表格都清楚"},
 	{"light", "浅色", "干净白底，信息密度更高"},
 	{"sepia", "护眼米色", "米黄底色，长时间阅读不刺眼"},
-	{"sakura", "樱花", "粉紫浅底、柔光与花瓣，二次元感最足"},
 }
 
 var themeAlias = map[string]string{
-	"paper": "sepia",
-	"night": "dark",
-	"ocean": "dark",
+	"paper":  "sepia",
+	"night":  "dark",
+	"ocean":  "dark",
+	"sakura": "light",
 }
 
 // normalizeTheme 把历史主题名映射到现有三套，未知值回落深色。
@@ -325,7 +325,6 @@ func themeSwitch(st Settings, lang string) string {
 		{"dark", "深色", "Dark"},
 		{"light", "浅色", "Light"},
 		{"sepia", "护眼", "Sepia"},
-		{"sakura", "樱花", "Sakura"},
 	}
 	var b strings.Builder
 	b.WriteString(`<div class="theme-seg" role="group" aria-label="` + esc(tr(lang, "主题", "Theme")) + `">`)
@@ -1178,40 +1177,71 @@ func cdockIcon(name string) string {
 
 // ---------- 2.12.0 动效层 + 背景音乐 ----------
 
-// animForTheme 是没有显式选择时，每套主题默认配的动效。
-// 2.13.0 起四套主题各配一种，互不重复：深色=星光，浅色=柔光，护眼=浮尘，樱花=花瓣。
-func animForTheme(theme string) string {
-	switch normalizeTheme(theme) {
+// animForBG 是动效与背景的对应关系：动效跟着「页面背景」走，不跟主题走。
+// 换主题只换配色，不会把动效换掉；换背景才会换成这套背景自己的动效。
+func animForBG(bg string) string {
+	switch normalizeBG(bg) {
+	case "orbit":
+		return "stars"
+	case "scifi":
+		return "stars"
+	case "station":
+		return "orbs"
+	case "atrium":
+		return "orbs"
+	case "anime":
+		return "orbs"
+	case "stream":
+		return "scan"
+	case "tech":
+		return "scan"
+	case "mesh":
+		return "dust"
+	case "dusk":
+		return "dust"
 	case "sakura":
 		return "petals"
-	case "light":
-		return "orbs"
-	case "sepia":
-		return "dust"
 	}
-	return "stars"
+	return "off"
 }
 
-// normalizeAnimSetting 把后台提交的动效值收敛到白名单，非法值回到 auto。
+// animCN 给后台显示「这套背景自带哪种动效」用的短名。
+func animCN(a string) string {
+	switch a {
+	case "stars":
+		return "星光闪烁"
+	case "orbs":
+		return "柔光浮动"
+	case "dust":
+		return "暖色浮尘"
+	case "scan":
+		return "扫描光带"
+	case "petals":
+		return "花瓣飘落"
+	}
+	return "无动效"
+}
+
+// normalizeAnimSetting 把后台提交的动效值收敛到白名单，非法值回到 auto（跟随背景）。
 func normalizeAnimSetting(v string) string {
 	switch v = strings.ToLower(strings.TrimSpace(v)); v {
-	case "off", "petals", "stars", "orbs", "dust":
+	case "off", "petals", "stars", "orbs", "dust", "scan":
 		return v
 	}
 	return "auto"
 }
 
-// animStyle 读后台设置：auto 跟随主题，其余就是访客看到的那一种。
-func animStyle(st Settings, theme string) (style string, auto bool) {
+// animStyle 读后台设置：auto 跟随背景，其余就是访客看到的那一种。
+func animStyle(st Settings) (style string, auto bool) {
 	switch v := strings.ToLower(strings.TrimSpace(st["anim_style"])); v {
-	case "off", "petals", "stars", "orbs", "dust":
+	case "off", "petals", "stars", "orbs", "dust", "scan":
 		return v, false
 	}
 	// 纯色背景不叠装饰层：整页只有底色，动效再淡也是噪点。
 	if normalizeBG(st["bg_style"]) == "plain" {
 		return "off", true
 	}
-	return animForTheme(theme), true
+	return animForBG(st["bg_style"]), true
 }
 
 type musicTrack struct {
@@ -1233,11 +1263,11 @@ func musicTracks(st Settings) []musicTrack {
 	return parseMusicTracks(st["music_tracks"])
 }
 
-// musicThemesTracks 读每套主题自己的曲目表（music_dark / music_light / music_sepia / music_sakura）。
-// 没配的主题不出现在 map 里，前台回落到通用曲目。
+// musicThemesTracks 读每套主题自己的曲目表（music_dark / music_light / music_sepia）。
+// 2.15.0 起樱花主题下线，music_sakura 不再参与选曲。
 func musicThemesTracks(st Settings) map[string][]musicTrack {
 	out := map[string][]musicTrack{}
-	for _, theme := range []string{"dark", "light", "sepia", "sakura"} {
+	for _, theme := range []string{"dark", "light", "sepia"} {
 		if list := parseMusicTracks(st["music_"+theme]); len(list) > 0 {
 			out[theme] = list
 		}

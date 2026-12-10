@@ -660,7 +660,7 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, railExtra ...string) {
 	fs := friendsAll(a.DB, true)
 	skin := a.skinPageCtx(st)
-	anim, animAuto := animStyle(st, normalizeTheme(st["default_theme"]))
+	anim, animAuto := animStyle(st)
 	ctx := PageCtx{
 		Title:        title,
 		Body:         template.HTML(body),

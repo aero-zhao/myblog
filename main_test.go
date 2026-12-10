@@ -1009,29 +1009,72 @@ func TestContactDock(t *testing.T) {
 func TestAnimStyle(t *testing.T) {
 	cases := []struct {
 		setting string
-		theme   string
+		bg      string
 		want    string
 		auto    bool
 	}{
-		{"", "sakura", "petals", true},
-		{"auto", "dark", "stars", true},
-		{"auto", "light", "orbs", true},
-		{"", "sepia", "dust", true},
-		{"off", "sakura", "off", false},
-		{"stars", "sakura", "stars", false},
-		{"petals", "dark", "petals", false},
-		{"bogus", "dark", "stars", true},
+		{"", "orbit", "stars", true},
+		{"auto", "sakura", "petals", true},
+		{"auto", "station", "orbs", true},
+		{"", "mesh", "dust", true},
+		{"auto", "tech", "scan", true},
+		{"auto", "anime", "orbs", true},
+		{"auto", "plain", "off", true},
+		{"off", "orbit", "off", false},
+		{"stars", "plain", "stars", false},
+		{"petals", "mesh", "petals", false},
+		{"scan", "orbit", "scan", false},
+		{"bogus", "orbit", "stars", true},
 	}
 	for _, c := range cases {
-		got, auto := animStyle(Settings{"anim_style": c.setting}, c.theme)
+		got, auto := animStyle(Settings{"anim_style": c.setting, "bg_style": c.bg})
 		if got != c.want || auto != c.auto {
-			t.Fatalf("animStyle(%q,%q) = %q,%v want %q,%v", c.setting, c.theme, got, auto, c.want, c.auto)
+			t.Fatalf("animStyle(%q,%q) = %q,%v want %q,%v", c.setting, c.bg, got, auto, c.want, c.auto)
 		}
 	}
-	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "dust": "dust", "": "auto", "nope": "auto"} {
+	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "dust": "dust", "scan": "scan", "": "auto", "nope": "auto"} {
 		if got := normalizeAnimSetting(in); got != want {
 			t.Fatalf("normalizeAnimSetting(%q) = %q want %q", in, got, want)
 		}
+	}
+}
+
+func TestAnimFollowsBackgroundNotTheme(t *testing.T) {
+	want := map[string]string{
+		"orbit": "stars", "scifi": "stars", "station": "orbs", "atrium": "orbs",
+		"anime": "orbs", "stream": "scan", "tech": "scan", "mesh": "dust",
+		"dusk": "dust", "sakura": "petals", "plain": "off",
+	}
+	for bg, exp := range want {
+		if got := animForBG(bg); got != exp {
+			t.Fatalf("animForBG(%q) = %q want %q", bg, got, exp)
+		}
+	}
+	// 三套主题都取同一种动效，证明动效不再随主题变化
+	for _, theme := range []string{"dark", "light", "sepia"} {
+		got, _ := animStyle(Settings{"anim_style": "auto", "bg_style": "tech", "default_theme": theme})
+		if got != "scan" {
+			t.Fatalf("theme %q should keep the background effect, got %q", theme, got)
+		}
+	}
+}
+
+func TestThemesReducedToThree(t *testing.T) {
+	if len(themeList) != 3 {
+		t.Fatalf("themeList should carry exactly three themes, got %d", len(themeList))
+	}
+	for _, th := range themeList {
+		switch th[0] {
+		case "dark", "light", "sepia":
+		default:
+			t.Fatalf("unexpected theme %q", th[0])
+		}
+	}
+	if got := normalizeTheme("sakura"); got != "light" {
+		t.Fatalf("legacy sakura should map to light, got %q", got)
+	}
+	if strings.Contains(themeSwitch(Settings{"default_theme": "dark"}, "zh"), "樱花") {
+		t.Fatal("theme switcher should no longer offer sakura")
 	}
 }
 
@@ -1058,15 +1101,16 @@ func TestMusicDock(t *testing.T) {
 	}
 }
 
-func TestSakuraTheme(t *testing.T) {
-	if got := normalizeTheme("sakura"); got != "sakura" {
+func TestSakuraThemeRetired(t *testing.T) {
+	// 樱花主题在 2.15.0 下线：旧值归到浅色，但「樱花天空」背景仍然保留
+	if got := normalizeTheme("sakura"); got != "light" {
 		t.Fatalf("normalizeTheme(sakura) = %q", got)
-	}
-	if got := themeCN("sakura"); got != "樱花" {
-		t.Fatalf("themeCN(sakura) = %q", got)
 	}
 	if got := normalizeBG("sakura"); got != "sakura" {
 		t.Fatalf("normalizeBG(sakura) = %q", got)
+	}
+	if got := animForBG("sakura"); got != "petals" {
+		t.Fatalf("sakura background should keep petals, got %q", got)
 	}
 }
 
@@ -1186,18 +1230,22 @@ func TestMusicPerTheme(t *testing.T) {
 		"music_on":     "1",
 		"music_volume": "40",
 		"music_dark":   "夜航 | /static/music/dark.wav",
+		"music_sepia":  "旧纸 | /static/music/sepia.wav",
 		"music_sakura": "樱花 | /static/music/sakura.wav",
 		"music_tracks": "通用 | /static/music/all.wav",
 	}
 	h := musicDock(st, "zh")
-	for _, want := range []string{`"themes"`, `/static/music/dark.wav`, `/static/music/sakura.wav`, `/static/music/all.wav`, `MutationObserver`, `data-theme`} {
+	for _, want := range []string{`"themes"`, `/static/music/dark.wav`, `/static/music/sepia.wav`, `/static/music/all.wav`, `MutationObserver`, `data-theme`} {
 		if !strings.Contains(h, want) {
 			t.Fatalf("per-theme dock missing %q: %s", want, h)
 		}
 	}
 	th := musicThemesTracks(st)
-	if len(th) != 2 || len(th["dark"]) != 1 || len(th["sakura"]) != 1 {
+	if len(th) != 2 || len(th["dark"]) != 1 || len(th["sepia"]) != 1 {
 		t.Fatalf("theme tracks unexpected: %+v", th)
+	}
+	if _, ok := th["sakura"]; ok {
+		t.Fatalf("sakura theme is gone, its tracks must not be picked: %+v", th)
 	}
 	if _, ok := th["light"]; ok {
 		t.Fatalf("light should have no own tracks: %+v", th)
@@ -1211,13 +1259,13 @@ func TestMusicPerTheme(t *testing.T) {
 }
 
 func TestPlainBackgroundDropsAnim(t *testing.T) {
-	if s, auto := animStyle(Settings{"anim_style": "auto", "bg_style": "plain"}, "dark"); s != "off" || !auto {
+	if s, auto := animStyle(Settings{"anim_style": "auto", "bg_style": "plain"}); s != "off" || !auto {
 		t.Fatalf("plain bg should turn anim off in auto mode, got %q %v", s, auto)
 	}
-	if s, _ := animStyle(Settings{"anim_style": "auto", "bg_style": "station"}, "sepia"); s != "dust" {
-		t.Fatalf("sepia should use dust, got %q", s)
+	if s, _ := animStyle(Settings{"anim_style": "auto", "bg_style": "station"}); s != "orbs" {
+		t.Fatalf("station bg should use orbs, got %q", s)
 	}
-	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}, "dark"); s != "stars" {
+	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}); s != "stars" {
 		t.Fatalf("explicit choice should still win, got %q", s)
 	}
 }
