@@ -678,6 +678,62 @@ func (a *App) adminGuestbook(w http.ResponseWriter, r *http.Request) {
 	a.renderAdmin(w, r, u, "留言板", "访客留言与联系方式", "guestbook", body, r.URL.Query().Get("msg"))
 }
 
+// adminComments 是文章评论的审核页：按状态筛选、逐条通过/驳回/删除，支持批量操作。
+func (a *App) adminComments(w http.ResponseWriter, r *http.Request) {
+	u, ok := requireAdmin(a, w, r)
+	if !ok {
+		return
+	}
+	lang := langFromRequest(r)
+	only := r.URL.Query().Get("only")
+	where := ""
+	args := []any{}
+	switch only {
+	case "pending", "approved", "spam":
+		where = " WHERE c.status=?"
+		args = append(args, only)
+	}
+	q := "SELECT c.id,c.post_id,c.parent_id,c.name,c.email,c.content,c.ip,c.ip_region,c.created_at,c.status,IFNULL(p.title,'') FROM comments c LEFT JOIN posts p ON p.id=c.post_id" + where + " ORDER BY c.id DESC LIMIT 200"
+	rows, _ := a.DB.Query(q, args...)
+	var list strings.Builder
+	n := 0
+	if rows != nil {
+		for rows.Next() {
+			var x Comment
+			var title string
+			if rows.Scan(&x.ID, &x.PostID, &x.ParentID, &x.Name, &x.Email, &x.Content, &x.IP, &x.IPRegion, &x.CreatedAt, &x.Status, &title) != nil {
+				continue
+			}
+			n++
+			reply := ""
+			if x.ParentID != 0 {
+				reply = ` <span class="mini-tag">` + esc(tr(lang, "回复", "reply")) + ` #` + strconv.FormatInt(x.ParentID, 10) + `</span>`
+			}
+			postLink := `<a href="/post/` + strconv.FormatInt(x.PostID, 10) + `" target="_blank">` + esc(firstNonEmpty(title, tr(lang, "（文章已删除）", "(deleted post)"))) + `</a>`
+			ops := ""
+			if x.Status != commentApproved {
+				ops += `<form method="post" action="/admin/comments/act"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="approve"><input type="hidden" name="only" value="` + esc(only) + `"><button class="mini">` + esc(tr(lang, "通过", "Approve")) + `</button></form>`
+			}
+			if x.Status != commentSpam {
+				ops += `<form method="post" action="/admin/comments/act"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="spam"><input type="hidden" name="only" value="` + esc(only) + `"><button class="mini">` + esc(tr(lang, "驳回", "Reject")) + `</button></form>`
+			}
+			ops += `<form method="post" action="/admin/comments/act"><input type="hidden" name="id" value="` + strconv.FormatInt(x.ID, 10) + `"><input type="hidden" name="act" value="delete"><input type="hidden" name="only" value="` + esc(only) + `"><button class="mini danger" onclick="return confirm('` + esc(tr(lang, "删除这条评论及其回复？", "Delete this comment and its replies?")) + `')">` + esc(tr(lang, "删除", "Delete")) + `</button></form>`
+			list.WriteString(`<tr><td class="pick"><input type="checkbox" name="ids" value="` + strconv.FormatInt(x.ID, 10) + `" form="cmt-bulk"></td><td>` + strconv.FormatInt(x.ID, 10) + `</td><td class="cmt-name"><b>` + esc(x.Name) + `</b><i>` + postLink + `</i></td><td class="cmt-cell">` + commentTextBox(x.Content) + reply + `</td><td class="cmt-ip">` + esc(x.IP) + `<i>` + esc(adminIPRegionLang(x.IPRegion, lang)) + `</i></td><td class="cmt-time">` + esc(cutDate(x.CreatedAt)) + `</td><td><span class="cmt-state ` + x.Status + `">` + esc(commentStatusLabel(lang, x.Status)) + `</span></td><td class="ops">` + ops + `</td></tr>`)
+		}
+		rows.Close()
+	}
+	if n == 0 {
+		list.WriteString(`<tr><td colspan="9" class="empty-row">` + esc(tr(lang, "没有符合条件的评论", "No comments match this filter")) + `</td></tr>`)
+	}
+	pending := pendingCommentCount(a.DB)
+	tabs := `<div class="adm-status"><a href="/admin/comments" class="` + map[bool]string{true: "on", false: ""}[only == ""] + `">` + esc(tr(lang, "全部", "All")) + `</a><a href="/admin/comments?only=pending" class="` + map[bool]string{true: "on", false: ""}[only == "pending"] + `">` + esc(tr(lang, "待审核", "Pending")) + ` (` + strconv.Itoa(pending) + `)</a><a href="/admin/comments?only=approved" class="` + map[bool]string{true: "on", false: ""}[only == "approved"] + `">` + esc(tr(lang, "已通过", "Approved")) + `</a><a href="/admin/comments?only=spam" class="` + map[bool]string{true: "on", false: ""}[only == "spam"] + `">` + esc(tr(lang, "已驳回", "Rejected")) + `</a></div>`
+	toolbar := `<form id="cmt-bulk" method="post" action="/admin/comments/bulk" class="bulk-row"><input type="hidden" name="only" value="` + esc(only) + `"><span class="meta">` + esc(tr(lang, "勾选后批量处理：", "Select rows, then:")) + `</span><button class="mini" name="act" value="approve">` + esc(tr(lang, "批量通过", "Approve selected")) + `</button><button class="mini" name="act" value="spam">` + esc(tr(lang, "批量驳回", "Reject selected")) + `</button><button class="mini danger" name="act" value="delete" onclick="return confirm('` + esc(tr(lang, "删除所选评论及其回复？", "Delete the selected comments and their replies?")) + `')">` + esc(tr(lang, "批量删除", "Delete selected")) + `</button></form>`
+	body := `<section class="panel"><h2>` + esc(tr(lang, "评论审核", "Comment review")) + `</h2>` + tabs + toolbar +
+		`<div class="adm-table"><table class="tbl cmt-tbl"><thead><tr><th class="pick"></th><th>ID</th><th>` + esc(tr(lang, "昵称 / 文章", "Name / Post")) + `</th><th>` + esc(tr(lang, "评论内容", "Comment")) + `</th><th>IP / ` + esc(tr(lang, "属地", "Region")) + `</th><th>` + esc(tr(lang, "时间", "Time")) + `</th><th>` + esc(tr(lang, "状态", "Status")) + `</th><th>` + esc(tr(lang, "操作", "Actions")) + `</th></tr></thead><tbody>` + list.String() + `</tbody></table></div>` +
+		`<p class="meta">` + esc(tr(lang, "「先审后发」在站点设置里控制：开启时新评论默认待审核，关闭时直接显示、事后仍可驳回。删除评论会连带删除它的回复。", "Review-before-publish is a site setting: when on, new comments wait for approval; when off they appear immediately and can still be rejected later. Deleting a comment also removes its replies.")) + `</p></section>`
+	a.renderAdmin(w, r, u, "评论审核", "文章评论的通过、驳回与删除", "comments", body, r.URL.Query().Get("msg"))
+}
+
 func (a *App) adminLinkApps(w http.ResponseWriter, r *http.Request) {
 	u, ok := requireAdmin(a, w, r)
 	if !ok {
@@ -884,6 +940,9 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="guestbook_show_loc" value="1"` + checked(st["guestbook_show_loc"] == "1") + `>留言显示属地</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label>提交成功后返回首页（秒，0 表示不自动返回）<input name="form_back_sec" type="number" min="0" max="120" value="` + esc(st["form_back_sec"]) + `"></label></div>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="comments_on" value="1"` + checked(st["comments_on"] == "1") + `>文章评论</label><label class="chk"><input type="checkbox" name="comment_review" value="1"` + checked(st["comment_review"] == "1") + `>评论先审后发</label><label class="chk"><input type="checkbox" name="comment_show_loc" value="1"` + checked(st["comment_show_loc"] == "1") + `>评论显示属地</label><label>同 IP 评论间隔（秒，0 不限制）<input name="comment_wait_sec" type="number" min="0" max="3600" value="` + esc(st["comment_wait_sec"]) + `"></label></div>` +
+		`<p class="meta">评论对游客开放，昵称必填、邮箱可选且从不公开。勾选「先审后发」后新评论进入后台待审，通过才显示；不勾选则立即显示，仍可在后台驳回。</p>` +
+		`<label>评论说明<textarea name="comment_intro" rows="2">` + esc(st["comment_intro"]) + `</textarea></label>` +
 		`<label>留言板说明<textarea name="guestbook_intro" rows="2">` + esc(st["guestbook_intro"]) + `</textarea></label>` +
 		`<label>友链申请说明<textarea name="apply_intro" rows="2">` + esc(st["apply_intro"]) + `</textarea></label>` +
 		`<label>反馈建议说明<textarea name="feedback_intro" rows="2">` + esc(st["feedback_intro"]) + `</textarea></label>` +

@@ -1,4 +1,4 @@
-Applies to: **Go 2.7.0** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.0** (2026-12-10) | Site: https://aerozhao.com
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -92,7 +92,21 @@ Common query parameters:
 
 A post can expose multiple cloud-drive download items. The public site shows enabled items ordered by their sort value. If all are disabled, it shows “Downloads for this post are not available yet.” Each card shows the resource name, cloud provider, access code and notes such as version, size or archive password.
 
-### 2.3 Guestbook
+### 2.3 Comments
+
+Every post has a comment section at the bottom, open to all visitors — no account, no sign-in.
+
+1. Enter a nickname (required, shown publicly) and an email (optional, used only to notify you, never published), write 3–800 characters and press **Post comment**.
+2. If the owner turned on review-before-publishing, you will see “Your comment was submitted and will appear after review”. With review off it appears in the list right away.
+3. To answer a specific comment, press **Reply** under it: a “Replying to @name” bar appears and the text box is prefilled with `@name`. Press **Cancel reply** to drop it.
+4. Replies nest only one level: answering a reply attaches to the same top-level comment instead of indenting forever.
+5. A nickname may be followed by region and time, for example “Jiangsu · 12:41”; the owner can turn region display off.
+6. Submissions are rate limited (default one per IP every 30 seconds). If you are told it is too soon, wait a moment.
+7. Bodies are plain text: line breaks are kept, and typing `<b>` or `**bold**` shows the characters literally instead of formatting.
+
+The owner can reject or delete inappropriate comments; deleting a comment also removes its replies, so just refresh the page to see the result.
+
+### 2.4 Guestbook
 
 Open `/guestbook` from the left navigation.
 
@@ -102,7 +116,7 @@ Open `/guestbook` from the left navigation.
 - One submission per IP every 60 seconds.
 - The owner can show, hide or delete messages in the admin Guestbook page.
 
-### 2.4 Link requests
+### 2.5 Link requests
 
 Open `/apply-link` from the left navigation.
 
@@ -112,7 +126,7 @@ Open `/apply-link` from the left navigation.
 - The **Friend links** control in the top-right of the home page expands accepted sites. Each item shows a logo or initial, site name and domain; two columns on desktop, one on narrow screens, with internal scrolling for long lists and an **Apply for a link** entry at the bottom.
 - The owner reviews requests in **Link requests** and maintains accepted sites in **Friend links**.
 
-### 2.5 Feedback
+### 2.6 Feedback
 
 Open `/feedback` from the left navigation or the floating feedback tab.
 
@@ -271,6 +285,7 @@ URL import reports each result: success, skipped (same title exists) or failed w
 |---|---|
 | Feedback | View All / Pending, mark handled or delete |
 | Guestbook | View All / Hidden, show IP and region, toggle visibility or delete |
+| Comment review | Handle post comments by All / Pending / Approved / Rejected, approve, reject or delete one by one or in bulk |
 | Link requests | Review All / Pending / Approved / Rejected; approved requests become friend links |
 | Friend links | Maintain name, URL, logo, sort order and enabled state |
 
@@ -284,7 +299,7 @@ Approved link requests join Friend links automatically; withdrawing or deleting 
 | Appearance and lists | Default theme, posts per page, two/one column, friend-link note in the top-right |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
-| Interaction | Guestbook / link request / feedback switches, region display, page descriptions, success-page countdown |
+| Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown |
 
 Changes render on the public site and admin area immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 

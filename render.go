@@ -849,6 +849,7 @@ func adminNav(u *User, active string, counts map[string]int, st Settings, lang s
 		}},
 		{"运营", []item{
 			{"feedback", "/admin/feedback", "反馈建议", counts["fb"]},
+			{"comments", "/admin/comments", "评论审核", counts["cm"]},
 			{"guestbook", "/admin/guestbook", "留言板", 0},
 			{"linkapps", "/admin/link-apps", "友链申请", counts["la"]},
 			{"friends", "/admin/friends", "友情链接", 0},

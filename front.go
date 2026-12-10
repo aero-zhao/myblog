@@ -99,6 +99,14 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		pageRows = rows[start:end]
 	}
 	sum := siteSummary(a.DB, st)
+	cmtN := map[int64]int{}
+	if st["comments_on"] == "1" {
+		ids := make([]int64, 0, len(pageRows))
+		for _, p := range pageRows {
+			ids = append(ids, p.ID)
+		}
+		cmtN = commentCountMap(a.DB, ids)
+	}
 	var items strings.Builder
 	for i, p := range pageRows {
 		feat := ""
@@ -121,7 +129,12 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		if feat != "" {
 			items.WriteString(`<span class="pnew">` + esc(tr(lang, "最新", "Newest")) + `</span>`)
 		}
-		items.WriteString(`</div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span><div class="ptags">` + tagsHTML.String() + extra + `</div></div></article>`)
+		items.WriteString(`</div><h2><a href="/post/` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></h2><p class="psum">` + esc(summaryOf(p, 160)) + `</p><div class="pfoot"><span class="pwho">` + esc(p.Author) + `</span><span class="pdot"></span><span class="pdate">` + esc(cutDate(p.CreatedAt)) + `</span>` + func() string {
+			if n := cmtN[p.ID]; n > 0 {
+				return `<span class="pdot"></span><span class="pcmt">💬 ` + strconv.Itoa(n) + `</span>`
+			}
+			return ""
+		}() + `<div class="ptags">` + tagsHTML.String() + extra + `</div></div></article>`)
 	}
 	empty := ""
 	if len(pageRows) == 0 {
@@ -323,7 +336,17 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 	if atags.Len() == 0 {
 		atags.WriteString(`<span class="meta">` + esc(tr(lang, "暂无标签", "No tags")) + `</span>`)
 	}
-	body := `<article class="article-card"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span></div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="content">` + postBodyHTML(p) + `</div>` + dl.String() + related.String() + `</article><p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
+	cmtCount := 0
+	cmtSection := ""
+	if st["comments_on"] == "1" {
+		cmtCount = commentCount(a.DB, id)
+		cmtSection = a.commentsHTML(r, st, lang, *p, cmtCount)
+	}
+	cmtMeta := ""
+	if st["comments_on"] == "1" {
+		cmtMeta = `<span class="pdot"></span><a class="ameta-cmt" href="#comments">` + esc(fmt.Sprintf(tr(lang, "%d 条评论", "%d comments"), cmtCount)) + `</a>`
+	}
+	body := `<article class="article-card"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span>` + cmtMeta + `</div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="content">` + postBodyHTML(p) + `</div>` + dl.String() + related.String() + `</article>` + cmtSection + `<p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
 	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false)
 }
 
@@ -332,6 +355,85 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// commentTextBox 把纯文本评论转成安全 HTML：先转义，再把换行变成 <br>。
+func commentTextBox(s string) string {
+	return strings.ReplaceAll(esc(s), "\n", "<br>")
+}
+
+// commentItemHTML 渲染一条评论的正文部分（昵称、属地、时间、内容、回复入口），
+// 外层负责包 .cmt-main 与子回复。
+func commentItemHTML(c Comment, lang string, showLoc bool) string {
+	meta := `<time>` + esc(c.CreatedAt) + `</time>`
+	if showLoc {
+		if loc := publicIPRegion(c.IPRegion); loc != "" {
+			meta = `<span class="cmt-loc">📍 ` + esc(placeName(lang, loc)) + `</span>` + meta
+		}
+	}
+	return `<div class="cmt-top"><b>` + esc(c.Name) + `</b><div class="cmt-meta">` + meta + `</div></div>` +
+		`<p class="cmt-text">` + commentTextBox(c.Content) + `</p>` +
+		`<div class="cmt-ops"><a class="cmt-reply" href="#cmtform" data-id="` + strconv.FormatInt(c.ID, 10) + `" data-name="` + esc(c.Name) + `">` + esc(tr(lang, "回复", "Reply")) + `</a></div>`
+}
+
+// commentsHTML 渲染文章页评论区：已通过的评论按“一层回复”展示，表单支持游客直接提交。
+func (a *App) commentsHTML(r *http.Request, st Settings, lang string, p Post, count int) string {
+	var b strings.Builder
+	badge := tr(lang, "即时显示", "Shown instantly")
+	if st["comment_review"] == "1" {
+		badge = tr(lang, "先审后发", "Reviewed first")
+	}
+	b.WriteString(`<section class="cmts" id="comments"><div class="cmts-head"><div><h2>` + esc(tr(lang, "评论", "Comments")) + ` <span class="cmts-n">` + strconv.Itoa(count) + `</span></h2><p class="meta">` + esc(st["comment_intro"]) + `</p></div><span class="card-badge">` + esc(badge) + `</span></div>`)
+
+	if r.URL.Query().Get("cok") == "1" {
+		b.WriteString(`<p class="form-flash ok">` + esc(tr(lang, "评论已发布，感谢补充。", "Your comment is live. Thanks for adding to the post.")) + `</p>`)
+	}
+	if r.URL.Query().Get("cwait") == "1" {
+		b.WriteString(`<p class="form-flash ok">` + esc(tr(lang, "评论已提交，审核通过后显示。", "Comment submitted; it will appear after review.")) + `</p>`)
+	}
+	if e := r.URL.Query().Get("cerr"); e != "" {
+		b.WriteString(`<p class="form-flash bad">` + esc(uiText(lang, e)) + `</p>`)
+	}
+
+	b.WriteString(`<form method="post" action="/post/` + strconv.FormatInt(p.ID, 10) + `/comment" class="cmt-form" id="cmtform">`)
+	b.WriteString(`<input type="hidden" name="parent" id="cmt-parent" value="0">`)
+	b.WriteString(`<p class="cmt-reply-tip" id="cmt-reply-tip" hidden>` + esc(tr(lang, "正在回复", "Replying to")) + ` <b id="cmt-reply-name"></b><button type="button" class="cmt-cancel" id="cmt-reply-cancel">` + esc(tr(lang, "取消回复", "Cancel reply")) + `</button></p>`)
+	b.WriteString(`<div class="field-grid"><label class="field"><span>` + esc(tr(lang, "昵称", "Name")) + ` <em>` + esc(tr(lang, "必填", "required")) + `</em></span><input name="name" maxlength="30" required placeholder="` + esc(tr(lang, "怎么称呼你", "What should we call you?")) + `"></label>`)
+	b.WriteString(`<label class="field"><span>` + esc(tr(lang, "邮箱", "Email")) + ` <em>` + esc(tr(lang, "可选，不公开", "optional, never shown")) + `</em></span><input name="email" type="email" maxlength="80" placeholder="` + esc(tr(lang, "用于回复时@你，不会展示", "Used only to reach you, never shown")) + `"></label></div>`)
+	b.WriteString(`<div class="cmt-hp" aria-hidden="true"><label>` + esc(tr(lang, "网址", "Website")) + `<input name="website" tabindex="-1" autocomplete="off"></label></div>`)
+	b.WriteString(`<label class="field"><span>` + esc(tr(lang, "评论内容", "Comment")) + ` <em>` + esc(tr(lang, "3–800 字", "3–800 characters")) + `</em></span><textarea name="content" rows="5" maxlength="800" required placeholder="` + esc(tr(lang, "写下你的疑问、补充或纠错，尽量带上环境与版本信息", "Share a question, addition or correction — include your environment and versions")) + `"></textarea></label>`)
+	b.WriteString(`<div class="form-foot"><span class="form-hint">` + esc(tr(lang, "支持纯文本，换行会保留；请勿发布广告或无关内容。", "Plain text only, line breaks are kept. No ads or unrelated content.")) + `</span><button class="btn" type="submit">` + esc(tr(lang, "发表评论", "Post comment")) + `</button></div></form>`)
+
+	items := approvedComments(a.DB, p.ID)
+	showLoc := st["comment_show_loc"] == "1"
+	var tops []Comment
+	children := map[int64][]Comment{}
+	for _, c := range items {
+		if c.ParentID == 0 {
+			tops = append(tops, c)
+			continue
+		}
+		children[c.ParentID] = append(children[c.ParentID], c)
+	}
+	b.WriteString(`<div class="cmt-list">`)
+	if len(tops) == 0 {
+		b.WriteString(`<div class="empty-state"><span>💬</span><b>` + esc(tr(lang, "还没有评论", "No comments yet")) + `</b><p>` + esc(tr(lang, "第一个留言的人，通常也是第一个踩坑的人。", "Be the first to comment — you are probably the first to hit this issue too.")) + `</p></div>`)
+	}
+	for i := len(tops) - 1; i >= 0; i-- {
+		c := tops[i]
+		b.WriteString(`<article class="cmt" id="c` + strconv.FormatInt(c.ID, 10) + `"><span class="cmt-ava">` + esc(firstGlyph(c.Name)) + `</span><div class="cmt-main">` + commentItemHTML(c, lang, showLoc))
+		if kids := children[c.ID]; len(kids) > 0 {
+			b.WriteString(`<div class="cmt-replies">`)
+			for _, k := range kids {
+				b.WriteString(`<div class="cmt cmt-sub" id="c` + strconv.FormatInt(k.ID, 10) + `"><span class="cmt-ava sub">` + esc(firstGlyph(k.Name)) + `</span><div class="cmt-main">` + commentItemHTML(k, lang, showLoc) + `</div></div>`)
+			}
+			b.WriteString(`</div>`)
+		}
+		b.WriteString(`</div></article>`)
+	}
+	b.WriteString(`</div></section>`)
+	b.WriteString(`<script>(function(){var f=document.getElementById("cmtform");if(!f)return;var p=f.querySelector("#cmt-parent"),tip=document.getElementById("cmt-reply-tip"),nm=document.getElementById("cmt-reply-name"),ta=f.querySelector("textarea");var links=document.querySelectorAll(".cmt-reply");for(var i=0;i<links.length;i++){links[i].addEventListener("click",function(e){e.preventDefault();p.value=this.getAttribute("data-id");nm.textContent="@" + this.getAttribute("data-name");tip.hidden=false;if(ta){ta.focus();if(ta.scrollIntoView)ta.scrollIntoView({block:"center",behavior:"smooth"});}});}var c=document.getElementById("cmt-reply-cancel");if(c){c.addEventListener("click",function(){p.value="0";tip.hidden=true;nm.textContent="";});}})();</script>`)
+	return b.String()
 }
 
 func (a *App) visitMapPage(w http.ResponseWriter, r *http.Request) {

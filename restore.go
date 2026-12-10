@@ -912,14 +912,14 @@ func (a *App) initializeContentData(purgeUploads bool) (int64, error) {
 		_ = tx.Rollback()
 		return 0, err
 	}
-	tables := []string{"posts", "links", "post_perms", "guestbook", "link_apps", "feedback", "access_log"}
+	tables := []string{"posts", "links", "post_perms", "guestbook", "comments", "link_apps", "feedback", "access_log"}
 	for _, table := range tables {
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {
 			_ = tx.Rollback()
 			return 0, fmt.Errorf("清理 %s 失败：%w", table, err)
 		}
 	}
-	if _, err := tx.Exec("DELETE FROM sqlite_sequence WHERE name IN ('posts','links','post_perms','guestbook','link_apps','feedback','access_log')"); err != nil {
+	if _, err := tx.Exec("DELETE FROM sqlite_sequence WHERE name IN ('posts','links','post_perms','guestbook','comments','link_apps','feedback','access_log')"); err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}

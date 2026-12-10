@@ -20,6 +20,10 @@ import (
 
 func (a *App) handlePost(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/post/") && strings.HasSuffix(path, "/comment") {
+		a.postComment(w, r)
+		return
+	}
 	switch path {
 	case "/feedback":
 		a.postFeedback(w, r)
@@ -114,6 +118,78 @@ func (a *App) postGuestbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/submitted?kind=guestbook", http.StatusSeeOther)
+}
+
+// postComment 处理文章评论提交。游客可直接评论：昵称必填、邮箱可选且不公开，
+// 是否先审后发由站点设置决定；带蜜罐字段的提交按垃圾保存，不提示成功。
+func (a *App) postComment(w http.ResponseWriter, r *http.Request) {
+	st := getSettings(a.DB)
+	raw := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/post/"), "/comment")
+	postID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || st["comments_on"] != "1" {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := findPost(a.DB, postID)
+	if err != nil || p.Published != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	back := "/post/" + strconv.FormatInt(postID, 10)
+	fail := func(msg string) {
+		http.Redirect(w, r, back+"?cerr="+urlq(msg)+"#comments", http.StatusSeeOther)
+	}
+	_ = r.ParseForm()
+	ip := clientIP(a.Cfg, r, st)
+	wait, _ := strconv.Atoi(st["comment_wait_sec"])
+	if wait < 0 {
+		wait = 30
+	}
+	if wait > 3600 {
+		wait = 3600
+	}
+	if wait > 0 && a.tooSoon("comments", ip, wait) {
+		fail(fmt.Sprintf("同一 IP %d 秒内只能评论一次，请稍后再试", wait))
+		return
+	}
+	name := truncate(strings.TrimSpace(r.FormValue("name")), 30)
+	email := truncate(strings.TrimSpace(r.FormValue("email")), 80)
+	content := commentTextPlain(r.FormValue("content"))
+	if len([]rune(name)) < 1 {
+		fail("昵称必填")
+		return
+	}
+	if n := len([]rune(content)); n < 3 || n > 800 {
+		fail("评论内容需在 3–800 字之间")
+		return
+	}
+	if email != "" && (!strings.Contains(email, "@") || !strings.Contains(email, ".")) {
+		fail("邮箱格式不正确，或留空")
+		return
+	}
+	parent, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("parent")), 10, 64)
+	parent, okParent := resolveCommentParent(a.DB, postID, parent)
+	if !okParent {
+		fail("回复的评论不存在")
+		return
+	}
+	status := commentApproved
+	if st["comment_review"] == "1" {
+		status = commentPending
+	}
+	if strings.TrimSpace(r.FormValue("website")) != "" {
+		status = commentSpam
+	}
+	if _, err := a.DB.Exec("INSERT INTO comments(post_id,parent_id,name,email,content,ip,ua,ip_region,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+		postID, parent, name, email, content, ip, truncate(r.UserAgent(), 300), lookupIPRegion(ip), status, nowStr()); err != nil {
+		fail("保存失败，请稍后重试")
+		return
+	}
+	if status == commentApproved {
+		http.Redirect(w, r, back+"?cok=1#comments", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, back+"?cwait=1#comments", http.StatusSeeOther)
 }
 
 func (a *App) postApplyLink(w http.ResponseWriter, r *http.Request) {
@@ -276,6 +352,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.toggleGuestbook(w, r, u)
 	case "/admin/guestbook/delete":
 		a.deleteGuestbook(w, r, u)
+	case "/admin/comments/act":
+		a.commentAct(w, r, u)
+	case "/admin/comments/bulk":
+		a.commentBulk(w, r, u)
 	case "/admin/link-app/act":
 		a.actLinkApp(w, r, u)
 	case "/admin/link-app/delete":
@@ -326,7 +406,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "page_size", "list_cols", "contact_email", "contact_qq", "contact_wechat", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -367,6 +447,16 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 			v = strconv.Itoa(n)
 		}
+		if k == "comment_wait_sec" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				n = 30
+			}
+			if n > 3600 {
+				n = 3600
+			}
+			v = strconv.Itoa(n)
+		}
 		if k == "weather_lat" || k == "weather_lon" {
 			if _, err := strconv.ParseFloat(v, 64); err != nil {
 				continue
@@ -382,7 +472,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"
@@ -981,6 +1071,77 @@ func (a *App) deleteGuestbook(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	_, _ = a.DB.Exec("DELETE FROM guestbook WHERE id=?", id)
 	http.Redirect(w, r, "/admin/guestbook?msg="+urlq("已删除"), http.StatusSeeOther)
+}
+
+// commentBack 回到评论审核页，保留原来的筛选条件。
+func commentBack(w http.ResponseWriter, r *http.Request, only, msg string) {
+	target := "/admin/comments?msg=" + urlq(msg)
+	if only != "" && only != "all" {
+		target += "&only=" + urlq(only)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (a *App) commentAct(w http.ResponseWriter, r *http.Request, u *User) {
+	if !a.adminAllowed(u) {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要登录权限"), http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	only := r.FormValue("only")
+	switch r.FormValue("act") {
+	case "approve":
+		_, _ = a.DB.Exec("UPDATE comments SET status='approved' WHERE id=?", id)
+		commentBack(w, r, only, "已通过，前台已显示")
+	case "spam":
+		_, _ = a.DB.Exec("UPDATE comments SET status='spam' WHERE id=?", id)
+		commentBack(w, r, only, "已驳回，前台不再显示")
+	case "delete":
+		var parentID int64
+		_ = a.DB.QueryRow("SELECT parent_id FROM comments WHERE id=?", id).Scan(&parentID)
+		_, _ = a.DB.Exec("DELETE FROM comments WHERE id=? OR parent_id=?", id, id)
+		commentBack(w, r, only, "已删除")
+	default:
+		commentBack(w, r, only, "未知操作")
+	}
+}
+
+func (a *App) commentBulk(w http.ResponseWriter, r *http.Request, u *User) {
+	if !a.adminAllowed(u) {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要登录权限"), http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	only := r.FormValue("only")
+	act := r.FormValue("act")
+	ids := r.Form["ids"]
+	n := 0
+	for _, raw := range ids {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		switch act {
+		case "approve":
+			if _, err := a.DB.Exec("UPDATE comments SET status='approved' WHERE id=?", id); err == nil {
+				n++
+			}
+		case "spam":
+			if _, err := a.DB.Exec("UPDATE comments SET status='spam' WHERE id=?", id); err == nil {
+				n++
+			}
+		case "delete":
+			if _, err := a.DB.Exec("DELETE FROM comments WHERE id=? OR parent_id=?", id, id); err == nil {
+				n++
+			}
+		}
+	}
+	label := map[string]string{"approve": "已通过", "spam": "已驳回", "delete": "已删除"}[act]
+	if label == "" {
+		label = "已处理"
+	}
+	commentBack(w, r, only, label+" "+strconv.Itoa(n)+" 条")
 }
 
 func (a *App) actLinkApp(w http.ResponseWriter, r *http.Request, u *User) {

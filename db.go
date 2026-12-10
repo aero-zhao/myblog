@@ -98,6 +98,21 @@ type Guestbook struct {
 	Visible   int
 }
 
+// Comment 是文章下的访客评论。ParentID 为 0 表示顶层评论，否则指向同一篇文章下的顶层评论。
+type Comment struct {
+	ID        int64
+	PostID    int64
+	ParentID  int64
+	Name      string
+	Email     string
+	Content   string
+	IP        string
+	IPRegion  string
+	UA        string
+	Status    string
+	CreatedAt string
+}
+
 type LinkApp struct {
 	ID        int64
 	Name      string
@@ -163,6 +178,9 @@ CREATE TABLE IF NOT EXISTS cats (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT 
 CREATE TABLE IF NOT EXISTS links (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,name TEXT NOT NULL,provider TEXT DEFAULT '',url TEXT DEFAULT '',code TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS friends (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',sort INTEGER DEFAULT 0,enabled INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS guestbook (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',contact TEXT DEFAULT '',content TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',ip_region TEXT DEFAULT '',created_at TEXT DEFAULT '',visible INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,parent_id INTEGER DEFAULT 0,name TEXT DEFAULT '',email TEXT DEFAULT '',content TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',ip_region TEXT DEFAULT '',status TEXT DEFAULT 'pending',created_at TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id,status,id);
+CREATE INDEX IF NOT EXISTS idx_comments_status ON comments(status,id DESC);
 CREATE TABLE IF NOT EXISTS link_apps (id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT DEFAULT '',url TEXT DEFAULT '',logo TEXT DEFAULT '',note TEXT DEFAULT '',contact TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',status TEXT DEFAULT 'pending');
 CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT DEFAULT 'suggest',content TEXT NOT NULL,contact TEXT DEFAULT '',page TEXT DEFAULT '',ip TEXT DEFAULT '',ua TEXT DEFAULT '',created_at TEXT DEFAULT '',handled INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS post_perms (id INTEGER PRIMARY KEY AUTOINCREMENT,post_id INTEGER NOT NULL,user_id INTEGER NOT NULL,granted_by INTEGER DEFAULT 0,created_at TEXT DEFAULT '');
@@ -233,6 +251,11 @@ UC网盘
 	"feedback_on":        "1",
 	"guestbook_on":       "1",
 	"guestbook_show_loc": "1",
+	"comments_on":        "1",
+	"comment_review":     "1",
+	"comment_show_loc":   "1",
+	"comment_wait_sec":   "30",
+	"comment_intro":      "文章相关的疑问、补充或纠错都可以写在这里。昵称会公开展示，邮箱只用来看回复通知，不会出现在页面上。",
 	"link_apply_on":      "1",
 	"form_back_sec":      "5",
 	"guestbook_intro":    "写下问题、建议或想说的话。昵称会公开展示，联系方式只给站长看。",

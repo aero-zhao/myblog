@@ -269,6 +269,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminFeedback(w, r)
 	case path == "/admin/guestbook":
 		a.adminGuestbook(w, r)
+	case path == "/admin/comments":
+		a.adminComments(w, r)
 	case path == "/admin/link-apps":
 		a.adminLinkApps(w, r)
 	case path == "/admin/users":
@@ -690,6 +692,7 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM link_apps WHERE status='pending'").Scan(&la)
 	_ = a.DB.QueryRow("SELECT COUNT(*) FROM posts WHERE deleted_at<>''").Scan(&trash)
 	counts["pend"], counts["fb"], counts["la"], counts["trash"] = pend, fb, la, trash
+	counts["cm"] = pendingCommentCount(a.DB)
 	lang := langFromRequest(r)
 	title = localizeText(lang, title)
 	sub = localizeText(lang, sub)

@@ -1,4 +1,4 @@
-Applies to: **Go 2.7.0** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.0** (2026-12-10) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -56,7 +56,7 @@ The left navigation has five groups:
 |---|---|
 | Content | Posts, New post, Import posts, Categories, Trash |
 | Account | Users, Groups, Permissions, Account security |
-| Operations | Feedback, Guestbook, Link requests, Friend links, Analytics |
+| Operations | Feedback, Guestbook, Comment review, Link requests, Friend links, Analytics |
 | Site | Site settings, IP database, System & services, Logs, Backup & migration |
 | Help | Manual Center (User, Admin and Deployment manuals) |
 
@@ -166,6 +166,28 @@ Groups label accounts for team or responsibility management. A group does not gr
 - Withdrawing or deleting an approved link request hides the matching friend link.
 - Deleted interaction content cannot be restored; confirm there is nothing left to answer first.
 
+### Comment review
+
+**Operations → Comment review** handles visitor comments on posts. No sign-up is required: a visitor enters a nickname (required), an email (optional, never published) and the comment body.
+
+1. Four tabs on top: All / Pending (N) / Approved / Rejected. The number is the current pending count and matches the badge in the left navigation.
+2. Each row shows the nickname, the post, the comment text, IP and region, time and status. Replies carry a "reply #id" tag so you can see the context.
+3. Per row: **Approve** publishes a pending comment, **Reject** takes it offline but keeps the record, **Delete** removes it for good (together with its replies).
+4. Bulk: tick the checkboxes and use **Approve selected / Reject selected / Delete selected** above the table.
+5. A wrong call is easy to undo — open the Rejected tab and approve it again.
+
+Whether comments need approval comes from **Site settings → Interaction**:
+
+| Setting | Effect |
+|---|---|
+| Post comments | Off hides the comment section on every post; already submitted comments stay in the admin area |
+| Review before publishing | On: new comments are pending and invisible to visitors. Off: they appear at once and can still be rejected later |
+| Show comment region | Prints the IP region after the nickname, e.g. "Jiangsu" or "Beijing" |
+| Comment interval per IP | Minimum seconds between two submissions from the same IP, default 30; 0 disables it, raise it if you get flooded |
+| Comment intro | The hint text at the top of the comment section |
+
+Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is shown literally, so nobody can inject a script. When the hidden honeypot field is filled, the submission is stored as rejected and never reaches the pending queue.
+
 ## 6. Site settings
 
 | Group | Main items |
@@ -174,7 +196,7 @@ Groups label accounts for team or responsibility management. A group does not gr
 | Appearance and lists | Default theme, page background, posts per page, two/one column, friend-link note in the top-right |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
-| Interaction | Guestbook / link request / feedback switches, region display, page descriptions, success-page countdown |
+| Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown, per-IP comment interval |
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
