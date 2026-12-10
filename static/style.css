@@ -234,6 +234,27 @@ body.admin-mode .foot{display:none}
 .union-preview{margin:4px 0 10px}
 .union-preview img{display:block;width:140px;height:auto;border-radius:8px;object-fit:contain;
   border:1px solid var(--line2);background:var(--panel2)}
+/* 联系方式二维码：后台直接上传，选图即生效 */
+#contact-qr{margin-top:18px}
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:12px;max-width:760px}
+.qr-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);
+  border-radius:14px;background:var(--panel2)}
+.qr-thumb{width:100%;max-width:190px;aspect-ratio:1 / 1;border-radius:12px;overflow:hidden;
+  border:1px solid var(--line2);background:#fff;display:flex;align-items:center;justify-content:center}
+.qr-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.qr-thumb.is-empty{background:transparent;border-style:dashed;color:var(--muted);font-size:12px}
+.qr-head{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--title)}
+.qr-state{font-style:normal;font-size:11px;padding:1px 8px;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted)}
+.qr-state.is-on{color:var(--ok,#1f8a5b);border-color:rgba(31,138,91,.42);background:rgba(31,138,91,.12)}
+.qr-hint{margin:0;font-size:12px;line-height:1.6;color:var(--muted)}
+.qr-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.qr-pick{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;
+  padding:7px 13px;border-radius:9px;border:1px dashed var(--line2);font-size:12px;
+  color:var(--text);cursor:pointer}
+.qr-pick:hover{border-color:var(--accent);color:var(--accent)}
+.qr-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.qr-clear{margin:0}
 .adm-brand a{display:block}
 .adm-brand b{display:block;font-size:15px;color:var(--title);line-height:1.4;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

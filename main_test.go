@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1217,5 +1219,132 @@ func TestPlainBackgroundDropsAnim(t *testing.T) {
 	}
 	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}, "dark"); s != "stars" {
 		t.Fatalf("explicit choice should still win, got %q", s)
+	}
+}
+
+func TestQRSettingKeyMapping(t *testing.T) {
+	cases := map[string]string{"wechat": "contact_wechat_qr", "qq": "contact_qq_qr", "": "", "site_title": "", "contact_dock": ""}
+	for kind, want := range cases {
+		if got, _ := qrSettingKey(kind); got != want {
+			t.Fatalf("qrSettingKey(%q) = %q, want %q", kind, got, want)
+		}
+	}
+}
+
+func TestQRUploadPanelRendersDedicatedForms(t *testing.T) {
+	off := qrUploadPanel(Settings{})
+	for _, want := range []string{"/admin/contact/qr", `name="kind" value="wechat"`, `name="kind" value="qq"`, "未上传", "联系方式二维码", "contact-qr"} {
+		if !strings.Contains(off, want) {
+			t.Fatalf("qr panel missing %q: %s", want, off)
+		}
+	}
+	if strings.Contains(off, "/admin/contact/qr/remove") {
+		t.Fatalf("empty panel should not offer a clear button: %s", off)
+	}
+	on := qrUploadPanel(Settings{"contact_wechat_qr": "/static/uploads/wx.png", "contact_qq_qr": "https://cdn.example.com/qq.png"})
+	if !strings.Contains(on, `src="/static/uploads/wx.png"`) || !strings.Contains(on, `src="https://cdn.example.com/qq.png"`) {
+		t.Fatalf("panel should preview current QR images: %s", on)
+	}
+	if !strings.Contains(on, "/admin/contact/qr/remove") || !strings.Contains(on, "已启用") {
+		t.Fatalf("panel should offer clear action when set: %s", on)
+	}
+}
+
+func TestAdminContactQRUploadReplacesAndRemovesFile(t *testing.T) {
+	dir := t.TempDir()
+	uploads := filepath.Join(dir, "uploads")
+	if err := os.MkdirAll(uploads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openDB(filepath.Join(dir, "qr-test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := initDB(db); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{DB: db, Cfg: Config{UploadDir: uploads, MaxUploadSize: 2 << 20}}
+	admin := &User{ID: 1, Role: "admin"}
+
+	post := func(kind string, payload []byte) *httptest.ResponseRecorder {
+		body := &bytes.Buffer{}
+		mw := multipart.NewWriter(body)
+		_ = mw.WriteField("kind", kind)
+		fw, err := mw.CreateFormFile("file", "qr.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+		_ = mw.Close()
+		r := httptest.NewRequest("POST", "http://example.com/admin/contact/qr", body)
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		w := httptest.NewRecorder()
+		a.adminContactQR(w, r, admin)
+		return w
+	}
+
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{7}, 64)...)
+	if w := post("wechat", png); w.Code != http.StatusSeeOther {
+		t.Fatalf("upload status = %d", w.Code)
+	}
+	first := getSettings(db)["contact_wechat_qr"]
+	if !strings.HasPrefix(first, "/static/uploads/") {
+		t.Fatalf("wechat qr setting = %q", first)
+	}
+	firstFile := filepath.Join(uploads, filepath.Base(first))
+	if _, err := os.Stat(firstFile); err != nil {
+		t.Fatalf("uploaded file missing: %v", err)
+	}
+
+	post("wechat", png)
+	second := getSettings(db)["contact_wechat_qr"]
+	if second == first {
+		t.Fatal("re-upload should point the setting at the new file")
+	}
+	if _, err := os.Stat(firstFile); err == nil {
+		t.Fatal("previous QR file should be deleted after replacement")
+	}
+
+	// 外链二维码不允许被本地清理逻辑误删
+	_ = setSetting(db, "contact_qq_qr", "https://cdn.example.com/qq.png")
+	r := httptest.NewRequest("POST", "http://example.com/admin/contact/qr/remove", strings.NewReader("kind=qq"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	a.adminContactQRRemove(w, r, admin)
+	if v := getSettings(db)["contact_qq_qr"]; v != "" {
+		t.Fatalf("qq qr should be cleared, got %q", v)
+	}
+
+	// 只有管理员能改
+	r2 := httptest.NewRequest("POST", "http://example.com/admin/contact/qr/remove", strings.NewReader("kind=wechat"))
+	r2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w2 := httptest.NewRecorder()
+	a.adminContactQRRemove(w2, r2, &User{ID: 2, Role: "editor"})
+	if v := getSettings(db)["contact_wechat_qr"]; v == "" {
+		t.Fatal("editor must not clear admin-only contact QR")
+	}
+}
+
+func TestAdminSettingsPageHasQRUploadCard(t *testing.T) {
+	src, err := os.ReadFile("admin_pages.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(src)
+	if strings.Contains(code, `name="contact_wechat_file"`) || strings.Contains(code, `name="contact_qq_file"`) {
+		t.Fatal("legacy QR file inputs inside the main settings form should be gone")
+	}
+	if !strings.Contains(code, "qrUploadPanel(st)") {
+		t.Fatal("settings page should append the dedicated QR upload panel")
+	}
+	html := qrUploadPanel(Settings{})
+	if !strings.Contains(html, `id="contact-qr"`) || !strings.Contains(html, `action="/admin/contact/qr"`) {
+		t.Fatalf("QR panel should post to its own endpoint: %s", html)
+	}
+	if !strings.Contains(html, "f.form.submit()") {
+		t.Fatal("QR panel should upload as soon as a file is chosen")
 	}
 }

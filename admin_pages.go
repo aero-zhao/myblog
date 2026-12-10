@@ -940,14 +940,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	if v := normLogo(st["site_logo"]); v != "" {
 		logoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前 Logo"></div>`
 	}
-	wxQRPreview := `<p class="meta">未上传微信二维码，右侧联系栏只显示微信号。</p>`
-	if v := normLogo(st["contact_wechat_qr"]); v != "" {
-		wxQRPreview = `<div class="union-preview"><img src="` + esc(v) + `" alt="微信二维码"></div>`
-	}
-	qqQRPreview := `<p class="meta">未上传 QQ 二维码，右侧联系栏只显示 QQ 号。</p>`
-	if v := normLogo(st["contact_qq_qr"]); v != "" {
-		qqQRPreview = `<div class="union-preview"><img src="` + esc(v) + `" alt="QQ 二维码"></div>`
-	}
+	qrPanel := qrUploadPanel(st)
 	body := `<form method="post" action="/admin/settings" class="panel form" enctype="multipart/form-data"><h2>站点设置</h2>` +
 		`<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
 		`<label>首页站长自述<textarea name="site_about" rows="6">` + esc(st["site_about"]) + `</textarea></label>` +
@@ -967,10 +960,8 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<label class="chk"><input type="checkbox" name="music_autoplay" value="1"` + checked(st["music_autoplay"] == "1") + `>进站尝试自动播放（浏览器通常会拦截，需要访客点一下圆钮）</label>` +
 		`<p class="meta">音乐跟着主题走：访客切到哪套主题就播哪套曲目，正在播放时切主题会直接换曲、不中断播放；某套主题留空则用通用曲目，全空时前台不出现圆钮。地址支持站内路径（如 /static/music/xxx.mp3，文件放服务器 /opt/myblog/static/music/）或 https 外链。播放卡里的音量记在访客本地，不传服务器。</p>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>电话<input name="contact_phone" value="` + esc(st["contact_phone"]) + `" placeholder="用于点按拨号"></label><label>QQ 号<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信号<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label></div>` +
-		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="https:// 或 /static/uploads/..."></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="留空则显示 QQ 号"></label><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
-		`<label>上传微信二维码<input type="file" name="contact_wechat_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + wxQRPreview +
-		`<label>上传 QQ 二维码<input type="file" name="contact_qq_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + qqQRPreview +
-		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock.")) + `</p>` +
+		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
+		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。二维码图片见页面下方「联系方式二维码」卡片，选完图立即上传生效。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock. Upload QR images in the dedicated card below.")) + `</p>` +
 		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
 		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="union_badge" value="1"` + checked(st["union_badge"] == "1") + `>页脚联盟标识</label><label>联盟标识链接<input name="union_url" value="` + esc(st["union_url"]) + `" placeholder="https://"></label><label>联盟标识图片地址<input name="union_img" value="` + esc(st["union_img"]) + `" placeholder="/static/union-badge.png"></label></div>` +
@@ -994,7 +985,41 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label>限流（次/分钟/IP）<input name="sec_rate" type="number" value="` + esc(st["sec_rate"]) + `"></label><label>超限封禁（分钟）<input name="sec_ban_min" type="number" value="` + esc(st["sec_ban_min"]) + `"></label><label>访问日志保留天数<input name="access_keep_days" type="number" value="` + esc(st["access_keep_days"]) + `"></label></div>` +
 		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` + logoPreview +
 		`<button class="btn" type="submit">保存设置</button></form>`
+	body += qrPanel
 	a.renderAdmin(w, r, u, "站点设置", "站点信息、主题、安全与开关", "settings", body, r.URL.Query().Get("msg"))
+}
+
+// qrUploadPanel 联系方式二维码：单独一块、单独表单，选完图直接提交，不依赖整页保存。
+func qrUploadPanel(st Settings) string {
+	card := func(kind, label, value, hint string) string {
+		img := normLogo(value)
+		thumb := `<div class="qr-thumb is-empty"><span>未上传</span></div>`
+		state := `<em class="qr-state">未配置</em>`
+		clear := ""
+		if img != "" {
+			thumb = `<div class="qr-thumb"><img src="` + esc(img) + `" alt="` + esc(label) + `二维码"></div>`
+			state = `<em class="qr-state is-on">已启用</em>`
+			clear = `<form method="post" action="/admin/contact/qr/remove" class="qr-clear" onsubmit="return confirm('清除` + esc(label) + `二维码？右侧联系栏会改为只显示号码。')"><input type="hidden" name="kind" value="` + esc(kind) + `"><button class="mini danger" type="submit">清除</button></form>`
+		}
+		return `<div class="qr-card">` +
+			thumb +
+			`<div class="qr-head"><strong>` + esc(label) + `二维码</strong>` + state + `</div>` +
+			`<p class="qr-hint">` + esc(hint) + `</p>` +
+			`<form method="post" action="/admin/contact/qr" enctype="multipart/form-data" class="qr-form">` +
+			`<input type="hidden" name="kind" value="` + esc(kind) + `">` +
+			`<label class="qr-pick"><input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp" required><span>选择图片</span></label>` +
+			`<button class="btn mini" type="submit">上传</button>` +
+			`</form>` + clear +
+			`</div>`
+	}
+	return `<div class="panel form" id="contact-qr"><h2>联系方式二维码</h2>` +
+		`<p class="meta">直接选一张二维码图片就会自动上传并立刻生效，不用再点整页的「保存设置」；上传后会替换上面填的二维码地址，重复上传会覆盖旧图并删掉旧文件。建议 400×400 以上的正方形 PNG（微信绿底或 QQ 蓝底原图即可），单张不超过 2MB。</p>` +
+		`<div class="qr-grid">` +
+		card("wechat", "微信", st["contact_wechat_qr"], "访客在右侧联系栏悬停微信图标时展开。") +
+		card("qq", "QQ", st["contact_qq_qr"], "没传二维码时联系栏显示 QQ 号，传了就直接展示二维码。") +
+		`</div>` +
+		`<script>(function(){var fs=document.querySelectorAll('.qr-form input[type=file]');for(var i=0;i<fs.length;i++){(function(f){f.addEventListener('change',function(){if(f.files&&f.files.length){f.form.submit();}});})(fs[i]);}})();</script>` +
+		`</div>`
 }
 
 func selected(v bool) string {

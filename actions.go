@@ -256,6 +256,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	switch path {
 	case "/admin/settings":
 		a.saveSettings(w, r, u)
+	case "/admin/contact/qr":
+		a.adminContactQR(w, r, u)
+	case "/admin/contact/qr/remove":
+		a.adminContactQRRemove(w, r, u)
 	case "/admin/themes/upload":
 		a.saveSkinUpload(w, r, u)
 	case "/admin/themes/action":
@@ -512,18 +516,115 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	} else if v := strings.TrimSpace(r.FormValue("site_logo")); v != "" {
 		_ = setSetting(a.DB, "site_logo", normLogo(v))
 	}
-	// 联系二维码上传到本站 uploads，覆盖上面填写的图片地址
-	if path, err := a.saveUpload(r, "contact_wechat_file"); err == nil && path != "" {
-		_ = setSetting(a.DB, "contact_wechat_qr", path)
-	}
-	if path, err := a.saveUpload(r, "contact_qq_file"); err == nil && path != "" {
-		_ = setSetting(a.DB, "contact_qq_qr", path)
-	}
+	// 微信 / QQ 二维码改由「联系方式二维码」卡片单独上传（/admin/contact/qr），
+	// 选完图立即保存生效，不再依赖这整张表单的保存按钮。
 	// 联盟标识图上传到本站 uploads，覆盖上面填写的图片地址
 	if path, err := a.saveUpload(r, "union_file"); err == nil && path != "" {
 		_ = setSetting(a.DB, "union_img", path)
 	}
 	http.Redirect(w, r, "/admin/settings?msg="+urlq("设置已保存"), http.StatusSeeOther)
+}
+
+// qrSettingKey 把上传卡片的 kind 映射到设置项，避免前端随便传键名改到别的设置。
+func qrSettingKey(kind string) (key, label string) {
+	switch kind {
+	case "wechat":
+		return "contact_wechat_qr", "微信"
+	case "qq":
+		return "contact_qq_qr", "QQ"
+	}
+	return "", ""
+}
+
+// uploadStillUsed 判断某张已上传图片是否还被别的设置引用（Logo、联盟标识、另一个二维码）。
+func (a *App) uploadStillUsed(path, exceptKey string) bool {
+	st := getSettings(a.DB)
+	for _, k := range []string{"site_logo", "union_img", "contact_wechat_qr", "contact_qq_qr"} {
+		if k == exceptKey {
+			continue
+		}
+		if normLogo(st[k]) == path {
+			return true
+		}
+	}
+	return false
+}
+
+// removeUploadedFile 只删本站 uploads 下自己的文件，外链地址一律不动。
+func (a *App) removeUploadedFile(path, exceptKey string) {
+	if !strings.HasPrefix(path, "/static/uploads/") || strings.Contains(path, "..") {
+		return
+	}
+	if a.uploadStillUsed(path, exceptKey) {
+		return
+	}
+	name := filepath.Base(path)
+	full := filepath.Join(a.Cfg.UploadDir, name)
+	if filepath.Dir(full) != filepath.Clean(a.Cfg.UploadDir) {
+		return
+	}
+	_ = os.Remove(full)
+}
+
+// adminContactQR 后台直接上传微信 / QQ 二维码，选完图立即写库生效。
+func (a *App) adminContactQR(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	key, label := qrSettingKey(strings.TrimSpace(r.FormValue("kind")))
+	if key == "" {
+		http.Redirect(w, r, "/admin/settings?msg="+urlq("上传类型不正确")+"#contact-qr", http.StatusSeeOther)
+		return
+	}
+	path, err := a.saveUpload(r, "file")
+	if err != nil || path == "" {
+		reason := "请选择要上传的图片"
+		if err != nil {
+			reason = uploadErrText(err)
+		}
+		http.Redirect(w, r, "/admin/settings?msg="+urlq(label+"二维码上传失败："+reason)+"#contact-qr", http.StatusSeeOther)
+		return
+	}
+	old := normLogo(getSettings(a.DB)[key])
+	_ = setSetting(a.DB, key, path)
+	if old != "" && old != path {
+		a.removeUploadedFile(old, key)
+	}
+	http.Redirect(w, r, "/admin/settings?msg="+urlq(label+"二维码已更新，前台右侧联系栏立即生效")+"#contact-qr", http.StatusSeeOther)
+}
+
+// adminContactQRRemove 清空二维码，回到只显示号码的状态。
+func (a *App) adminContactQRRemove(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	key, label := qrSettingKey(strings.TrimSpace(r.FormValue("kind")))
+	if key == "" {
+		http.Redirect(w, r, "/admin/settings?msg="+urlq("类型不正确")+"#contact-qr", http.StatusSeeOther)
+		return
+	}
+	old := normLogo(getSettings(a.DB)[key])
+	_ = setSetting(a.DB, key, "")
+	if old != "" {
+		a.removeUploadedFile(old, key)
+	}
+	http.Redirect(w, r, "/admin/settings?msg="+urlq("已清除"+label+"二维码")+"#contact-qr", http.StatusSeeOther)
+}
+
+// uploadErrText 把 saveUpload 的英文错误换成后台能直接看懂的中文提示。
+func uploadErrText(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "超过"):
+		return msg
+	case strings.Contains(msg, "只支持"):
+		return "只支持 PNG / JPG / GIF / WebP 图片"
+	case strings.Contains(msg, "no such file"):
+		return "没有收到文件，请重新选择图片"
+	}
+	return "文件读取失败，请换一张图片重试"
 }
 
 func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
