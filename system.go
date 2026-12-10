@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "2.15.1"
+const appVersion = "2.15.2"
 
 var processStart = time.Now()
 

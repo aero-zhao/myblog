@@ -1434,6 +1434,25 @@ html[data-glass="clear"] .dock-nav-a,
 html[data-glass="clear"] .rail .wpost .pcode,
 html[data-glass="clear"] .rail .winfo span { text-shadow:0 1px 6px rgba(0,0,0,.6); }
 
+/* 2.15.2：浅色 / 护眼主题下两侧仍是深色板，玻璃再透就会被浅底照片透成灰白，
+   深色板上的浅灰小字直接读不出来（樱花天空 + 浅色主题最明显）。
+   这两套主题把「更透」收紧到 92%→78%，透感还在，字立得住。 */
+@media (min-width:981px) {
+  html[data-theme="light"][data-glass="clear"] .dock,
+  html[data-theme="light"][data-glass="clear"] .rail,
+  html[data-theme="sepia"][data-glass="clear"] .dock,
+  html[data-theme="sepia"][data-glass="clear"] .rail {
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--dock) 92%,transparent) 0,
+      color-mix(in srgb,var(--dock) 86%,transparent) 42%,
+      color-mix(in srgb,var(--dock) 78%,transparent) 100%);
+  }
+  html[data-theme="light"][data-glass="clear"] .rail .widget,
+  html[data-theme="sepia"][data-glass="clear"] .rail .widget {
+    background:color-mix(in srgb,var(--dock-panel) 86%,transparent);
+  }
+}
+
 /* ===== 2.11.6 列表版式可配置：后台「列表版式」= 单列时，宽屏也强制一行一篇 ===== */
 html[data-cols="1"] .post-grid { grid-template-columns:1fr; }
 
