@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#1e2620">
 <title>{{.Title}}</title>
 {{.Favicon}}
+{{if eq .Background "orbit"}}<link rel="preload" as="image" href="/static/bg/orbit.jpg">{{else if eq .Background "station"}}<link rel="preload" as="image" href="/static/bg/station.jpg">{{else if eq .Background "atrium"}}<link rel="preload" as="image" href="/static/bg/atrium.jpg">{{else if eq .Background "stream"}}<link rel="preload" as="image" href="/static/bg/stream.jpg">{{end}}
 <link rel="stylesheet" href="/static/style.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/backgrounds.css?v={{.CSSVersion}}">

@@ -127,18 +127,11 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .dock-cat em,.dock-sec b { font-family:"Cascadia Code",Consolas,monospace; font-weight:400; }
 .dock-map { border-top:1px solid var(--dock-line); margin-top:14px; flex:0 0 auto; }
 
-/* 分类多时上下滚动等于把一半分类藏起来，宽屏改成两列铺开。 */
-@media (min-width:981px){
-  .dock-cats {
-    display:grid; grid-template-columns:1fr 1fr; gap:2px 6px;
-    align-content:start; overflow:visible; padding-right:2px;
-  }
-  .dock-cats .dock-cat {
-    padding:5px 7px; font-size:12px; min-width:0;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  }
-  .dock-cats .dock-cat em { opacity:.75; }
-}
+/* 分类固定单列：两列会把「网络/应用」这种词挤成半截，读起来更慢。 */
+.dock-cats { scrollbar-width:none; -ms-overflow-style:none; padding-right:0; }
+.dock-cats::-webkit-scrollbar { width:0; height:0; }
+.dock-cat { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.dock-cat span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* 文档页右栏：只放目录与站点信息，不再塞工具条。 */
 .rail {
@@ -177,8 +170,7 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   position:sticky; top:0; z-index:40; display:flex; align-items:center;
   justify-content:space-between; gap:18px; height:58px;
   margin:0 -40px; padding:0 40px;
-  background:color-mix(in srgb,var(--bg) 90%,transparent);
-  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  background:color-mix(in srgb,var(--bg) 96%,transparent);`n  box-shadow:0 16px 28px -20px rgba(0,0,0,.65);
   border-bottom:1px solid var(--line);
 }
 .mast-id { display:flex; align-items:center; gap:10px; min-width:0; }
@@ -733,16 +725,20 @@ body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(
    ================================================================== */
 :root {
   --r-sm:6px; --r-md:10px; --r-lg:14px;
+  /* 实底玻璃色：主题里的 --panel 半透明（.86），直接混合会让照片透到正文上 */
+  --plate:#141a27;
   --ring-a:color-mix(in srgb,#66aaff 30%,transparent);
   --ring-b:color-mix(in srgb,#ffa257 24%,transparent);
   --glass-tint:#0a1524;
 }
 html[data-theme="light"] {
+  --plate:#ffffff;
   --ring-a:color-mix(in srgb,#3f7fd0 22%,transparent);
   --ring-b:color-mix(in srgb,#c98a45 18%,transparent);
   --glass-tint:#ffffff;
 }
 html[data-theme="sepia"] {
+  --plate:#fbf3e2;
   --ring-a:color-mix(in srgb,#5c7fa8 16%,transparent);
   --ring-b:color-mix(in srgb,#b3803c 16%,transparent);
   --glass-tint:#fffaf0;
@@ -767,11 +763,12 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
   /* 正文区是一块悬在场景上的玻璃板：首屏头部直接压在场景上，正文落到磨砂板上 */
   html[data-bg]:not([data-bg="plain"]) .site-main {
     background:linear-gradient(180deg,
-      color-mix(in srgb,var(--panel) 8%,transparent) 0,
-      color-mix(in srgb,var(--panel) 40%,transparent) 240px,
-      color-mix(in srgb,var(--panel) 88%,transparent) 390px,
-      color-mix(in srgb,var(--panel) 90%,transparent));
-    backdrop-filter:blur(2px) saturate(1.04);
+      color-mix(in srgb,var(--plate) 11%,transparent) 0,
+      color-mix(in srgb,var(--plate) 26%,transparent) 110px,
+      color-mix(in srgb,var(--plate) 50%,transparent) 230px,
+      color-mix(in srgb,var(--plate) 76%,transparent) 340px,
+      color-mix(in srgb,var(--plate) 92%,transparent) 450px,
+      color-mix(in srgb,var(--plate) 99%,transparent) 560px);
     box-shadow:
       inset 1px 0 0 color-mix(in srgb,var(--line) 60%,transparent),
       inset -1px 0 0 color-mix(in srgb,var(--line) 60%,transparent);
@@ -779,10 +776,12 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
   html[data-theme="light"] .site-main,
   html[data-theme="sepia"] .site-main {
     background:linear-gradient(180deg,
-      color-mix(in srgb,var(--panel) 30%,transparent) 0,
-      color-mix(in srgb,var(--panel) 66%,transparent) 190px,
-      color-mix(in srgb,var(--panel) 92%,transparent) 330px,
-      color-mix(in srgb,var(--panel) 94%,transparent));
+      color-mix(in srgb,var(--plate) 32%,transparent) 0,
+      color-mix(in srgb,var(--plate) 48%,transparent) 110px,
+      color-mix(in srgb,var(--plate) 70%,transparent) 230px,
+      color-mix(in srgb,var(--plate) 88%,transparent) 340px,
+      color-mix(in srgb,var(--plate) 94%,transparent) 450px,
+      color-mix(in srgb,var(--plate) 98%,transparent) 560px);
   }
   html[data-theme="light"] .index-hero h1,
   html[data-theme="sepia"] .index-hero h1 { text-shadow:0 1px 20px rgba(255,255,255,.92); }
@@ -796,9 +795,10 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
   html[data-bg]:not([data-bg="plain"]) .widget,
   html[data-bg]:not([data-bg="plain"]) .panel,
   html[data-bg]:not([data-bg="plain"]) .idx-search {
-    background:color-mix(in srgb,var(--panel) 84%,transparent);
-    backdrop-filter:blur(8px) saturate(1.04);
-    box-shadow:0 16px 44px rgba(4,12,24,.10),inset 0 1px 0 color-mix(in srgb,#fff 42%,transparent);
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--plate) 92%,transparent),
+      color-mix(in srgb,var(--plate) 88%,transparent));
+    box-shadow:0 14px 36px rgba(4,12,24,.10),inset 0 1px 0 color-mix(in srgb,#fff 42%,transparent);
   }
   html[data-theme="dark"] .idx-search {
     box-shadow:0 16px 44px rgba(0,0,0,.30),inset 0 1px 0 color-mix(in srgb,#fff 8%,transparent);
@@ -806,25 +806,30 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
 }
 @media (max-width:980px) {
   html[data-bg]:not([data-bg="plain"]) .site-main {
-    background:color-mix(in srgb,var(--panel) 92%,transparent);
+    background:linear-gradient(180deg,
+      color-mix(in srgb,var(--plate) 22%,transparent) 0,
+      color-mix(in srgb,var(--plate) 52%,transparent) 150px,
+      color-mix(in srgb,var(--plate) 86%,transparent) 250px,
+      color-mix(in srgb,var(--plate) 97%,transparent) 340px,
+      color-mix(in srgb,var(--plate) 99%,transparent));
   }
   html[data-bg]:not([data-bg="plain"]) .mast { background:color-mix(in srgb,var(--bg) 94%,transparent); }
 }
 
 /* ---------- 动效 ---------- */
-@keyframes kb-rise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+@keyframes kb-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 @keyframes kb-fade { from { opacity:0; } to { opacity:1; } }
 @keyframes kb-spin { to { transform:rotate(360deg); } }
 @keyframes kb-scan { from { transform:translateY(-30vh); } to { transform:translateY(120vh); } }
-@keyframes kb-gridmove { from { background-position:0 0; } to { background-position:0 72px; } }
+@keyframes kb-gridmove { from { transform:translate3d(0,0,0); } to { transform:translate3d(0,72px,0); } }
 @keyframes kb-sweep { from { transform:translateX(-55%); } to { transform:translateX(155%); } }
 
-.index-hero { animation:kb-rise .55s cubic-bezier(.22,.7,.2,1) both; }
-.page-hero { animation:kb-rise .45s cubic-bezier(.22,.7,.2,1) both; }
+.index-hero { animation:kb-rise .42s cubic-bezier(.22,.7,.2,1) both; }
+.page-hero { animation:kb-rise .36s cubic-bezier(.22,.7,.2,1) both; }
 .pcard {
-  animation:kb-rise .5s cubic-bezier(.22,.7,.2,1) both;
-  animation-delay:calc(min(var(--row,0),7) * 40ms);
-  transition:background-color .18s ease, box-shadow .18s ease;
+  animation:kb-rise .34s cubic-bezier(.22,.7,.2,1) both;
+  animation-delay:calc(min(var(--row,0),5) * 28ms);
+  transition:background-color .14s ease;
 }
 .pcard:hover { box-shadow:inset 2px 0 0 var(--accent); }
 
@@ -854,7 +859,7 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
 /* ---------- 环境层：轨道弧 / 扫描光 / 透视网格 ---------- */
 .bg-fx i { position:absolute; display:block; pointer-events:none; opacity:0; }
 .fx-ring {
-  left:50%; top:-34vmax; width:124vmax; height:124vmax; margin-left:-62vmax;
+  left:50%; top:-30vmax; width:100vmax; height:100vmax; margin-left:-50vmax;
   border-radius:50%;
   background:conic-gradient(from 0deg,
     transparent 0 38deg, var(--ring-a) 60deg, transparent 82deg 176deg,
@@ -870,10 +875,11 @@ input,textarea,select,.btn,.mini,.pager .pg,.pager .pg-cur,
   animation:kb-scan 26s linear infinite;
 }
 .fx-grid {
-  inset:0;
+  top:-72px; bottom:-72px; left:0; right:0;
   background-image:linear-gradient(0deg,color-mix(in srgb,#8cc0ff 10%,transparent) 1px,transparent 1px);
   background-size:100% 72px;
   animation:kb-gridmove 30s linear infinite;
+  will-change:transform;
 }
 
 /* ---------- 四套「轨道站」背景 ---------- */
@@ -995,9 +1001,21 @@ html[data-bg="stream"] .dock {
 @media (max-width:760px) {
   .fx-ring,.fx-scan { display:none; }
   .fx-grid { animation:none; }
-  .pcard { animation-delay:calc(min(var(--row,0),5) * 30ms); }
+  .pcard { animation-delay:calc(min(var(--row,0),5) * 24ms); }
 }
 @media (prefers-reduced-motion:reduce) {
   .index-hero,.page-hero,.pcard,.widget,.fx-ring,.fx-scan,.fx-grid,.mast::after { animation:none !important; }
   .btn:hover,.mini:hover,.wpost:hover,.pcard:hover { transform:none; }
+}
+/* 主题包（如 aurora-glass）会给每个 .panel/.widget 加 backdrop-filter:blur(10px)。
+   滚动时每帧都要重算模糊，是「一顿一顿」的主因；2.10.1 起在照片背景上统一关掉。 */
+html[data-bg="orbit"] .panel,html[data-bg="orbit"] .widget,html[data-bg="orbit"] .card,
+html[data-bg="orbit"] .dock-panel,
+html[data-bg="station"] .panel,html[data-bg="station"] .widget,html[data-bg="station"] .card,
+html[data-bg="station"] .dock-panel,
+html[data-bg="atrium"] .panel,html[data-bg="atrium"] .widget,html[data-bg="atrium"] .card,
+html[data-bg="atrium"] .dock-panel,
+html[data-bg="stream"] .panel,html[data-bg="stream"] .widget,html[data-bg="stream"] .card,
+html[data-bg="stream"] .dock-panel {
+  -webkit-backdrop-filter:none; backdrop-filter:none;
 }

@@ -110,6 +110,16 @@ html::after {
   to   { transform: translate3d(-8vw, -4vh, 0) scale(.94); }
 }
 
+/* 照片背景（2.10+）关掉 .bg-fx 的两团漂移光斑：它们在小屏/弱机器上是纯浪费 */
+html[data-bg="orbit"] .bg-fx::before,
+html[data-bg="orbit"] .bg-fx::after,
+html[data-bg="station"] .bg-fx::before,
+html[data-bg="station"] .bg-fx::after,
+html[data-bg="atrium"] .bg-fx::before,
+html[data-bg="atrium"] .bg-fx::after,
+html[data-bg="stream"] .bg-fx::before,
+html[data-bg="stream"] .bg-fx::after { content:none; animation:none; will-change:auto; }
+
 /* 系统开了「减少动态效果」就只留静态渐变 */
 @media (prefers-reduced-motion: reduce) {
   .bg-fx::before,
