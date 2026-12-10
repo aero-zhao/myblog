@@ -990,8 +990,13 @@ func TestContactDock(t *testing.T) {
 	if got := contactDock(Settings{"contact_dock": "0", "contact_email": "a@b.com"}, "zh"); got != "" {
 		t.Fatalf("dock should be hidden when switched off, got %s", got)
 	}
-	if got := contactDock(Settings{"contact_dock": "1"}, "zh"); got != "" {
-		t.Fatalf("dock should be hidden when empty, got %s", got)
+	// 反馈入口默认开启，所以只剩它时整栏仍然渲染
+	onlyFB := contactDock(Settings{"contact_dock": "1"}, "zh")
+	if !strings.Contains(onlyFB, `href="/feedback"`) || strings.Contains(onlyFB, "mailto:") {
+		t.Fatalf("dock should keep only the feedback entry, got %s", onlyFB)
+	}
+	if got := contactDock(Settings{"contact_dock": "1", "contact_feedback": "0"}, "zh"); got != "" {
+		t.Fatalf("dock should be hidden when feedback is off and nothing else is set, got %s", got)
 	}
 	if got := phoneDigits("(010) 8888-6666"); got != "01088886666" {
 		t.Fatalf("phoneDigits = %q", got)

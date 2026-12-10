@@ -244,6 +244,7 @@ var uiEN = map[string]string{
 	"投稿审核": "Post review", "全部编辑": "All editors", "仅指定人员": "Selected users only",
 	"会话有效期（分钟）": "Session lifetime (minutes)", "无操作超时（分钟，0 关闭）": "Idle timeout (minutes; 0 = off)",
 	"留言显示属地": "Show region on messages",
+	"右侧反馈入口": "Feedback entry in the right rail",
 	"提交成功后返回首页（秒，0 表示不自动返回）": "Return home after submit (seconds; 0 = stay)",
 	"留言板说明": "Guestbook description", "友链申请说明": "Link request description",
 	"反馈建议说明": "Feedback description", "可疑路径拦截": "Block suspicious paths",

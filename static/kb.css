@@ -579,6 +579,7 @@ footer.foot .foot-item b { font-size:12.5px; font-weight:500; color:var(--text);
 footer.foot .foot-item:hover b { color:var(--accent); }
 .foot-beian { font-size:11.5px; color:var(--muted); }
 body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(--bg) !important; box-shadow:none; }
+/* 宽屏的反馈入口并进右侧栏（.cdock），旧竖排页签保持隐藏，避免两个入口打架 */
 @media(min-width:981px) { body .fb-tab { display:none; } }
 .fb-tab .fb-ic { display:none; }
 .wcal-w,.wmeta { color:var(--muted); opacity:1; }
@@ -1764,3 +1765,14 @@ html[data-theme="sepia"][data-bg="sakura"] {
     url("/static/bg/sakura.jpg");
 }
 html[data-bg="sakura"] .bg-fx { display:none; }
+
+/* ---------- 2.12.1 右侧栏反馈入口（跟在联系方式下面，图标 + 竖排文字） ---------- */
+.cdock-b.cdock-fb {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  width:38px; height:auto; padding:9px 0 8px; gap:5px;
+}
+.cdock-fb .cdock-txt {
+  writing-mode:vertical-rl; text-orientation:upright;
+  font-size:10.5px; letter-spacing:.16em; line-height:1; color:inherit; opacity:.86;
+}
+.cdock-fb:hover .cdock-txt, .cdock-fb:focus-visible .cdock-txt { opacity:1; }

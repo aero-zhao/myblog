@@ -496,7 +496,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_dock", "music_on", "music_autoplay"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "music_on", "music_autoplay"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"
