@@ -127,6 +127,19 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .dock-cat em,.dock-sec b { font-family:"Cascadia Code",Consolas,monospace; font-weight:400; }
 .dock-map { border-top:1px solid var(--dock-line); margin-top:14px; flex:0 0 auto; }
 
+/* 分类多时上下滚动等于把一半分类藏起来，宽屏改成两列铺开。 */
+@media (min-width:981px){
+  .dock-cats {
+    display:grid; grid-template-columns:1fr 1fr; gap:2px 6px;
+    align-content:start; overflow:visible; padding-right:2px;
+  }
+  .dock-cats .dock-cat {
+    padding:5px 7px; font-size:12px; min-width:0;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .dock-cats .dock-cat em { opacity:.75; }
+}
+
 /* 文档页右栏：只放目录与站点信息，不再塞工具条。 */
 .rail {
   position:static; padding:18px 0 40px; gap:0;
@@ -661,6 +674,8 @@ body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(
     justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto;
     margin:14px -14px 0; padding:0 14px 4px; max-width:none;
     scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
+    mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 26px),transparent 100%);
   }
   .idx-chips::-webkit-scrollbar { display:none; }
   .ichip { flex:0 0 auto; height:26px; font-size:11.5px; }
@@ -700,4 +715,12 @@ body .fb-tab { border-radius:2px; background:var(--title) !important; color:var(
 }
 @media(prefers-reduced-motion:reduce) {
   .read-progress i { transition:none; }
+}
+
+/* 文章里的宽表格在手机上宁可横滑，也不要把路径、命令拆成两行。 */
+.content table { width:100%; border-collapse:collapse; }
+@media(max-width:760px){
+  .content table { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .content table th,.content table td { min-width:118px; }
+  .content table code { white-space:nowrap; }
 }
