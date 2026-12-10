@@ -1,6 +1,6 @@
 # Theme Package Spec
 
-Applies to: **Go 2.8.3** (2026-12-10) | Site: https://aerozhao.com
+Applies to: **Go 2.8.4** (2026-12-10) | Site: https://aerozhao.com
 
 A theme package is a zip the site owner uploads at **Admin → Themes**. It never touches templates and never runs scripts: it only overrides **CSS variables**, adds extra CSS, and picks **layout variants** for the background, the contact block and the feedback entry. That keeps the page skeleton intact while letting you restyle freely.
 
