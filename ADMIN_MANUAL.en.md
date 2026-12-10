@@ -1,4 +1,4 @@
-Applies to: **Go 2.6.0** (2026-12-10)
+Applies to: **Go 2.6.0** (2026-12-10) | Site: **https://aerozhao.com**
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
