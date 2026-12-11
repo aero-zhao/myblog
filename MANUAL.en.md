@@ -184,7 +184,15 @@ When review is enabled, an editor's published post becomes **Pending review** an
 
 Use **Posts → New post** in the admin area. If an old post only has body content in a compatibility column, the editor backfills the original Markdown instead of showing an empty body. The post list defaults to 20 items per page and can switch to 10 / 20 / 50 / 100; the choice is remembered. The top search box matches title, summary, body, tags, category and author. Query, filters, page size and page number are kept in the URL.
 
-New posts start with a five-part Markdown template: **Background → Steps → Configuration example → Verification → Notes**. A **Formatting guide** above the body explains headings, steps, lists, code blocks, links and images. Replace the placeholders directly.
+New posts start with a five-part Markdown template: **Background → Steps → Configuration example → Verification → Notes**. A **Formatting guide** above the body explains headings, steps, lists, code blocks, links, images, local video and external video. Replace the placeholders directly.
+
+A toolbar above the body handles images and video, so you never type paths by hand:
+
+1. **Insert image** uploads the file and inserts the image syntax. PNG / JPG / GIF / WebP, up to 12MB each.
+2. **Upload video** inserts a video element with native controls, scaled to the column width on the public site. MP4 / MOV / WebM, up to 300MB, with a percentage progress readout.
+3. **Video URL** converts Bilibili (BV id, av id or page URL), YouTube and Vimeo links into their official players; direct `.mp4` / `.webm` links become a video element.
+4. You can also drag files into the body field, or paste a screenshot with `Ctrl+V`.
+5. Insertion follows the caret; if the field was never focused, content is appended at the end.
 
 | Field | Description |
 |---|---|
@@ -212,6 +220,9 @@ The publication date controls ordering: the home and category pages sort newest 
 | Table | Pipe-separated columns with a separator row |
 | Link | `[label](https://example.com)` |
 | Image | `![alt](/static/uploads/file.png)` |
+| Local video | `<video controls preload="metadata" src="/static/uploads/file.mp4"></video>` |
+| Bilibili / YouTube | `<iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD"></iframe>` |
+| Caption | `<figure><img src="/static/uploads/x.png"><figcaption>text</figcaption></figure>` |
 
 The public site renders on save; the editor keeps the original Markdown. HTML bodies bypass Markdown conversion. Prefer the five-part template for new posts, and put commands, configuration and errors in fenced code blocks labelled `bash`, `yaml`, `json` or similar.
 
