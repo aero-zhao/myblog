@@ -1092,7 +1092,13 @@ html[data-bg="stream"] .dock-panel {
 @media (min-width:981px) {
   .dock, .rail {
     position:sticky; top:16px; align-self:start;
-    height:calc(100vh - 32px); overflow-y:auto; overscroll-behavior:contain;
+    /* 两端用同一套上下限夹死：某些内核里 position:sticky + 100vh 只对其中一个盒子生效，
+       结果两栏一高一矮；height / min-height / max-height 三者同值后，无论哪一条被别的
+       规则改掉，盒子高度都跑不出这个范围。真实高度还会被下面那段脚本改成同一像素值。 */
+    height:calc(100vh - 32px);
+    min-height:calc(100vh - 32px);
+    max-height:calc(100vh - 32px);
+    overflow-y:auto; overscroll-behavior:contain;
     margin:0; border:1px solid var(--dock-line); border-radius:14px;
     background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 88%,transparent),var(--dock));
     box-shadow:0 20px 48px -30px rgba(0,0,0,.75), inset 0 1px 0 color-mix(in srgb,#fff 7%,transparent);
@@ -1254,7 +1260,7 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
 
 /* 文档页右栏只有目录：内容少就让它矮一点，不要撑成一整块空板 */
 @media (min-width:981px) {
-  .rail:has(.doc-toc) { height:auto; max-height:calc(100vh - 32px); }
+  .rail:has(.doc-toc) { height:auto; min-height:0; max-height:calc(100vh - 32px); }
 }
 
 /* ============================================================================

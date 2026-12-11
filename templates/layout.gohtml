@@ -36,6 +36,15 @@ for(var j=0;j<sels.length;j++){sels[j].onchange=function(){apply(this.value);};}
 (function(){var menus=document.querySelectorAll(".fmenu");if(!menus.length)return;function setOpen(menu,btn,on){menu.classList.toggle("open",on);btn.setAttribute("aria-expanded",on?"true":"false");}for(var i=0;i<menus.length;i++){(function(menu){var btn=menu.querySelector(".fmenu-btn");if(!btn)return;btn.onclick=function(e){e.preventDefault();setOpen(menu,btn,!menu.classList.contains("open"));};})(menus[i]);}document.addEventListener("click",function(e){for(var i=0;i<menus.length;i++){if(!menus[i].contains(e.target)){var b=menus[i].querySelector(".fmenu-btn");if(b)setOpen(menus[i],b,false);}}});})();
 (function(){var tab=document.getElementById("fbTab"),mask=document.getElementById("fbMask"),close=document.getElementById("fbClose");if(!tab||!mask)return;function show(on){mask.hidden=!on;document.body.style.overflow=on?"hidden":"";if(on){var ta=mask.querySelector("textarea");if(ta)ta.focus();}}tab.onclick=function(e){if(e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();show(true);};if(close)close.onclick=function(){show(false);};mask.onclick=function(e){if(e.target===mask)show(false);};document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!mask.hidden)show(false);});})();
 (function(){if(!window.matchMedia||!window.matchMedia("(max-width:980px)").matches)return;var f=document.querySelector(".vm-fold[open]");if(f)f.removeAttribute("open");})();
+/* 2.17.1：两栏同高。个别内核里 sticky + calc(100vh - 32px) 只对其中一栏生效，
+   右栏会矮一截；这里用同一个像素值以 !important 写回两栏，窗口尺寸变化时重算。 */
+(function(){var d=document.querySelector(".dock"),r=document.querySelector(".rail");if(!d||!r)return;
+var mq=window.matchMedia?window.matchMedia("(min-width:981px)"):null;
+function sync(){if(mq&&!mq.matches){d.style.removeProperty("height");r.style.removeProperty("height");return;}
+var h=Math.round(window.innerHeight-32);if(!(h>320))h=320;
+d.style.setProperty("height",h+"px","important");
+if(r.querySelector(".doc-toc")){r.style.removeProperty("height");}else{r.style.setProperty("height",h+"px","important");}}
+sync();window.addEventListener("resize",sync);window.addEventListener("orientationchange",sync);})();
 </script>
 </body>
 </html>
