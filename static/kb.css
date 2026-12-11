@@ -336,10 +336,11 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .ptags { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
 /* 卡片标签：不做裸灰字，改成小胶囊（不带 #号，正文页那套仍保留 #） */
 .ptag,.rtag {
-  border:1px solid var(--line);
-  background:color-mix(in srgb, var(--plate) 62%, transparent);
+  border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  background:color-mix(in srgb, var(--accent) 7%, transparent);
   padding:1px 8px 2px; border-radius:999px;
-  color:var(--muted); font:10.5px/1.7 "Cascadia Code",Consolas,monospace;
+  color:color-mix(in srgb, var(--muted) 88%, var(--text));
+  font:10.5px/1.7 "Cascadia Code",Consolas,monospace;
   transition:color .16s, border-color .16s, background .16s;
 }
 .ptag::before { content:none; }
@@ -476,9 +477,10 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 .rel-card b { color:var(--title); font-size:13.5px; }
 /* 相关文章里的标签：同样去掉 #号，改小胶囊，跟卡片列表一致 */
 .rtag {
-  border:1px solid var(--line);
-  background:color-mix(in srgb, var(--plate) 62%, transparent);
-  padding:1px 8px 2px; border-radius:999px; color:var(--muted);
+  border:1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  background:color-mix(in srgb, var(--accent) 7%, transparent);
+  padding:1px 8px 2px; border-radius:999px;
+  color:color-mix(in srgb, var(--muted) 88%, var(--text));
   font:10.5px/1.7 "Cascadia Code",Consolas,monospace;
   transition:color .16s, border-color .16s, background .16s;
 }
