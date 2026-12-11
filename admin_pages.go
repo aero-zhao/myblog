@@ -912,7 +912,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	curAnim := normalizeAnimSetting(st["anim_style"])
 	animOpts := ""
-	for _, an := range [][2]string{{"auto", "跟随背景（推荐）"}, {"stars", "星光闪烁"}, {"orbs", "柔光浮动"}, {"dust", "暖色浮尘"}, {"scan", "扫描光带"}, {"petals", "樱花飘落"}, {"off", "关闭动效"}} {
+	for _, an := range [][2]string{{"auto", "跟随背景（推荐）"}, {"meteors", "流星划空"}, {"orbs", "柔光浮动"}, {"dust", "暖色浮尘"}, {"scan", "扫描光带"}, {"petals", "樱花飘落"}, {"off", "关闭动效"}} {
 		animOpts += `<option value="` + an[0] + `"` + selected(curAnim == an[0]) + `>` + an[1] + `</option>`
 	}
 	curBG := normalizeBG(st["bg_style"])

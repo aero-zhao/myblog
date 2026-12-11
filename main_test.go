@@ -1013,7 +1013,7 @@ func TestAnimStyle(t *testing.T) {
 		want    string
 		auto    bool
 	}{
-		{"", "orbit", "stars", true},
+		{"", "orbit", "meteors", true},
 		{"auto", "sakura", "petals", true},
 		{"auto", "station", "orbs", true},
 		{"", "mesh", "dust", true},
@@ -1021,10 +1021,10 @@ func TestAnimStyle(t *testing.T) {
 		{"auto", "anime", "orbs", true},
 		{"auto", "plain", "off", true},
 		{"off", "orbit", "off", false},
-		{"stars", "plain", "stars", false},
+		{"stars", "plain", "meteors", false},
 		{"petals", "mesh", "petals", false},
 		{"scan", "orbit", "scan", false},
-		{"bogus", "orbit", "stars", true},
+		{"bogus", "orbit", "meteors", true},
 	}
 	for _, c := range cases {
 		got, auto := animStyle(Settings{"anim_style": c.setting, "bg_style": c.bg})
@@ -1032,7 +1032,7 @@ func TestAnimStyle(t *testing.T) {
 			t.Fatalf("animStyle(%q,%q) = %q,%v want %q,%v", c.setting, c.bg, got, auto, c.want, c.auto)
 		}
 	}
-	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "stars", "dust": "dust", "scan": "scan", "": "auto", "nope": "auto"} {
+	for in, want := range map[string]string{"off": "off", "petals": "petals", "STARS": "meteors", "dust": "dust", "scan": "scan", "": "auto", "nope": "auto"} {
 		if got := normalizeAnimSetting(in); got != want {
 			t.Fatalf("normalizeAnimSetting(%q) = %q want %q", in, got, want)
 		}
@@ -1041,7 +1041,7 @@ func TestAnimStyle(t *testing.T) {
 
 func TestAnimFollowsBackgroundNotTheme(t *testing.T) {
 	want := map[string]string{
-		"orbit": "stars", "scifi": "stars", "station": "orbs", "atrium": "orbs",
+		"orbit": "meteors", "scifi": "meteors", "station": "orbs", "atrium": "orbs",
 		"anime": "orbs", "stream": "scan", "tech": "scan", "mesh": "dust",
 		"dusk": "dust", "sakura": "petals", "plain": "off",
 	}
@@ -1262,8 +1262,8 @@ func TestPlainBackgroundDropsAnim(t *testing.T) {
 	if s, _ := animStyle(Settings{"anim_style": "auto", "bg_style": "station"}); s != "orbs" {
 		t.Fatalf("station bg should use orbs, got %q", s)
 	}
-	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}); s != "stars" {
-		t.Fatalf("explicit choice should still win, got %q", s)
+	if s, _ := animStyle(Settings{"anim_style": "stars", "bg_style": "plain"}); s != "meteors" {
+		t.Fatalf("legacy stars value should resolve to meteors, got %q", s)
 	}
 }
 

@@ -1580,8 +1580,12 @@ html[data-theme="sakura"] .ahead h1 {
 /* ---------- 动效层：动效跟「页面背景」走，不跟主题走 ---------- */
 /* 主题只决定这一层用什么颜色（深浅两套墨色），背景决定用哪种动效。 */
 .fx-anim {
-  position:fixed; inset:0; z-index:-1; overflow:hidden;
+  /* z-index 从 -1 提到 0：-1 会掉到 body 背景下面，整套动效等于没画
+     （2.15.x 起「只有樱花看着有特效」就是这个原因）。0 让它压在背景图之上、
+     又被后面的 .shell 盖住，只在页边与玻璃底板上透出来。 */
+  position:fixed; inset:0; z-index:0; overflow:hidden;
   pointer-events:none; display:none;
+  --mop:.96;
   --fx-ink:255,255,255;      /* 深色底上的粒子颜色 */
   --fx-glow:140,190,255;     /* 扫描线与柔光的强调色 */
 }
@@ -1589,9 +1593,10 @@ html[data-theme="light"] .fx-anim,
 html[data-theme="sepia"] .fx-anim {
   --fx-ink:32,44,66;         /* 浅底上换成深墨点，白点会直接看不见 */
   --fx-glow:72,120,180;
+  --mop:.34;                 /* 浅底上流星压到三成，太实会像一道划痕 */
 }
 html[data-anim="petals"] .fx-anim,
-html[data-anim="stars"] .fx-anim,
+html[data-anim="meteors"] .fx-anim,
 html[data-anim="orbs"] .fx-anim,
 html[data-anim="dust"] .fx-anim,
 html[data-anim="scan"] .fx-anim { display:block; }
@@ -1634,53 +1639,41 @@ html[data-anim="petals"] .fx-anim > i:nth-child(18) { left:57%; width:13px; heig
   100% { transform:translate3d(-2vw,108vh,0) rotate(360deg); opacity:0; }
 }
 
-/* 星光：两层点阵交替闪烁。2.15.0 起把点放大到 2–3px、亮度提上来，
-   原来的 1.2px 在 1x 屏上基本等于不可见（这是「只有樱花有特效」的直接原因）。 */
-html[data-anim="stars"] .fx-anim > i{display:none;}
-html[data-anim="stars"] .fx-anim::before,
-html[data-anim="stars"] .fx-anim::after{
-  content:""; position:absolute; inset:-8%;
-  background-repeat:repeat; opacity:.92;
-  animation:fxTwinkle 6s ease-in-out infinite alternate;
-  will-change:opacity;
+/* 流星：9 道斜向拖尾，逐条出现、划过后留白再循环，取代原来的整屏点阵闪烁。
+   点阵闪烁的问题是一直在「抖」，注意力被拽住；流星是断续的、有方向的，
+   安静得多，也更贴星轨/科幻背景。 */
+html[data-anim="meteors"] .fx-anim > i{
+  width:132px; height:3px; border-radius:3px; opacity:0;
+  background:
+    radial-gradient(circle at 100% 50%, rgba(var(--fx-ink),1) 0 1.8px,
+      rgba(var(--fx-ink),.55) 1.8px 3px, transparent 3.8px),
+    linear-gradient(90deg, rgba(var(--fx-ink),0) 0%, rgba(var(--fx-ink),.16) 34%,
+      rgba(var(--fx-ink),.86) 78%, rgba(var(--fx-glow),1) 100%);
+  filter:drop-shadow(0 0 6px rgba(var(--fx-glow),.72));
+  transform-origin:100% 50%;
+  animation-name:fxMeteor;
+  animation-timing-function:cubic-bezier(.36,.02,.72,.44);
+  animation-iteration-count:infinite;
+  will-change:transform,opacity;
 }
-html[data-anim="stars"] .fx-anim::before{
-  background-image:
-    radial-gradient(4.9px 4.9px at 104px 150px, rgba(var(--fx-ink),0.84), rgba(var(--fx-ink),0.38) 30%, transparent 72%),
-    radial-gradient(5.1px 5.1px at 95px 107px, rgba(var(--fx-glow),0.75), rgba(var(--fx-glow),0.34) 30%, transparent 72%),
-    radial-gradient(5.7px 5.7px at 217px 32px, rgba(var(--fx-ink),0.92), rgba(var(--fx-ink),0.41) 30%, transparent 72%),
-    radial-gradient(4.4px 4.4px at 154px 164px, rgba(var(--fx-ink),0.90), rgba(var(--fx-ink),0.41) 30%, transparent 72%),
-    radial-gradient(6.0px 6.0px at 202px 125px, rgba(var(--fx-ink),0.74), rgba(var(--fx-ink),0.33) 30%, transparent 72%),
-    radial-gradient(6.3px 6.3px at 197px 131px, rgba(var(--fx-glow),0.73), rgba(var(--fx-glow),0.33) 30%, transparent 72%),
-    radial-gradient(5.6px 5.6px at 139px 51px, rgba(var(--fx-ink),0.85), rgba(var(--fx-ink),0.38) 30%, transparent 72%),
-    radial-gradient(5.9px 5.9px at 209px 207px, rgba(var(--fx-ink),0.66), rgba(var(--fx-ink),0.30) 30%, transparent 72%),
-    radial-gradient(5.4px 5.4px at 32px 189px, rgba(var(--fx-ink),0.88), rgba(var(--fx-ink),0.40) 30%, transparent 72%),
-    radial-gradient(4.2px 4.2px at 160px 173px, rgba(var(--fx-glow),0.78), rgba(var(--fx-glow),0.35) 30%, transparent 72%),
-    radial-gradient(5.3px 5.3px at 83px 101px, rgba(var(--fx-ink),0.83), rgba(var(--fx-ink),0.37) 30%, transparent 72%),
-    radial-gradient(4.3px 4.3px at 177px 222px, rgba(var(--fx-ink),0.83), rgba(var(--fx-ink),0.37) 30%, transparent 72%),
-    radial-gradient(5.1px 5.1px at 113px 86px, rgba(var(--fx-ink),0.76), rgba(var(--fx-ink),0.34) 30%, transparent 72%),
-    radial-gradient(4.8px 4.8px at 142px 186px, rgba(var(--fx-glow),0.69), rgba(var(--fx-glow),0.31) 30%, transparent 72%);
-  background-size:220px 220px;
+html[data-anim="meteors"] .fx-anim > i:nth-child(n+10){display:none;}
+html[data-anim="meteors"] .fx-anim > i:nth-child(1){ top:-2vh; left:8%;  --mdeg:24deg; --mdist:34vmax; width:108px; animation-duration:11s; animation-delay:-1.2s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(2){ top:5vh;  left:30%; --mdeg:31deg; --mdist:38vmax; width:158px; animation-duration:14s; animation-delay:-6.4s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(3){ top:14vh; left:52%; --mdeg:19deg; --mdist:32vmax; width:94px;  animation-duration:16s; animation-delay:-9.1s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(4){ top:24vh; left:2%;  --mdeg:27deg; --mdist:42vmax; width:176px; animation-duration:19s; animation-delay:-3.5s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(5){ top:32vh; left:34%; --mdeg:22deg; --mdist:34vmax; width:120px; animation-duration:21s; animation-delay:-13.8s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(6){ top:46vh; left:16%; --mdeg:33deg; --mdist:36vmax; width:146px; animation-duration:23s; animation-delay:-8.2s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(7){ top:56vh; left:46%; --mdeg:17deg; --mdist:30vmax; width:86px;  animation-duration:26s; animation-delay:-17.5s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(8){ top:38vh; left:64%; --mdeg:29deg; --mdist:34vmax; width:164px; animation-duration:29s; animation-delay:-22.1s; }
+html[data-anim="meteors"] .fx-anim > i:nth-child(9){ top:10vh; left:72%; --mdeg:36deg; --mdist:30vmax; width:102px; animation-duration:17s; animation-delay:-15.2s; }
+@keyframes fxMeteor{
+  0%   { opacity:0; transform:rotate(var(--mdeg)) translate3d(0,0,0); }
+  3%   { opacity:0; }
+  5%   { opacity:var(--mop); }
+  15%  { opacity:var(--mop); }
+  21%  { opacity:0; transform:rotate(var(--mdeg)) translate3d(var(--mdist),0,0); }
+  100% { opacity:0; transform:rotate(var(--mdeg)) translate3d(var(--mdist),0,0); }
 }
-html[data-anim="stars"] .fx-anim::after{
-  background-image:
-    radial-gradient(4.7px 4.7px at 61px 161px, rgba(var(--fx-glow),0.84), rgba(var(--fx-glow),0.38) 30%, transparent 72%),
-    radial-gradient(5.4px 5.4px at 12px 65px, rgba(var(--fx-ink),0.61), rgba(var(--fx-ink),0.27) 30%, transparent 72%),
-    radial-gradient(6.3px 6.3px at 69px 36px, rgba(var(--fx-ink),0.70), rgba(var(--fx-ink),0.32) 30%, transparent 72%),
-    radial-gradient(4.7px 4.7px at 77px 71px, rgba(var(--fx-glow),0.65), rgba(var(--fx-glow),0.29) 30%, transparent 72%),
-    radial-gradient(6.0px 6.0px at 154px 254px, rgba(var(--fx-glow),0.70), rgba(var(--fx-glow),0.32) 30%, transparent 72%),
-    radial-gradient(6.5px 6.5px at 12px 57px, rgba(var(--fx-ink),0.87), rgba(var(--fx-ink),0.39) 30%, transparent 72%),
-    radial-gradient(5.5px 5.5px at 189px 142px, rgba(var(--fx-ink),0.59), rgba(var(--fx-ink),0.27) 30%, transparent 72%),
-    radial-gradient(4.5px 4.5px at 309px 303px, rgba(var(--fx-glow),0.60), rgba(var(--fx-glow),0.27) 30%, transparent 72%),
-    radial-gradient(6.7px 6.7px at 17px 102px, rgba(var(--fx-glow),0.92), rgba(var(--fx-glow),0.41) 30%, transparent 72%),
-    radial-gradient(5.5px 5.5px at 167px 76px, rgba(var(--fx-ink),0.85), rgba(var(--fx-ink),0.38) 30%, transparent 72%),
-    radial-gradient(4.4px 4.4px at 207px 106px, rgba(var(--fx-ink),0.90), rgba(var(--fx-ink),0.41) 30%, transparent 72%),
-    radial-gradient(4.9px 4.9px at 269px 300px, rgba(var(--fx-glow),0.70), rgba(var(--fx-glow),0.32) 30%, transparent 72%);
-  background-size:300px 300px;
-  animation-duration:9s; animation-direction:alternate-reverse;
-}
-@keyframes fxTwinkle { from { opacity:.42; } to { opacity:1; } }
-
 /* 柔光：两团大光斑慢速漂移，舱窗 / 中庭 / 二次元背景用 */
 html[data-anim="orbs"] .fx-anim > i { display:none; }
 html[data-anim="orbs"] .fx-anim::before,

@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/static/kb.css?v={{.CSSVersion}}">
 <script>
 window.myblogNormalizeTheme=function(t){var a={paper:'sepia',night:'dark',ocean:'dark',sakura:'light'};t=a[t]||t;return /^(dark|light|sepia)$/.test(t)?t:'dark';};
-window.myblogAnimFor=function(b){var m={orbit:'stars',scifi:'stars',station:'orbs',atrium:'orbs',anime:'orbs',stream:'scan',tech:'scan',mesh:'dust',dusk:'dust',sakura:'petals'};return m[b]||'off';};
+window.myblogAnimFor=function(b){var m={orbit:'meteors',scifi:'meteors',station:'orbs',atrium:'orbs',anime:'orbs',stream:'scan',tech:'scan',mesh:'dust',dusk:'dust',sakura:'petals'};return m[b]||'off';};
 try{var t=window.myblogNormalizeTheme(localStorage.getItem('myblog_theme')||'{{.Theme}}');localStorage.setItem('myblog_theme',t);document.documentElement.setAttribute('data-theme',t);}catch(e){}
 </script>
 </head>

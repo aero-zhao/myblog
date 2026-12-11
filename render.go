@@ -1183,9 +1183,9 @@ func cdockIcon(name string) string {
 func animForBG(bg string) string {
 	switch normalizeBG(bg) {
 	case "orbit":
-		return "stars"
+		return "meteors"
 	case "scifi":
-		return "stars"
+		return "meteors"
 	case "station":
 		return "orbs"
 	case "atrium":
@@ -1209,8 +1209,8 @@ func animForBG(bg string) string {
 // animCN 给后台显示「这套背景自带哪种动效」用的短名。
 func animCN(a string) string {
 	switch a {
-	case "stars":
-		return "星光闪烁"
+	case "meteors":
+		return "流星划空"
 	case "orbs":
 		return "柔光浮动"
 	case "dust":
@@ -1224,9 +1224,12 @@ func animCN(a string) string {
 }
 
 // normalizeAnimSetting 把后台提交的动效值收敛到白名单，非法值回到 auto（跟随背景）。
+// 旧的 "stars"（星光闪烁，2.16.1 及以前）保留为别名，老数据不会掉回 auto。
 func normalizeAnimSetting(v string) string {
 	switch v = strings.ToLower(strings.TrimSpace(v)); v {
-	case "off", "petals", "stars", "orbs", "dust", "scan":
+	case "stars":
+		return "meteors"
+	case "off", "petals", "meteors", "orbs", "dust", "scan":
 		return v
 	}
 	return "auto"
@@ -1235,7 +1238,9 @@ func normalizeAnimSetting(v string) string {
 // animStyle 读后台设置：auto 跟随背景，其余就是访客看到的那一种。
 func animStyle(st Settings) (style string, auto bool) {
 	switch v := strings.ToLower(strings.TrimSpace(st["anim_style"])); v {
-	case "off", "petals", "stars", "orbs", "dust", "scan":
+	case "stars":
+		return "meteors", false
+	case "off", "petals", "meteors", "orbs", "dust", "scan":
 		return v, false
 	}
 	// 纯色背景不叠装饰层：整页只有底色，动效再淡也是噪点。
