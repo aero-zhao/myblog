@@ -3,6 +3,8 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
+	"hash/fnv"
 	"html"
 	"html/template"
 	"io"
@@ -478,6 +480,53 @@ func siteTools(st Settings, fs []Friend, lang, path, place string) string {
 	return `<div class="site-tools ` + place + `">` + ghLink + friendMenu(st, fs, lang) + `<a class="tool-link adm-link" href="/admin">` + esc(tr(lang, "后台入口", "Admin")) + `</a><span class="tool-sep"></span>` + langHTML + themeSwitch(st, lang) + `</div>`
 }
 
+// noticeModal 站点公告弹窗。默认关闭；开启后每位访客只看一次，
+// 标题/正文/秒数变了会当成新公告再弹一次（用内容指纹做本地已读标记）。
+func noticeModal(st Settings, lang string) string {
+	if st["notice_on"] != "1" {
+		return ""
+	}
+	text := strings.ReplaceAll(strings.TrimSpace(st["notice_text"]), "\r\n", "\n")
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	title := strings.TrimSpace(st["notice_title"])
+	if title == "" {
+		title = tr(lang, "站点公告", "Announcement")
+	}
+	sec, _ := strconv.Atoi(strings.TrimSpace(st["notice_sec"]))
+	if sec < 0 {
+		sec = 0
+	}
+	if sec > 120 {
+		sec = 120
+	}
+	fp := fnv.New32a()
+	_, _ = fp.Write([]byte(title + "\n" + text + "\n" + strconv.Itoa(sec)))
+	var paras strings.Builder
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		paras.WriteString(`<p>` + esc(line) + `</p>`)
+	}
+	// 有秒数时给一条倒计时提示 + 底部进度条，让访客知道会自己消失
+	hint := ""
+	bar := ""
+	if sec > 0 {
+		hint = `<span class="notice-hint" id="noticeHint">` + esc(fmt.Sprintf(tr(lang, "%d 秒后自动关闭", "Closes in %ds"), sec)) + `</span>`
+		bar = `<i class="notice-bar" style="animation-duration:` + strconv.Itoa(sec) + `s"></i>`
+	}
+	return `<div class="notice-mask" id="noticeMask" hidden data-key="myblog_notice_` + strconv.FormatUint(uint64(fp.Sum32()), 16) + `" data-sec="` + strconv.Itoa(sec) + `">` +
+		`<div class="notice-card" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">` +
+		`<button type="button" class="notice-x" id="noticeClose" aria-label="` + esc(tr(lang, "关闭", "Close")) + `">×</button>` +
+		`<h3 id="noticeTitle">` + esc(title) + `</h3>` +
+		`<div class="notice-body">` + paras.String() + `</div>` +
+		`<div class="notice-foot">` + hint + `<button type="button" class="btn notice-ok" id="noticeOk">` + esc(tr(lang, "我知道了", "Got it")) + `</button></div>` +
+		bar + `</div></div>`
+}
+
 func visitMapMax(vm visitMapData) int {
 	maxN := 0
 	for _, n := range vm.Provinces {
@@ -797,8 +846,16 @@ func frontSidebar(st Settings, sum Summary, fs []Friend, lang, active, cat, path
 }
 
 func frontRail(st Settings, sum Summary, fs []Friend, lang, path, weather string, extra ...string) string {
+	recentN, _ := strconv.Atoi(strings.TrimSpace(st["recent_count"]))
+	if recentN <= 0 || recentN > 20 {
+		recentN = 5
+	}
+	recentList := sum.Recent
+	if len(recentList) > recentN {
+		recentList = recentList[:recentN]
+	}
 	var recent strings.Builder
-	for _, p := range sum.Recent {
+	for _, p := range recentList {
 		recent.WriteString(`<a class="wpost" href="/post/` + strconv.FormatInt(p.ID, 10) + `"><b>` + esc(p.Title) + `</b><span>` + esc(cutDate(p.CreatedAt)) + `</span></a>`)
 	}
 	if recent.Len() == 0 {

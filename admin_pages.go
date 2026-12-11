@@ -945,45 +945,100 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		logoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前 Logo"></div>`
 	}
 	qrPanel := qrUploadPanel(st)
-	body := `<form method="post" action="/admin/settings" class="panel form" enctype="multipart/form-data"><h2>站点设置</h2>` +
-		`<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
+	// 设置项太多，按用途分成七组：右上角一行标签切换，一次只显示一组；
+	// 所有分组仍在同一张 <form> 里，保存时一次提交全部字段。
+	recentVal := strings.TrimSpace(st["recent_count"])
+	if recentVal == "" {
+		recentVal = "5"
+	}
+	heroTitleVal := strings.TrimSpace(st["hero_title"])
+	if heroTitleVal == "" {
+		heroTitleVal = "运维知识库"
+	}
+	heroKickerVal := strings.TrimSpace(st["hero_kicker"])
+	if heroKickerVal == "" {
+		heroKickerVal = "OPERATIONS HANDBOOK"
+	}
+	noticeSecVal := strings.TrimSpace(st["notice_sec"])
+	if noticeSecVal == "" {
+		noticeSecVal = "8"
+	}
+
+	paneBasic := `<div class="formrow"><label>站点标题<input name="site_title" value="` + esc(st["site_title"]) + `"></label><label>副标题<input name="site_sub" value="` + esc(st["site_sub"]) + `"></label><label>建站日期<input name="site_start" value="` + esc(st["site_start"]) + `" placeholder="YYYY-MM-DD"></label></div>` +
+		`<p class="meta">站点标题用于左栏品牌和浏览器标题；下面两个字段只控制首页首屏那一块，可以和站点标题不一样（比如站点叫「IT 运维笔记」，首屏写「运维知识库」）。</p>` +
+		`<div class="formrow"><label>首页大标题<input name="hero_title" value="` + esc(heroTitleVal) + `" placeholder="运维知识库"></label><label>首页小标题（英文小字）<input name="hero_kicker" value="` + esc(heroKickerVal) + `" placeholder="OPERATIONS HANDBOOK"></label></div>` +
 		`<label>首页站长自述<textarea name="site_about" rows="6">` + esc(st["site_about"]) + `</textarea></label>` +
-		`<label>默认主题（前台与后台共用）</label><div class="theme-grid">` + themeCards.String() + `</div>` +
+		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(listCols(st) == "2") + `>` + esc(tr(lang, "双列（宽屏）", "Two columns (wide)")) + `</option><option value="1"` + selected(listCols(st) == "1") + `>` + esc(tr(lang, "单列", "Single column")) + `</option></select></label><label>右栏「最近更新」条数<input name="recent_count" type="number" min="1" max="20" value="` + esc(recentVal) + `"></label></div>` +
+		`<p class="meta">` + esc(tr(lang, "列表版式只影响首页、分类与标签页的文章卡片：双列在宽屏自动排两栏，单列始终一行一篇；手机端始终单列。", "Layout applies to post cards on index, category and tag pages: two columns on wide screens, single column on mobile.")) + `</p>` +
+		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>`
+
+	paneLook := `<label>默认主题（前台与后台共用）</label><div class="theme-grid">` + themeCards.String() + `</div>` +
 		`<label>页面背景（随主题自动配色，切换主题时背景同步变化）</label><div class="bg-grid">` + bgCards.String() + `</div>` +
 		`<p class="meta">背景只作用于底层页面，卡片、正文与表格仍是原来的底色，不影响可读性；访问者在前台右上角切换深色/浅色/护眼等主题时，背景会自动换成与该主题相配的色调。</p>` +
-		`<div class="formrow"><label>每页篇数<select name="page_size">` + pageOpts + `</select></label><label>列表版式<select name="list_cols"><option value="2"` + selected(listCols(st) == "2") + `>` + esc(tr(lang, "双列（宽屏）", "Two columns (wide)")) + `</option><option value="1"` + selected(listCols(st) == "1") + `>` + esc(tr(lang, "单列", "Single column")) + `</option></select></label></div>` +
-		`<p class="meta">` + esc(tr(lang, "列表版式只影响首页、分类与标签页的文章卡片：双列在宽屏自动排两栏，单列始终一行一篇；手机端始终单列。", "Layout applies to post cards on index, category and tag pages: two columns on wide screens, single column on mobile.")) + `</p>` +
 		`<div class="formrow"><label>面板通透度（左栏、右栏与顶栏工具条）<select name="glass">` + glassOpts + `</select></label><label>生效范围<input value="` + esc(tr(lang, "PC 端两侧与顶栏", "Desktop sidebars & top bar")) + `" disabled></label></div>` +
 		`<p class="meta">` + esc(tr(lang, "实底：两栏与顶栏完全遮住背景，长文阅读最稳。玻璃：默认，照片若隐若现，卡片仍是卡片。更透：照片更明显，适合选了大图背景、又不想遮住画面的情况。手机端不受影响。", "Solid: panels fully cover the background. Glass: default, photo faintly visible. Clear: photo more visible, best for large photo backgrounds. Mobile is unaffected.")) + `</p>` +
 		`<div class="formrow"><label>页面动效<select name="anim_style">` + animOpts + `</select></label></div>` +
-		`<p class="meta">动效跟「页面背景」走，不跟主题走：换主题只换配色，动效不变；换背景才会换成那套背景自己的动效。轨道站/科幻=星光闪烁，舱窗/中庭/二次元=柔光浮动，数据流/秀技术=扫描光带，渐变网格/黄昏=暖色浮尘，樱花天空=花瓣飘落，纯色背景不叠动效。访客系统开了「减少动态效果」时整层自动关闭。</p>` +
-		`<p class="meta">背景音乐已独立成模块：见左侧导航「运营 → 背景音乐」，歌单与开关都在那边维护，不再跟主题绑定。</p>` +
-		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>电话<input name="contact_phone" value="` + esc(st["contact_phone"]) + `" placeholder="用于点按拨号"></label><label>QQ 号<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信号<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label></div>` +
-		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
-		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。二维码图片见页面下方「联系方式二维码」卡片，选完图立即上传生效。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock. Upload QR images in the dedicated card below.")) + `</p>` +
-		`<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
-		`<label>GitHub 仓库地址（留空隐藏右上角入口）<input name="site_github" value="` + esc(st["site_github"]) + `" placeholder="https://github.com/用户名/仓库"></label>` +
-		`<div class="formrow"><label class="chk"><input type="checkbox" name="union_badge" value="1"` + checked(st["union_badge"] == "1") + `>页脚联盟标识</label><label>联盟标识链接<input name="union_url" value="` + esc(st["union_url"]) + `" placeholder="https://"></label><label>联盟标识图片地址<input name="union_img" value="` + esc(st["union_img"]) + `" placeholder="/static/union-badge.png"></label></div>` +
-		`<label>上传联盟标识图片<input type="file" name="union_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + unionPreview +
-		`<p class="meta">联盟标识在页脚底部靠左，与备案号同一行；图片按原比例显示，建议宽度 140px 左右、深色背景也清晰。留空链接时只显示图片不可点击。默认图片内置在程序里，也可用下面的上传框替换（保存到本站 /static/uploads/，不再引用外站图片）。</p>` +
-		`<div class="formrow"><label class="chk"><input type="checkbox" name="weather_on" value="1"` + checked(st["weather_on"] == "1") + `>右侧天气卡片</label><label>天气城市名<input name="weather_city" value="` + esc(st["weather_city"]) + `" placeholder="北京"></label><label>纬度<input name="weather_lat" value="` + esc(st["weather_lat"]) + `" placeholder="39.9042"></label><label>经度<input name="weather_lon" value="` + esc(st["weather_lon"]) + `" placeholder="116.4074"></label></div>` +
-		`<p class="meta">天气数据来自 Open-Meteo（免密钥），按经纬度取最近 3 天预报，缓存 30 分钟。城市名只影响显示，实际位置以经纬度为准；服务器无法访问外网时该卡片自动隐藏。</p>` +
-		`<label>右上角友链补充（每行 名称 | 链接）<textarea name="friend_links" rows="4">` + esc(st["friend_links"]) + `</textarea></label>` +
-		`<label>下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）<textarea name="dl_providers" rows="6">` + esc(st["dl_providers"]) + `</textarea></label>` +
-		`<label>回收站保留天数（0 表示不自动清理，默认 30 天）<input name="trash_keep_days" type="number" min="0" max="3650" value="` + esc(st["trash_keep_days"]) + `"></label>` +
-		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
-		`<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="guestbook_show_loc" value="1"` + checked(st["guestbook_show_loc"] == "1") + `>留言显示属地</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
-		`<div class="formrow"><label>提交成功后返回首页（秒，0 表示不自动返回）<input name="form_back_sec" type="number" min="0" max="120" value="` + esc(st["form_back_sec"]) + `"></label></div>` +
+		`<p class="meta">动效跟「页面背景」走，不跟主题走：换主题只换配色，动效不变；换背景才会换成那套背景自己的动效。轨道站/科幻=流星划空，舱窗/中庭/二次元=柔光浮动，数据流/秀技术=扫描光带，渐变网格/黄昏=暖色浮尘，樱花天空=花瓣飘落，纯色背景不叠动效。访客系统开了「减少动态效果」时整层自动关闭。</p>` +
+		`<p class="meta">背景音乐已独立成模块：见左侧导航「运营 → 背景音乐」，歌单与开关都在那边维护，不再跟主题绑定。</p>`
+
+	paneContact := `<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>电话<input name="contact_phone" value="` + esc(st["contact_phone"]) + `" placeholder="用于点按拨号"></label><label>QQ 号<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信号<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label></div>` +
+		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="也可在下方卡片直接传图"></label></div>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
+		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。二维码图片见页面下方「联系方式二维码」卡片，选完图立即上传生效。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock. Upload QR images in the dedicated card below.")) + `</p>`
+
+	paneInteract := `<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="guestbook_show_loc" value="1"` + checked(st["guestbook_show_loc"] == "1") + `>留言显示属地</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="comments_on" value="1"` + checked(st["comments_on"] == "1") + `>文章评论</label><label class="chk"><input type="checkbox" name="comment_review" value="1"` + checked(st["comment_review"] == "1") + `>评论先审后发</label><label class="chk"><input type="checkbox" name="comment_show_loc" value="1"` + checked(st["comment_show_loc"] == "1") + `>评论显示属地</label><label>同 IP 评论间隔（秒，0 不限制）<input name="comment_wait_sec" type="number" min="0" max="3600" value="` + esc(st["comment_wait_sec"]) + `"></label></div>` +
 		`<p class="meta">评论对游客开放，昵称必填、邮箱可选且从不公开。勾选「先审后发」后新评论进入后台待审，通过才显示；不勾选则立即显示，仍可在后台驳回。</p>` +
+		`<div class="formrow"><label>提交成功后返回首页（秒，0 表示不自动返回）<input name="form_back_sec" type="number" min="0" max="120" value="` + esc(st["form_back_sec"]) + `"></label></div>` +
 		`<label>评论说明<textarea name="comment_intro" rows="2">` + esc(st["comment_intro"]) + `</textarea></label>` +
 		`<label>留言板说明<textarea name="guestbook_intro" rows="2">` + esc(st["guestbook_intro"]) + `</textarea></label>` +
 		`<label>友链申请说明<textarea name="apply_intro" rows="2">` + esc(st["apply_intro"]) + `</textarea></label>` +
-		`<label>反馈建议说明<textarea name="feedback_intro" rows="2">` + esc(st["feedback_intro"]) + `</textarea></label>` +
-		`<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +
+		`<label>反馈建议说明<textarea name="feedback_intro" rows="2">` + esc(st["feedback_intro"]) + `</textarea></label>`
+
+	paneNotice := `<div class="formrow"><label class="chk"><input type="checkbox" name="notice_on" value="1"` + checked(st["notice_on"] == "1") + `>开启访问公告弹窗</label><label>自动关闭（秒，0 表示只能手动关）<input name="notice_sec" type="number" min="0" max="120" value="` + esc(noticeSecVal) + `"></label></div>` +
+		`<label>弹窗标题<input name="notice_title" value="` + esc(st["notice_title"]) + `" placeholder="站点公告"></label>` +
+		`<label>弹窗正文（每行一段，留空则不弹）<textarea name="notice_text" rows="6">` + esc(st["notice_text"]) + `</textarea></label>` +
+		`<p class="meta">默认关闭。开启后只在访客第一次访问时弹一次（浏览器本地记已读），之后不再打扰；改了标题、正文或秒数会被当成新公告，重新弹给所有访客。到秒数自动关闭，也可以点右上角 × 或「我知道了」立即关闭。</p>`
+
+	paneFooter := `<div class="formrow"><label>ICP 备案号<input name="icp_no" value="` + esc(st["icp_no"]) + `"></label><label>ICP 链接<input name="icp_url" value="` + esc(st["icp_url"]) + `"></label><label>公安备案号<input name="police_no" value="` + esc(st["police_no"]) + `"></label><label>公安备案链接<input name="police_url" value="` + esc(st["police_url"]) + `"></label></div>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="union_badge" value="1"` + checked(st["union_badge"] == "1") + `>页脚联盟标识</label><label>联盟标识链接<input name="union_url" value="` + esc(st["union_url"]) + `" placeholder="https://"></label><label>联盟标识图片地址<input name="union_img" value="` + esc(st["union_img"]) + `" placeholder="/static/union-badge.png"></label></div>` +
+		`<label>上传联盟标识图片<input type="file" name="union_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>` + unionPreview +
+		`<p class="meta">联盟标识在页脚底部靠左，与备案号同一行；图片按原比例显示，建议宽度 140px 左右、深色背景也清晰。留空链接时只显示图片不可点击。默认图片内置在程序里，也可用下面的上传框替换（保存到本站 /static/uploads/，不再引用外站图片）。</p>` +
+		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` + logoPreview
+
+	paneSecurity := `<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +
 		`<div class="formrow"><label>限流（次/分钟/IP）<input name="sec_rate" type="number" value="` + esc(st["sec_rate"]) + `"></label><label>超限封禁（分钟）<input name="sec_ban_min" type="number" value="` + esc(st["sec_ban_min"]) + `"></label><label>访问日志保留天数<input name="access_keep_days" type="number" value="` + esc(st["access_keep_days"]) + `"></label></div>` +
-		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` + logoPreview +
-		`<button class="btn" type="submit">保存设置</button></form>`
+		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
+		`<div class="formrow"><label>回收站保留天数（0 表示不自动清理，默认 30 天）<input name="trash_keep_days" type="number" min="0" max="3650" value="` + esc(st["trash_keep_days"]) + `"></label><label class="chk"><input type="checkbox" name="weather_on" value="1"` + checked(st["weather_on"] == "1") + `>右侧天气卡片</label><label>天气城市名<input name="weather_city" value="` + esc(st["weather_city"]) + `" placeholder="北京"></label></div>` +
+		`<div class="formrow"><label>纬度<input name="weather_lat" value="` + esc(st["weather_lat"]) + `" placeholder="39.9042"></label><label>经度<input name="weather_lon" value="` + esc(st["weather_lon"]) + `" placeholder="116.4074"></label></div>` +
+		`<p class="meta">天气数据来自 Open-Meteo（免密钥），按经纬度取最近 3 天预报，缓存 30 分钟。城市名只影响显示，实际位置以经纬度为准；服务器无法访问外网时该卡片自动隐藏。</p>` +
+		`<label>右上角友链补充（每行 名称 | 链接）<textarea name="friend_links" rows="4">` + esc(st["friend_links"]) + `</textarea></label>` +
+		`<label>下载网盘选项（每行一个；文章编辑时下拉选择，留空恢复默认）<textarea name="dl_providers" rows="6">` + esc(st["dl_providers"]) + `</textarea></label>`
+
+	setSecs := []struct{ id, label, html string }{
+		{"basic", tr(lang, "基本", "Basic"), paneBasic},
+		{"look", tr(lang, "外观", "Appearance"), paneLook},
+		{"contact", tr(lang, "联系方式", "Contact"), paneContact},
+		{"interact", tr(lang, "互动", "Interaction"), paneInteract},
+		{"notice", tr(lang, "公告弹窗", "Announcement"), paneNotice},
+		{"footer", tr(lang, "页脚与备案", "Footer"), paneFooter},
+		{"security", tr(lang, "安全与访问", "Security"), paneSecurity},
+	}
+	var setTabs, setPanes strings.Builder
+	for i, s := range setSecs {
+		on := ""
+		if i == 0 {
+			on = " on"
+		}
+		setTabs.WriteString(`<button type="button" class="set-tab` + on + `" role="tab" aria-selected="` + map[bool]string{true: "true", false: "false"}[i == 0] + `" data-pane="set-` + s.id + `">` + esc(s.label) + `</button>`)
+		setPanes.WriteString(`<section class="set-pane` + on + `" id="set-` + s.id + `" role="tabpanel">` + s.html + `</section>`)
+	}
+	body := `<form method="post" action="/admin/settings" class="panel form set-form" enctype="multipart/form-data" id="setForm">` +
+		`<div class="set-head"><h2>站点设置</h2><div class="set-tabs" role="tablist">` + setTabs.String() + `</div></div>` +
+		`<div class="set-panes">` + setPanes.String() + `</div>` +
+		`<div class="set-save"><button class="btn" type="submit">保存设置</button><span class="meta">七个分组是同一张表单，切换分组不会丢改动，保存一次全部提交。</span></div>` +
+		`</form>` +
+		`<script>(function(){var tabs=document.querySelectorAll(".set-tab");if(!tabs.length)return;function show(id){for(var i=0;i<tabs.length;i++){var t=tabs[i],on=t.getAttribute("data-pane")===id;t.classList.toggle("on",on);t.setAttribute("aria-selected",on?"true":"false");}var panes=document.querySelectorAll(".set-pane");for(var j=0;j<panes.length;j++){panes[j].classList.toggle("on",panes[j].id===id);}try{history.replaceState(null,"","#"+id);}catch(e){}}for(var i=0;i<tabs.length;i++){tabs[i].onclick=function(){show(this.getAttribute("data-pane"));};}function fromHash(){var h=(location.hash||"").replace("#","");if(h&&document.getElementById(h)){show(h);}}fromHash();window.addEventListener("hashchange",fromHash);})();</script>`
 	body += qrPanel
 	a.renderAdmin(w, r, u, "站点设置", "站点信息、主题、安全与开关", "settings", body, r.URL.Query().Get("msg"))
 }

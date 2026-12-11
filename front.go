@@ -197,7 +197,15 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		chips.WriteString(`<a class="ichip` + on + `" href="/?cat=` + urlq(c.Name) + `">` + esc(c.Name) + `<i>` + strconv.Itoa(c.Count) + `</i></a>`)
 	}
 	pager := pagerHTML(cat, page, pages, total, tag, q, lang)
-	body := `<section class="index-hero"><p class="eyebrow">` + esc(tr(lang, "OPERATIONS HANDBOOK", "OPERATIONS HANDBOOK")) + `</p><h1>` + esc(tr(lang, "运维知识库", "Operations knowledge base")) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
+	heroKicker := strings.TrimSpace(st["hero_kicker"])
+	if heroKicker == "" {
+		heroKicker = "OPERATIONS HANDBOOK"
+	}
+	heroTitle := strings.TrimSpace(st["hero_title"])
+	if heroTitle == "" {
+		heroTitle = tr(lang, "运维知识库", "Operations knowledge base")
+	}
+	body := `<section class="index-hero"><p class="eyebrow">` + esc(heroKicker) + `</p><h1>` + esc(heroTitle) + `</h1><p class="feed-sub">` + esc(st["site_sub"]) + `</p>` +
 		`<form class="idx-search" method="get" action="/" role="search">` + uiIcon("search") + `<input type="text" name="q" value="` + esc(q) + `" maxlength="80" placeholder="` + esc(tr(lang, "搜索标题、正文、标签", "Search title, body or tag")) + `" aria-label="` + esc(tr(lang, "搜索文章", "Search posts")) + `"><button type="submit">` + esc(tr(lang, "搜索", "Search")) + `</button>` + clearHTML + `</form>` +
 		`<div class="idx-chips">` + chips.String() + `</div>` +
 		`<p class="idx-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +

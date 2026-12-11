@@ -719,6 +719,9 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		mast := `<header class="mast">` +
 			siteTools(st, fs, lang, r.URL.RequestURI(), "mast-tools") + `</header>`
 		ctx.Body = template.HTML(mast + body)
+		if notice := noticeModal(st, lang); notice != "" {
+			ctx.Body = template.HTML(string(ctx.Body) + notice)
+		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := a.Tpl.layout.Execute(w, ctx); err != nil {

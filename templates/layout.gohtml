@@ -35,6 +35,17 @@ for(var i=0;i<opts.length;i++){opts[i].onclick=function(){apply(this.getAttribut
 for(var j=0;j<sels.length;j++){sels[j].onchange=function(){apply(this.value);};}})();
 (function(){var menus=document.querySelectorAll(".fmenu");if(!menus.length)return;function setOpen(menu,btn,on){menu.classList.toggle("open",on);btn.setAttribute("aria-expanded",on?"true":"false");}for(var i=0;i<menus.length;i++){(function(menu){var btn=menu.querySelector(".fmenu-btn");if(!btn)return;btn.onclick=function(e){e.preventDefault();setOpen(menu,btn,!menu.classList.contains("open"));};})(menus[i]);}document.addEventListener("click",function(e){for(var i=0;i<menus.length;i++){if(!menus[i].contains(e.target)){var b=menus[i].querySelector(".fmenu-btn");if(b)setOpen(menus[i],b,false);}}});})();
 (function(){var tab=document.getElementById("fbTab"),mask=document.getElementById("fbMask"),close=document.getElementById("fbClose");if(!tab||!mask)return;function show(on){mask.hidden=!on;document.body.style.overflow=on?"hidden":"";if(on){var ta=mask.querySelector("textarea");if(ta)ta.focus();}}tab.onclick=function(e){if(e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;e.preventDefault();show(true);};if(close)close.onclick=function(){show(false);};mask.onclick=function(e){if(e.target===mask)show(false);};document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!mask.hidden)show(false);});})();
+(function(){var m=document.getElementById("noticeMask");if(!m)return;
+var key=m.getAttribute("data-key"),sec=parseInt(m.getAttribute("data-sec"),10)||0,seen=false;
+try{seen=localStorage.getItem(key)==="1";}catch(e){}
+if(seen)return;
+function close(){m.hidden=true;document.body.style.overflow="";try{localStorage.setItem(key,"1");}catch(e){}}
+m.hidden=false;document.body.style.overflow="hidden";
+var x=document.getElementById("noticeClose"),ok=document.getElementById("noticeOk");
+if(x)x.onclick=close;if(ok)ok.onclick=close;
+m.onclick=function(e){if(e.target===m)close();};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!m.hidden)close();});
+if(sec>0)setTimeout(function(){if(!m.hidden)close();},sec*1000);})();
 (function(){if(!window.matchMedia||!window.matchMedia("(max-width:980px)").matches)return;var f=document.querySelector(".vm-fold[open]");if(f)f.removeAttribute("open");})();
 /* 2.17.1：两栏同高。个别内核里 sticky + calc(100vh - 32px) 只对其中一栏生效，
    右栏会矮一截；这里用同一个像素值以 !important 写回两栏，窗口尺寸变化时重算。 */

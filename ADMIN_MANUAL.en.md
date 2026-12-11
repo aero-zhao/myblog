@@ -191,15 +191,23 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 ## 6. Site settings
 
+Since 2.18.0 the page is split into seven groups with a tab row pinned to the top-right corner of the card; all seven groups are still **one form**, so switching tabs never loses edits and one "Save" submits everything. Deep links such as `#set-look` or `#set-notice` land directly on a group.
+
 | Group | Main items |
 |---|---|
-| Site information | Title, subtitle, launch date, owner's note, logo, ICP/police filing, GitHub URL, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
-| Appearance and lists | Default theme, page background, posts per page, friend-link note; the list is a unified knowledge index |
-| Content | Download providers, trash retention, review scope |
-| Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
-| Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown, per-IP comment interval |
+| Basic | Site title, subtitle, launch date, **home hero title and English kicker**, owner's note, posts per page, list layout, **number of items in the rail's "Recently updated"**, GitHub URL |
+| Appearance | Default theme (dark / light / sepia only), page background, panel transparency, page motion; background music lives in Operations → Background music |
+| Contact | Email, phone, QQ, WeChat, other channels, both QR URLs, plus the right-side contact dock and feedback dock switches |
+| Interaction | Feedback, guestbook, region display, link requests, comments, approval-before-publish, per-IP interval, per-page descriptions |
+| Announcement | On/off, auto-close seconds, title, body (one paragraph per line) |
+| Footer & filing | ICP/police filing, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
+| Security & access | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
+
+The hero block ("运维知识库 / OPERATIONS HANDBOOK") is edited in the **Basic** group: **hero title** and **hero kicker** only affect the home hero, independent of the site title used by the brand and the browser tab. Leave them empty to fall back to the defaults. The rail's "Recently updated" count accepts 1–20 (default 5).
+
+The visit announcement popup is off by default. Once enabled it shows only on a visitor's **first** visit: title, body and seconds are hashed into a fingerprint kept in the browser, so editing any of them counts as a new announcement and shows it again to everyone. One paragraph per line; empty lines are skipped. Seconds `0` means manual close only; with a value the card shows "Closes in N s" and a progress bar, then closes itself. It can be dismissed with ×, the button, the overlay, or Esc.
 
 Page background keeps eleven options: Orbit, Station window, Atrium, Data stream, Gradient mesh, Dusk, Sci-Fi, Anime, Sakura sky, Tech and Solid. In 2.9.0 they share the Operations Handbook visual language: subtle paper texture, engineering grids and restrained theme colour replace large soft light effects. Panels, article bodies and tables keep their own surfaces for readable contrast. Dark-first backgrounds (Sci-Fi, Anime, Tech, Dusk) automatically switch to a light-composed twin under the Light and Sepia themes instead of showing a black slab on a pale page.
 

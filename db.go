@@ -205,6 +205,13 @@ CREATE TABLE IF NOT EXISTS login_challenges (token_hash TEXT PRIMARY KEY,uid INT
 var defaultSettings = map[string]string{
 	"site_title":         "IT 运维笔记",
 	"site_sub":           "系统、网络、容器与自动化实践",
+	"hero_kicker":        "OPERATIONS HANDBOOK",
+	"hero_title":         "运维知识库",
+	"recent_count":       "5",
+	"notice_on":          "0",
+	"notice_title":       "站点公告",
+	"notice_text":        "",
+	"notice_sec":         "8",
 	"site_about":         "这是一个运维分享站，也是我的个人爱好。资源有限，所以坚持精简：能少一个进程就少一个进程，能少一层依赖就少一层。\n\n内容围绕 Linux、Nginx、备份恢复、监控告警，有自己整理的笔记，也有读到的好文，转载会注明来源。",
 	"site_start":         "2026-11-27",
 	"site_logo":          "",
@@ -890,7 +897,7 @@ func siteSummary(db *sql.DB, st Settings) Summary {
 	}
 	s.TagTotal = len(s.Tags)
 	_ = db.QueryRow("SELECT COALESCE(MIN(created_at),''),COALESCE(MAX(created_at),'') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at=''").Scan(&s.Min, &s.Max)
-	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 3")
+	rows3, _ := db.Query("SELECT id,title,summary,tags,category,created_at,author FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC LIMIT 20")
 	if rows3 != nil {
 		for rows3.Next() {
 			var p Post
