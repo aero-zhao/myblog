@@ -340,6 +340,24 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
 }
 .ptag::before { content:"#"; opacity:.6; }
 .ptag:hover { color:var(--accent); text-decoration:none; }
+
+/* 正文页标签：做成可辨识的胶囊，而非灰色小字 */
+.atags { gap:8px; }
+.atags .ptag {
+  padding:2px 11px 2px 9px; border-radius:999px;
+  border:1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  background:color-mix(in srgb, var(--accent) 11%, transparent);
+  color:var(--accent); font-size:12px; line-height:1.85;
+  letter-spacing:.02em;
+  transition:border-color .18s,color .18s,background .18s;
+}
+.atags .ptag::before { content:"#"; opacity:.5; margin-right:1px; }
+.atags .ptag:hover {
+  color:var(--accent);
+  border-color:color-mix(in srgb, var(--accent) 62%, transparent);
+  background:color-mix(in srgb, var(--accent) 18%, transparent);
+  text-decoration:none;
+}
 .empty { padding:44px 0; text-align:center; color:var(--muted); }
 
 .feed-filter {
