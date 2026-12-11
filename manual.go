@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -70,7 +71,15 @@ func (a *App) readManual(d manualDoc, lang string) (string, bool) {
 	if err != nil {
 		return "# " + tr(lang, d.Title, manualTitleEN(d.Key)) + "\n\n" + tr(lang, "手册文件未找到，请检查发布包中的 "+file+"。", "Manual file not found. Check "+file+" in the release package."), english
 	}
-	return string(data), english
+	return stampManualVersion(string(data)), english
+}
+
+// reManualVersion 命中手册首行的「适用版本：Go x.y.z」/「Applies to: Go x.y.z」。
+// 手册正文由文件提供，但版本号必须跟着程序走，避免升级后手册还写着旧版本。
+var reManualVersion = regexp.MustCompile(`(?m)^(适用版本：\*\*Go |Applies to: \*\*Go )\d+(?:\.\d+)+`)
+
+func stampManualVersion(text string) string {
+	return reManualVersion.ReplaceAllString(text, "${1}"+appVersion)
 }
 
 func (a *App) manualHubHTML(d manualDoc, lang string) string {
