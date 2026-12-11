@@ -1225,39 +1225,36 @@ func TestBackupConfigSourcesSkipsMissing(t *testing.T) {
 	}
 }
 
-func TestMusicPerTheme(t *testing.T) {
+func TestMusicPlaylistIndependentOfTheme(t *testing.T) {
 	st := Settings{
 		"music_on":     "1",
 		"music_volume": "40",
 		"music_dark":   "夜航 | /static/music/dark.wav",
 		"music_sepia":  "旧纸 | /static/music/sepia.wav",
-		"music_sakura": "樱花 | /static/music/sakura.wav",
-		"music_tracks": "通用 | /static/music/all.wav",
+		"music_tracks": "通用 | /static/music/all.wav\nhttps://cdn.example.com/x.mp3",
 	}
 	h := musicDock(st, "zh")
-	for _, want := range []string{`"themes"`, `/static/music/dark.wav`, `/static/music/sepia.wav`, `/static/music/all.wav`, `MutationObserver`, `data-theme`} {
+	for _, want := range []string{`"all"`, `/static/music/all.wav`, `https://cdn.example.com/x.mp3`} {
 		if !strings.Contains(h, want) {
-			t.Fatalf("per-theme dock missing %q: %s", want, h)
+			t.Fatalf("dock missing %q: %s", want, h)
 		}
 	}
-	th := musicThemesTracks(st)
-	if len(th) != 2 || len(th["dark"]) != 1 || len(th["sepia"]) != 1 {
-		t.Fatalf("theme tracks unexpected: %+v", th)
+	// 2.16.0：歌单不再跟主题绑定，旧的主题曲目键不参与渲染
+	for _, unwanted := range []string{`"themes"`, `/static/music/dark.wav`, `/static/music/sepia.wav`, `MutationObserver`} {
+		if strings.Contains(h, unwanted) {
+			t.Fatalf("music must not follow theme, found %q: %s", unwanted, h)
+		}
 	}
-	if _, ok := th["sakura"]; ok {
-		t.Fatalf("sakura theme is gone, its tracks must not be picked: %+v", th)
+	if got := musicDock(Settings{"music_on": "1", "music_dark": "/static/music/dark.wav"}, "zh"); got != "" {
+		t.Fatalf("legacy per-theme tracks must be ignored: %s", got)
 	}
-	if _, ok := th["light"]; ok {
-		t.Fatalf("light should have no own tracks: %+v", th)
+	if got := musicDock(Settings{"music_on": "1", "music_tracks": "javascript:alert(1)"}, "zh"); got != "" {
+		t.Fatalf("unsafe url should be dropped: %s", got)
 	}
-	if got := musicDock(Settings{"music_on": "1", "music_dark": "/static/music/dark.wav"}, "zh"); got == "" {
-		t.Fatal("dock should render with only per-theme tracks")
-	}
-	if got := musicDock(Settings{"music_on": "1", "music_dark": "javascript:alert(1)"}, "zh"); got != "" {
-		t.Fatalf("unsafe per-theme url should be dropped: %s", got)
+	if got := musicDock(Settings{"music_tracks": "/static/music/a.mp3"}, "zh"); got != "" {
+		t.Fatalf("music off must hide the dock: %s", got)
 	}
 }
-
 func TestPlainBackgroundDropsAnim(t *testing.T) {
 	if s, auto := animStyle(Settings{"anim_style": "auto", "bg_style": "plain"}); s != "off" || !auto {
 		t.Fatalf("plain bg should turn anim off in auto mode, got %q %v", s, auto)

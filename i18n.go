@@ -19,6 +19,7 @@ var uiEN = map[string]string{
 	"同 IP 评论间隔（秒，0 不限制）": "Interval per IP (seconds, 0 = off)",
 	"文章评论的通过、驳回与删除":      "Approve, reject and delete post comments",
 	"友链申请": "Link requests", "友情链接": "Friend links", "访问统计": "Analytics",
+	"背景音乐": "Background music", "歌单、音量与播放器开关": "Playlist, volume and player switch",
 	"站点设置": "Site settings", "IP 地址库": "IP database", "系统与服务": "System & services",
 	"域名与 HTTPS": "Domain & HTTPS", "主题包": "Themes",
 	"运行日志": "Logs", "备份与迁移": "Backup & migration", "部署手册": "Deployment guide",

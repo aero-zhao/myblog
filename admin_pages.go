@@ -955,14 +955,9 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<p class="meta">` + esc(tr(lang, "列表版式只影响首页、分类与标签页的文章卡片：双列在宽屏自动排两栏，单列始终一行一篇；手机端始终单列。", "Layout applies to post cards on index, category and tag pages: two columns on wide screens, single column on mobile.")) + `</p>` +
 		`<div class="formrow"><label>面板通透度（左栏、右栏与顶栏工具条）<select name="glass">` + glassOpts + `</select></label><label>生效范围<input value="` + esc(tr(lang, "PC 端两侧与顶栏", "Desktop sidebars & top bar")) + `" disabled></label></div>` +
 		`<p class="meta">` + esc(tr(lang, "实底：两栏与顶栏完全遮住背景，长文阅读最稳。玻璃：默认，照片若隐若现，卡片仍是卡片。更透：照片更明显，适合选了大图背景、又不想遮住画面的情况。手机端不受影响。", "Solid: panels fully cover the background. Glass: default, photo faintly visible. Clear: photo more visible, best for large photo backgrounds. Mobile is unaffected.")) + `</p>` +
-		`<div class="formrow"><label>页面动效<select name="anim_style">` + animOpts + `</select></label><label>音乐音量（0–100）<input name="music_volume" type="number" min="0" max="100" value="` + esc(st["music_volume"]) + `"></label></div>` +
+		`<div class="formrow"><label>页面动效<select name="anim_style">` + animOpts + `</select></label></div>` +
 		`<p class="meta">动效跟「页面背景」走，不跟主题走：换主题只换配色，动效不变；换背景才会换成那套背景自己的动效。轨道站/科幻=星光闪烁，舱窗/中庭/二次元=柔光浮动，数据流/秀技术=扫描光带，渐变网格/黄昏=暖色浮尘，樱花天空=花瓣飘落，纯色背景不叠动效。访客系统开了「减少动态效果」时整层自动关闭。</p>` +
-		`<label class="chk"><input type="checkbox" name="music_on" value="1"` + checked(st["music_on"] == "1") + `>左下角背景音乐</label>` +
-		`<div class="formrow"><label>深色主题曲目<textarea name="music_dark" rows="2" placeholder="夜航 | /static/music/dark.wav">` + esc(st["music_dark"]) + `</textarea></label><label>浅色主题曲目<textarea name="music_light" rows="2" placeholder="晨光 | /static/music/light.wav">` + esc(st["music_light"]) + `</textarea></label></div>` +
-		`<div class="formrow"><label>护眼主题曲目<textarea name="music_sepia" rows="2" placeholder="旧纸 | /static/music/sepia.wav">` + esc(st["music_sepia"]) + `</textarea></label></div>` +
-		`<label>通用曲目（某套主题没单独配时用它，每行一首：名称 | 音频地址）<textarea name="music_tracks" rows="3" placeholder="夜航 | /static/music/night.mp3">` + esc(st["music_tracks"]) + `</textarea></label>` +
-		`<label class="chk"><input type="checkbox" name="music_autoplay" value="1"` + checked(st["music_autoplay"] == "1") + `>进站尝试自动播放（浏览器通常会拦截，需要访客点一下圆钮）</label>` +
-		`<p class="meta">音乐跟着主题走：访客切到哪套主题就播哪套曲目，正在播放时切主题会直接换曲、不中断播放；某套主题留空则用通用曲目，全空时前台不出现圆钮。地址支持站内路径（如 /static/music/xxx.mp3，文件放服务器 /opt/myblog/static/music/）或 https 外链。播放卡里的音量记在访客本地，不传服务器。</p>` +
+		`<p class="meta">背景音乐已独立成模块：见左侧导航「运营 → 背景音乐」，歌单与开关都在那边维护，不再跟主题绑定。</p>` +
 		`<div class="formrow"><label>联系邮箱<input name="contact_email" value="` + esc(st["contact_email"]) + `"></label><label>电话<input name="contact_phone" value="` + esc(st["contact_phone"]) + `" placeholder="用于点按拨号"></label><label>QQ 号<input name="contact_qq" value="` + esc(st["contact_qq"]) + `"></label><label>微信号<input name="contact_wechat" value="` + esc(st["contact_wechat"]) + `"></label></div>` +
 		`<div class="formrow"><label>其他联系方式<input name="contact_other" value="` + esc(st["contact_other"]) + `" placeholder="如 Telegram、WhatsApp"></label><label>微信二维码地址<input name="contact_wechat_qr" value="` + esc(st["contact_wechat_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label>QQ 二维码地址<input name="contact_qq_qr" value="` + esc(st["contact_qq_qr"]) + `" placeholder="也可在下方卡片直接传图"></label><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
 		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。二维码图片见页面下方「联系方式二维码」卡片，选完图立即上传生效。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock. Upload QR images in the dedicated card below.")) + `</p>` +
@@ -1507,6 +1502,48 @@ func (a *App) adminImport(w http.ResponseWriter, r *http.Request) {
 	}
 	body := `<section class="panel form"><h2>从 URL 导入文章</h2><form method="post" action="/admin/import"><label>文章 URL（每行一个）<textarea name="urls" rows="6" placeholder="https://example.com/post"></textarea></label><div class="formrow"><label>默认分类<select name="category">` + catOptions(a.DB, "系统") + `</select></label><label class="chk"><input type="checkbox" name="publish" value="1" checked>直接发布</label></div><button class="btn" type="submit">开始导入</button></form><p class="meta">抓取网页正文并转为 Markdown；复杂页面可能只保留主要段落。</p></section>`
 	a.renderAdmin(w, r, u, "导入文章", "从外部 URL 抓取", "import", body, r.URL.Query().Get("msg"))
+}
+
+// adminMusic 是 2.16.0 起独立出来的「背景音乐」模块：
+// 一份歌单、一个开关、一个音量，前台播放器只认这里，跟主题彻底解耦。
+func (a *App) adminMusic(w http.ResponseWriter, r *http.Request) {
+	u, ok := requireAdmin(a, w, r)
+	if !ok {
+		return
+	}
+	st := getSettings(a.DB)
+	list := musicTracks(st)
+	vol := strings.TrimSpace(st["music_volume"])
+	if vol == "" {
+		vol = "45"
+	}
+	var rows strings.Builder
+	for i, t := range list {
+		origin := "站内"
+		if strings.HasPrefix(t.URL, "http://") || strings.HasPrefix(t.URL, "https://") {
+			origin = "外链"
+		}
+		rows.WriteString(`<tr><td>` + strconv.Itoa(i+1) + `</td><td>` + esc(t.Name) + `</td><td><code>` + esc(t.URL) + `</code></td><td>` + origin + `</td></tr>`)
+	}
+	if rows.Len() == 0 {
+		rows.WriteString(`<tr><td colspan="4">还没有曲目。粘贴音频地址，或直接在下面上传音频文件。</td></tr>`)
+	}
+	state := "已关闭，前台不显示播放器"
+	if st["music_on"] == "1" {
+		state = "已开启，共 " + strconv.Itoa(len(list)) + " 首"
+	}
+	body := `<section class="panel form"><h2>背景音乐<span class="meta" style="font-weight:400;margin-left:8px">` + esc(state) + `</span></h2>` +
+		`<form method="post" action="/admin/music/save">` +
+		`<label class="chk"><input type="checkbox" name="music_on" value="1"` + checked(st["music_on"] == "1") + `>在左下角显示播放器</label>` +
+		`<div class="formrow"><label>默认音量（0–100）<input name="music_volume" type="number" min="0" max="100" value="` + esc(vol) + `"></label><label class="chk"><input type="checkbox" name="music_autoplay" value="1"` + checked(st["music_autoplay"] == "1") + `>进站尝试自动播放</label></div>` +
+		`<label>歌单（每行一首：名称 | 音频地址）<textarea name="music_tracks" rows="8" placeholder="夜航 | /static/music/night.mp3&#10;旧纸 | https://cdn.example.com/sepia.mp3">` + esc(st["music_tracks"]) + `</textarea></label>` +
+		`<button class="btn" type="submit">保存</button>` +
+		`</form>` +
+		`<p class="meta">音乐与主题、背景都无关：访客怎么切主题，播的都是这一份歌单；歌单为空或关掉开关时，前台不出现播放器。地址可写站内路径（如 <code>/static/music/night.mp3</code>，文件放服务器 <code>/opt/myblog/static/music/</code>）或 https 外链。播放器里的音量记在访客本地，不传服务器；「自动播放」多数浏览器会拦截，拦下后访客点一下圆钮即可。</p>` +
+		`</section>` +
+		`<section class="panel"><h2>当前歌单</h2><div class="adm-table"><table class="tbl"><thead><tr><th>#</th><th>名称</th><th>地址</th><th>来源</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></section>` +
+		`<section class="panel form"><h2>上传音频</h2><form method="post" action="/admin/music/upload" enctype="multipart/form-data"><input type="file" name="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac" required><button class="btn" type="submit">上传并加入歌单</button></form><p class="meta">支持 MP3 / OGG / WAV / M4A / FLAC，单个不超过 20MB；文件存到本站 <code>/static/uploads/</code>，上传成功会自动追加到歌单末尾并自动开启播放器。</p></section>`
+	a.renderAdmin(w, r, u, "背景音乐", "歌单、音量与播放器开关", "music", body, r.URL.Query().Get("msg"))
 }
 
 func catOptions(db *sql.DB, cur string) string {

@@ -511,7 +511,7 @@ body.plain-mode .foot{display:none}
 .dock-mark.has-logo{padding:0;overflow:hidden;background:var(--panel2)}
 .dock-mark.has-logo img{display:block;width:100%;height:100%;object-fit:cover}
 .dock-name{min-width:0}
-.dock-name b{display:block;font-size:17px;line-height:1.35;color:#fff;letter-spacing:.02em;
+.dock-name b{display:block;font-size:17px;line-height:1.35;color:var(--dock-text);letter-spacing:.02em;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dock-name i{display:block;font-style:normal;font-size:11px;color:var(--dock-muted);margin-top:3px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -519,8 +519,8 @@ body.plain-mode .foot{display:none}
 .dock-nav-a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;
   font-size:13.5px;color:var(--dock-muted);border:1px solid transparent;line-height:1.5}
 .dock-nav-a i{font-style:normal;width:18px;text-align:center;font-size:14px;opacity:.85}
-.dock-nav-a:hover{background:var(--dock-panel);color:#fff;text-decoration:none}
-.dock-nav-a.on{background:var(--dock-panel);border-color:var(--dock-line);color:#fff;font-weight:600}
+.dock-nav-a:hover{background:var(--dock-panel);color:var(--dock-text);text-decoration:none}
+.dock-nav-a.on{background:var(--dock-panel);border-color:var(--dock-line);color:var(--dock-text);font-weight:600}
 .dock-sec{display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px;
   padding:16px 10px 8px;border-top:1px solid var(--dock-line);
   font-size:10.5px;letter-spacing:.18em;color:var(--dock-muted)}
@@ -531,13 +531,13 @@ body.plain-mode .foot{display:none}
 .dock-cat em{font-style:normal;font-size:11px;color:var(--dock-muted);opacity:.75;
   font-variant-numeric:tabular-nums}
 .dock-cat:hover{background:var(--dock-panel);color:var(--dock-text);text-decoration:none}
-.dock-cat.on{background:var(--dock-panel);color:#fff}
+.dock-cat.on{background:var(--dock-panel);color:var(--dock-text)}
 .dock-cat.on em{color:var(--dock-text)}
 .dock-empty{font-size:12px;color:var(--dock-muted);padding:4px 10px}
 .dock-hot-list{display:flex;flex-direction:column;gap:1px;padding-bottom:2px}
 .dock-hot{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:center;gap:8px;padding:7px 10px;
   border-radius:8px;color:var(--dock-text);text-decoration:none}
-.dock-hot:hover{background:var(--dock-panel);color:#fff;text-decoration:none}
+.dock-hot:hover{background:var(--dock-panel);color:var(--dock-text);text-decoration:none}
 .dock-hot-no{font-size:10px;line-height:1;color:var(--dock-muted);opacity:.65;font-variant-numeric:tabular-nums}
 .dock-hot-text{min-width:0;display:flex;flex-direction:column;gap:2px}
 .dock-hot-text b{font-size:12px;font-weight:500;line-height:1.45;color:var(--dock-text);

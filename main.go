@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -20,7 +21,19 @@ import (
 
 var badPathRE = regexp.MustCompile(`(?i)(/\.env|/wp-admin|/wp-login|/phpmyadmin|/\.git|/config\.php|/xmlrpc\.php|\.\./|/etc/passwd|/shell|/cgi-bin)`)
 
+// registerAudioMime 让 /static/uploads 下上传的音频以正确的 MIME 输出，
+// 否则部分系统类型表里没有 mp3，浏览器会拿到 application/octet-stream。
+func registerAudioMime() {
+	for ext, typ := range map[string]string{
+		".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav",
+		".m4a": "audio/mp4", ".flac": "audio/flac",
+	} {
+		_ = mime.AddExtensionType(ext, typ)
+	}
+}
+
 func main() {
+	registerAudioMime()
 	cfg := loadConfig()
 	if err := os.MkdirAll(filepath.Join(cfg.BaseDir, "data"), 0o755); err != nil {
 		log.Fatal(err)
@@ -317,6 +330,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminLogs(w, r)
 	case path == "/admin/access":
 		a.adminAccess(w, r)
+	case path == "/admin/music":
+		a.adminMusic(w, r)
 	case path == "/admin/backup":
 		a.adminBackup(w, r)
 	case path == "/admin/backup/download":

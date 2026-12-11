@@ -9,8 +9,8 @@ html[data-theme="light"] {
   --chip-bg:#f3f4f0; --chip-bd:#cfd5d0; --tag-bg:#edf4f1; --tag-bd:#bdd2cb;
   --code-bg:#f1f3ef; --quote-bg:#f5f3ed; --ok:#28715b; --warn:#8f5c12;
   --warn-bg:#fff5df; --warn-bd:#dfc28e; --danger:#b54035;
-  --dock:#151e22; --dock-panel:#1f2a2f; --dock-text:#eef2f1;
-  --dock-muted:#9aa8aa; --dock-line:#334045; --shadow:0 1px 2px rgba(20,30,28,.05);
+  --dock:#f7f8f3; --dock-panel:#eceee6; --dock-text:#1d2527;
+  --dock-muted:#5e6a6d; --dock-line:#d6dbd4; --shadow:0 1px 2px rgba(20,30,28,.05);
   --kb-grid:rgba(28,45,41,.05); --kb-paper:#fff;
 }
 html[data-theme="dark"],html:not([data-theme]) {
@@ -31,8 +31,8 @@ html[data-theme="sepia"] {
   --chip-bg:#f0e9da; --chip-bd:#d5c9b2; --tag-bg:#e8eddf; --tag-bd:#c5ceb5;
   --code-bg:#ece3d2; --quote-bg:#f0e9da; --ok:#3f7358; --warn:#825215;
   --warn-bg:#f7e9ca; --warn-bd:#d9bd87; --danger:#a94232;
-  --dock:#24221d; --dock-panel:#322f27; --dock-text:#f5efe3;
-  --dock-muted:#b3a894; --dock-line:#4a4539; --shadow:0 1px 2px rgba(70,55,30,.06);
+  --dock:#f6f0e2; --dock-panel:#eae1cf; --dock-text:#2a261e;
+  --dock-muted:#6e6455; --dock-line:#d9ccb2; --shadow:0 1px 2px rgba(70,55,30,.06);
   --kb-grid:rgba(70,55,30,.05); --kb-paper:#faf6ec;
 }
 
@@ -501,6 +501,12 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   top:0; height:100vh; overflow:auto; margin-left:-26px; padding:24px 16px 20px 22px;
   border:0; border-right:1px solid var(--dock-line); border-radius:0;
   background:var(--dock); box-shadow:none;
+}
+/* 后台侧栏固定深色：前台切到浅色/护眼时工作区仍然是一块深板，好区分「在改站」和「在看站」 */
+html[data-theme="light"] .adm-side,
+html[data-theme="sepia"] .adm-side {
+  --dock:#0f171a; --dock-panel:#182226; --dock-text:#eef2f1;
+  --dock-muted:#93a2a5; --dock-line:#2b383c;
 }
 .adm-brand { padding:0 5px 18px; }
 .adm-brand b { color:var(--dock-text); }
@@ -1090,22 +1096,28 @@ html[data-bg="stream"] .dock-panel {
     margin:0; border:1px solid var(--dock-line); border-radius:14px;
     background:linear-gradient(180deg,color-mix(in srgb,var(--dock) 88%,transparent),var(--dock));
     box-shadow:0 20px 48px -30px rgba(0,0,0,.75), inset 0 1px 0 color-mix(in srgb,#fff 7%,transparent);
+    color:var(--dock-text);
     -webkit-mask-image:none; mask-image:none;
     scrollbar-width:none;
   }
-  .dock { padding:18px 14px 16px 16px; }
-  .rail { padding:16px 14px; }
+  /* 两栏同一套内边距：起头、留白、收尾完全一致，看着才是一对 */
+  .dock, .rail { padding:20px 16px 18px; }
   .dock::-webkit-scrollbar, .rail::-webkit-scrollbar { width:0; height:0; }
 
-  /* 右栏每块 widget 都是一张独立小卡（2.8.6 的样子） */
+  /* 右栏每块 widget 与左栏同语汇：平铺一节，只有一条细线，不再是一张浮起的小卡 */
   .rail .widget {
-    margin:0 0 10px; padding:13px 13px 14px;
-    border:1px solid var(--dock-line); border-radius:10px;
-    background:color-mix(in srgb,var(--dock-panel) 62%,transparent);
-    box-shadow:none; transition:border-color .18s ease,background-color .18s ease;
+    margin:0; padding:0 0 16px;
+    border:0; border-radius:0;
+    background:none;
+    box-shadow:none;
   }
-  .rail .widget:last-child { margin-bottom:0; }
-  .rail .widget:hover { border-color:color-mix(in srgb,var(--accent) 40%,var(--dock-line)); }
+  .rail .widget + .widget { padding-top:16px; border-top:1px solid var(--dock-line); }
+  .rail .widget:last-child { padding-bottom:0; }
+  /* 照片背景下 .widget 会被通用规则铺一层纸色板，这里按更高优先级收掉 */
+  html[data-bg] .rail .widget, html[data-bg] .rail .widget:hover {
+    background:none; box-shadow:none; border:0; border-radius:0;
+  }
+  html[data-bg] .rail .widget + .widget { border-top:1px solid var(--dock-line); }
   .rail .widget h3 { display:flex; align-items:center; gap:7px; margin:0 0 11px; }
   .rail .widget h3::before {
     content:""; width:5px; height:5px; border-radius:50%;
@@ -1268,8 +1280,6 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
 
 /* 右栏收紧：三则最近更新 + 更矮的日历，天气整块留在视口内 */
 @media (min-width:981px) {
-  .rail .widget { padding:12px 12px 13px; margin:0 0 8px; }
-  .rail .widget h3 { margin:0 0 9px; }
   .rail .winfo { padding:5px 0; }
   .rail .winfo span { font-size:10.5px; }
   .rail .winfo em { font-size:13px; }
@@ -1282,18 +1292,12 @@ html:not([data-theme]) .index-hero .eyebrow { color:#f0b45f; }
 
 /* 右栏再收 20px：天气整块（含「更新」那行和卡片下边框）留在视口里 */
 @media (min-width:981px) {
-  .rail { padding-bottom:14px; }
-  .rail .widget { padding:11px 12px 12px; margin:0 0 7px; }
+  .rail { padding-bottom:18px; }
   .rail .wnow { padding:2px 0 8px; }
   .rail .wnow-t b { font-size:26px; }
   .rail .wday { padding:4px 0; }
   .rail .wcal-d { height:20px; line-height:20px; }
   .rail .wmeta { margin:6px 0 0; font-size:9.5px; }
-  /* 内容已经放得下，底部渐隐收窄到 14px，别把天气卡的下边框也淡掉 */
-  .rail {
-    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),transparent 100%);
-    mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),transparent 100%);
-  }
 }
 
 /* ============================================================================
@@ -1336,24 +1340,22 @@ html[data-glass="clear"] {
     box-shadow:0 22px 52px -32px rgba(0,0,0,.85), inset 0 1px 0 color-mix(in srgb,#fff 10%,transparent);
   }
 
-  /* 右栏小卡比底板再实一点：10px 的小字要有东西垫着 */
-  html[data-glass] .rail .widget {
-    background:color-mix(in srgb,var(--dock-panel) var(--gl-w),transparent);
-    border-color:color-mix(in srgb,var(--dock-line) var(--gl-wline),transparent);
-  }
+  /* 右栏小节本身就是栏的一部分，不再单独铺一层小板 */
+  html[data-glass] .rail .widget { background:none; border-color:var(--dock-line); }
 
   /* 左栏的导航高亮、分类行也一起透，别在玻璃上贴一块实心黑 */
   html[data-glass] .dock-nav-a.on { background:color-mix(in srgb,var(--dock-panel) var(--gl-hi),transparent); }
   html[data-glass] .dock-nav-a:hover, html[data-glass] .dock-cat:hover { background:color-mix(in srgb,var(--dock-panel) var(--gl-hi2),transparent); }
 
-  /* 小字号在照片上要立住 */
-  .dock-sec, .dock-name i, .dock-cat, .dock-nav-a, .rail .wpost .pcode, .rail .winfo span {
+  /* 小字号在照片上要立住：只有深色板需要压暗投影，浅色板加阴影会发脏 */
+  html[data-theme="dark"] .dock-sec, html[data-theme="dark"] .dock-name i,
+  html[data-theme="dark"] .dock-cat, html[data-theme="dark"] .dock-nav-a,
+  html[data-theme="dark"] .rail .wpost .pcode, html[data-theme="dark"] .rail .winfo span,
+  html:not([data-theme]) .dock-sec, html:not([data-theme]) .dock-name i,
+  html:not([data-theme]) .dock-cat, html:not([data-theme]) .dock-nav-a,
+  html:not([data-theme]) .rail .wpost .pcode, html:not([data-theme]) .rail .winfo span {
     text-shadow:0 1px 6px rgba(0,0,0,.45);
   }
-  html[data-theme="light"] .dock-sec, html[data-theme="light"] .dock-name i,
-  html[data-theme="light"] .dock-cat, html[data-theme="light"] .dock-nav-a,
-  html[data-theme="sepia"] .dock-sec, html[data-theme="sepia"] .dock-name i,
-  html[data-theme="sepia"] .dock-cat, html[data-theme="sepia"] .dock-nav-a { text-shadow:none; }
 }
 
 /* ============================================================================
@@ -1426,31 +1428,28 @@ html[data-bg]:not([data-bg="plain"]) .mast { background:none; }
   }
 }
 
-/* 更透时照片更亮，小字统一补一层更实的投影（浅色主题也要补，否则分类计数会被亮部吃掉） */
-html[data-glass="clear"] .dock-sec,
-html[data-glass="clear"] .dock-name i,
-html[data-glass="clear"] .dock-cat,
-html[data-glass="clear"] .dock-nav-a,
-html[data-glass="clear"] .rail .wpost .pcode,
-html[data-glass="clear"] .rail .winfo span { text-shadow:0 1px 6px rgba(0,0,0,.6); }
+/* 更透时照片更亮，深色板上的小字补一层投影；浅色板加投影会发脏，不加 */
+html[data-theme="dark"][data-glass="clear"] .dock-sec,
+html[data-theme="dark"][data-glass="clear"] .dock-name i,
+html[data-theme="dark"][data-glass="clear"] .dock-cat,
+html[data-theme="dark"][data-glass="clear"] .dock-nav-a,
+html[data-theme="dark"][data-glass="clear"] .rail .wpost .pcode,
+html[data-theme="dark"][data-glass="clear"] .rail .winfo span,
+html:not([data-theme])[data-glass="clear"] .dock-sec,
+html:not([data-theme])[data-glass="clear"] .dock-name i,
+html:not([data-theme])[data-glass="clear"] .dock-cat,
+html:not([data-theme])[data-glass="clear"] .dock-nav-a,
+html:not([data-theme])[data-glass="clear"] .rail .wpost .pcode,
+html:not([data-theme])[data-glass="clear"] .rail .winfo span { text-shadow:0 1px 6px rgba(0,0,0,.6); }
 
-/* 2.15.2：浅色 / 护眼主题下两侧仍是深色板，玻璃再透就会被浅底照片透成灰白，
-   深色板上的浅灰小字直接读不出来（樱花天空 + 浅色主题最明显）。
-   这两套主题把「更透」收紧到 92%→78%，透感还在，字立得住。 */
-@media (min-width:981px) {
-  html[data-theme="light"][data-glass="clear"] .dock,
-  html[data-theme="light"][data-glass="clear"] .rail,
-  html[data-theme="sepia"][data-glass="clear"] .dock,
-  html[data-theme="sepia"][data-glass="clear"] .rail {
-    background:linear-gradient(180deg,
-      color-mix(in srgb,var(--dock) 92%,transparent) 0,
-      color-mix(in srgb,var(--dock) 86%,transparent) 42%,
-      color-mix(in srgb,var(--dock) 78%,transparent) 100%);
-  }
-  html[data-theme="light"][data-glass="clear"] .rail .widget,
-  html[data-theme="sepia"][data-glass="clear"] .rail .widget {
-    background:color-mix(in srgb,var(--dock-panel) 86%,transparent);
-  }
+/* 2.16.0：两栏改随主题换色后，浅色/护眼主题的板子是浅底深字，
+   「更透」再按老参数就会让照片把字吃掉，于是这两套主题单独收紧一档通透度。 */
+html[data-theme="light"][data-glass="clear"],
+html[data-theme="sepia"][data-glass="clear"] {
+  --gl-top:92%; --gl-mid:86%; --gl-bot:78%;
+  --gl-line:50%; --gl-w:88%; --gl-wline:54%;
+  --gl-hi:86%; --gl-hi2:70%;
+  --gl-mast1:94%; --gl-mast2:88%; --gl-mline:56%;
 }
 
 /* ===== 2.11.6 列表版式可配置：后台「列表版式」= 单列时，宽屏也强制一行一篇 ===== */
@@ -1508,7 +1507,8 @@ html[data-cols="1"] .post-grid { grid-template-columns:1fr; }
 
 /* 宽屏才出现，并给窗口右侧留出位置，避免压在右栏卡片上 */
 @media (max-width:1240px) { .cdock { display:none; } }
-@media (min-width:1241px) { body:has(.cdock) { padding-right:56px; } }
+/* 右侧联系栏占的那 56px 左右各留一份：两栏与内容区整体居中，不再「左窄右宽」 */
+@media (min-width:1241px) { body:has(.cdock) { padding-left:56px; padding-right:56px; } }
 
 /* ================= 2.12.0 樱花主题 + 动效层 + 背景音乐 ================= */
 

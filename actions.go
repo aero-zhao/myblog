@@ -254,6 +254,10 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 	}
 	switch path {
+	case "/admin/music/save":
+		a.saveMusic(w, r, u)
+	case "/admin/music/upload":
+		a.adminMusicUpload(w, r, u)
 	case "/admin/settings":
 		a.saveSettings(w, r, u)
 	case "/admin/contact/qr":
@@ -414,7 +418,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "music_volume", "music_tracks", "music_dark", "music_light", "music_sepia", "music_sakura", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -504,7 +508,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "music_on", "music_autoplay"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"
@@ -1516,6 +1520,131 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request, u *User) {
 		a.Auth.dropUser(u.ID)
 	}
 	http.Redirect(w, r, "/admin?msg="+urlq("密码已修改"), http.StatusSeeOther)
+}
+
+// saveMusic 保存「背景音乐」模块：开关、音量、自动播放与歌单。
+// 2.16.0 起音乐是一份独立歌单，不再有按主题的曲目表。
+func (a *App) saveMusic(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	_ = r.ParseForm()
+	on, auto := "0", "0"
+	if r.FormValue("music_on") == "1" {
+		on = "1"
+	}
+	if r.FormValue("music_autoplay") == "1" {
+		auto = "1"
+	}
+	vol := strings.TrimSpace(r.FormValue("music_volume"))
+	if n, err := strconv.Atoi(vol); err != nil || n < 0 || n > 100 {
+		vol = "45"
+	}
+	// 歌单重新按「名称 | 地址」序列化：顺带丢掉非法地址、去掉纯注释行，并限制在 30 首内
+	var lines []string
+	for _, t := range parseMusicTracks(r.FormValue("music_tracks")) {
+		lines = append(lines, t.Name+" | "+t.URL)
+	}
+	for k, v := range map[string]string{
+		"music_on": on, "music_autoplay": auto, "music_volume": vol,
+		"music_tracks": strings.Join(lines, "\n"),
+		// 旧版按主题配的曲目表全部作废，避免以后有人误以为它还在生效
+		"music_dark": "", "music_light": "", "music_sepia": "", "music_sakura": "",
+	} {
+		_ = setSetting(a.DB, k, v)
+	}
+	msg := "音乐设置已保存"
+	if on == "1" && len(lines) == 0 {
+		msg = "已保存，但歌单是空的，前台不会显示播放器"
+	}
+	http.Redirect(w, r, "/admin/music?msg="+urlq(msg), http.StatusSeeOther)
+}
+
+// adminMusicUpload 上传一段音频到本站 uploads，并追加到歌单末尾。
+func (a *App) adminMusicUpload(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.Role != "admin" {
+		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
+		return
+	}
+	if err := r.ParseMultipartForm(24 << 20); err != nil {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败：文件太大或表单解析失败"), http.StatusSeeOther)
+		return
+	}
+	f, h, err := r.FormFile("file")
+	if err != nil {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("请选择一个音频文件"), http.StatusSeeOther)
+		return
+	}
+	defer f.Close()
+	if h.Size <= 0 || h.Size > 20<<20 {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("音频需小于 20MB"), http.StatusSeeOther)
+		return
+	}
+	buf := make([]byte, 512)
+	n, _ := f.Read(buf)
+	ext := audioExt(buf[:n])
+	if ext == "" {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("只支持 MP3 / OGG / WAV / M4A / FLAC"), http.StatusSeeOther)
+		return
+	}
+	name := fmt.Sprintf("%d-%d.%s", time.Now().Unix(), time.Now().UnixNano()%100000, ext)
+	if err := os.MkdirAll(a.Cfg.UploadDir, 0o755); err != nil {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败：目录不可写"), http.StatusSeeOther)
+		return
+	}
+	full := filepath.Join(a.Cfg.UploadDir, name)
+	out, err := os.Create(full)
+	if err == nil {
+		_, werr := out.Write(buf[:n])
+		if werr == nil {
+			_, werr = io.Copy(out, f)
+		}
+		out.Close()
+		if werr != nil {
+			_ = os.Remove(full)
+			err = werr
+		}
+	}
+	if err != nil {
+		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	title := strings.TrimSpace(strings.TrimSuffix(filepath.Base(h.Filename), filepath.Ext(h.Filename)))
+	if title == "" {
+		title = name
+	}
+	st := getSettings(a.DB)
+	var lines []string
+	for _, t := range parseMusicTracks(st["music_tracks"]) {
+		lines = append(lines, t.Name+" | "+t.URL)
+	}
+	lines = append(lines, title+" | /static/uploads/"+name)
+	if len(lines) > 30 {
+		lines = lines[len(lines)-30:]
+	}
+	_ = setSetting(a.DB, "music_tracks", strings.Join(lines, "\n"))
+	_ = setSetting(a.DB, "music_on", "1")
+	http.Redirect(w, r, "/admin/music?msg="+urlq("已上传《"+title+"》并加入歌单"), http.StatusSeeOther)
+}
+
+// audioExt 只靠文件头判断音频类型，不信任客户端给的扩展名。
+func audioExt(data []byte) string {
+	switch {
+	case bytes.HasPrefix(data, []byte("ID3")):
+		return "mp3"
+	case len(data) > 2 && data[0] == 0xFF && (data[1]&0xF6) == 0xF0:
+		return "mp3"
+	case bytes.HasPrefix(data, []byte("OggS")):
+		return "ogg"
+	case len(data) >= 12 && bytes.HasPrefix(data, []byte("RIFF")) && string(data[8:12]) == "WAVE":
+		return "wav"
+	case bytes.HasPrefix(data, []byte("fLaC")):
+		return "flac"
+	case len(data) >= 12 && string(data[4:8]) == "ftyp":
+		return "m4a"
+	}
+	return ""
 }
 
 func (a *App) saveUpload(r *http.Request, field string) (string, error) {

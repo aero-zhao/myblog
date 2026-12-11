@@ -207,6 +207,10 @@ Ambient motion follows the **background**, not the theme: Orbit/Sci-Fi use twink
 
 Background and theme remain independent. The built-in themes are Dark, Light and Sepia (the Sakura theme was retired in 2.15.0 and its stored value resolves to Light; the Sakura sky background stays). Old settings and theme-package values are normalized automatically. A visitor's selector affects only that browser, while the site default remains under the owner's control. Reduced-motion preferences are respected.
 
+Both side rails now follow the theme: dark panel on Dark, pale green-grey panel with dark text on Light, warm cream panel with warm-black text on Sepia — the contact dock, the top tool capsule and the music player share the same palette. On wide screens the two rails are exact mirrors (same width, same top offset, same radius, same padding, with an equal gutter reserved on the right for the floating contact dock). The admin sidebar stays dark in every theme.
+
+Background music is a standalone module: Operations → Background music (`/admin/music`). One playlist plus an on/off switch, default volume and autoplay, completely decoupled from theme and background — a visitor switching theme never changes the track. Audio can be uploaded there (MP3 / OGG / WAV / M4A / FLAC, 20MB each); files land in `/static/uploads/` and are appended to the playlist. The old per-theme keys (music_dark / light / sepia / sakura) are retired and cleared on save.
+
 ## 6b. Theme packages
 
 Theme packages are the third appearance layer added in 2.7.0: built-in theme (palette baseline) → page background (bottom-layer glow) → theme package (full reskin plus layout variants). A package is a zip the owner uploads; it only changes looks, never templates, and never runs scripts, so you can restyle freely without breaking the page structure.
