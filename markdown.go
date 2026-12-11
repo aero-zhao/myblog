@@ -17,6 +17,8 @@ var (
 	mdEng  goldmark.Markdown
 	mdSan  *bluemonday.Policy
 	reTags = regexp.MustCompile(`<[^>]*>`)
+	// reMediaEmbed 限制 iframe 只跑 B 站与 YouTube 的播放页，其它站点一律丢弃。
+	reMediaEmbed = regexp.MustCompile(`^https://(player\.bilibili\.com/player\.html|www\.youtube(-nocookie)?\.com/embed/|player\.vimeo\.com/video/)`)
 )
 
 func mdToHTML(src string) string {
@@ -30,6 +32,14 @@ func mdToHTML(src string) string {
 		mdSan.AllowAttrs("class").Matching(regexp.MustCompile(`^mdtable$`)).OnElements("table")
 		mdSan.AllowAttrs("class").OnElements("code", "pre")
 		mdSan.AllowAttrs("target").OnElements("a")
+		// 正文媒体：本站上传的 video/audio 直接放行；外站播放器只放开 B 站与 YouTube 的嵌入地址。
+		mdSan.AllowElements("video", "audio", "source", "figure", "figcaption", "iframe")
+		mdSan.AllowAttrs("src", "controls", "preload", "poster", "width", "height", "loop", "muted", "playsinline", "class").OnElements("video")
+		mdSan.AllowAttrs("src", "controls", "preload", "loop", "class").OnElements("audio")
+		mdSan.AllowAttrs("src", "type").OnElements("source")
+		mdSan.AllowAttrs("src").Matching(reMediaEmbed).OnElements("iframe")
+		mdSan.AllowAttrs("width", "height", "frameborder", "allowfullscreen", "scrolling", "loading", "class").OnElements("iframe")
+		mdSan.AllowAttrs("class").OnElements("figure", "figcaption")
 	})
 	var buf bytes.Buffer
 	if err := mdEng.Convert([]byte(src), &buf); err != nil {

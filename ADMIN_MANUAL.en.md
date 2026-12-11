@@ -92,6 +92,15 @@ Editor fields: title, category, summary, tags, publication date, body format, bo
 - New posts start with a Background → Steps → Configuration example → Verification → Notes template.
 - Leaving **Publish** unchecked saves a draft hidden from the public site.
 
+Images and videos in the body: a toolbar sits above the body field, so you never type paths by hand.
+
+1. **Insert image** uploads the file to `static/uploads` and inserts `![name](/static/uploads/post-….png)`. PNG / JPG / GIF / WebP, up to 12MB each.
+2. **Upload video** inserts `<video controls preload="metadata" …>`; the front end scales it to the column width with native controls. MP4 / MOV / WebM, up to 300MB. For anything larger, compress it or use an external player.
+3. **Video URL** takes a link: Bilibili (BV id, av id or page URL), YouTube and Vimeo are converted to their official players, and direct `.mp4 / .webm` links become a video element. Unrecognised links are rejected with a hint.
+4. You can also drag files into the body field, or paste a screenshot with `Ctrl+V`. Insertion happens at the caret; if the field was never focused, it appends at the end.
+5. Only Bilibili, YouTube and Vimeo embed addresses are allowed through the sanitizer; other `<iframe>` sources are stripped on render.
+6. Captions: the Markdown alt text is enough; for a centred caption use `<figure><img …><figcaption>text</figcaption></figure>`.
+
 ### 3.3 Downloads
 
 Each post supports up to 20 download rows, each independently enabled.

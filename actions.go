@@ -250,6 +250,11 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.uploadIPDB(w, r, u)
 		return
 	}
+	if path == "/admin/post/upload" {
+		// 正文媒体上传自己管 body 上限（视频可到 300MB），不要走下面 8MB 的表单解析。
+		a.adminPostUpload(w, r)
+		return
+	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		_ = r.ParseForm()
 	}
