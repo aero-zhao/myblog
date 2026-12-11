@@ -384,7 +384,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 				if i >= 3 {
 					break
 				}
-				ts.WriteString(`<span class="rtag">#` + esc(t) + `</span>`)
+				ts.WriteString(`<span class="rtag">` + esc(t) + `</span>`)
 			}
 			related.WriteString(`<a class="rel-card" href="/post/` + strconv.FormatInt(x.ID, 10) + `"><span class="rel-cat">` + esc(x.Category) + `</span><b>` + esc(x.Title) + `</b><p>` + esc(summaryOf(x, 90)) + `</p><span class="rel-tags">` + ts.String() + `</span></a>`)
 		}

@@ -857,7 +857,7 @@ x-manual{display:block}
 .rel-card b{font-size:13.5px;line-height:1.5;color:var(--title);font-weight:600}
 .rel-card p{margin:0;font-size:11.5px;line-height:1.65;color:var(--muted);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rel-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.rel-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
 .rtag{font-size:10px;color:var(--accent2);background:var(--tag-bg);border:1px solid var(--tag-bd);
   border-radius:4px;padding:0 5px;line-height:1.6}
 .back{max-width:none;margin:18px 2px 40px;font-size:13px;color:var(--muted)}

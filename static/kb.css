@@ -333,13 +333,22 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   grid-column:2; grid-row:3; display:flex; align-items:center; gap:8px;
   margin:0; color:var(--muted); font:10.5px/1.6 "Cascadia Code",Consolas,monospace;
 }
-.ptags { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+.ptags { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+/* 卡片标签：不做裸灰字，改成小胶囊（不带 #号，正文页那套仍保留 #） */
 .ptag,.rtag {
-  border:0; background:none; padding:0; border-radius:0;
-  color:var(--muted); font:10.5px/1.6 "Cascadia Code",Consolas,monospace;
+  border:1px solid var(--line);
+  background:color-mix(in srgb, var(--plate) 62%, transparent);
+  padding:1px 8px 2px; border-radius:999px;
+  color:var(--muted); font:10.5px/1.7 "Cascadia Code",Consolas,monospace;
+  transition:color .16s, border-color .16s, background .16s;
 }
-.ptag::before { content:"#"; opacity:.6; }
-.ptag:hover { color:var(--accent); text-decoration:none; }
+.ptag::before { content:none; }
+.ptag:hover {
+  color:var(--accent); text-decoration:none;
+  border-color:color-mix(in srgb, var(--accent) 42%, transparent);
+  background:color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.ptag.more { border-style:dashed; }
 
 /* 正文页标签：做成可辨识的胶囊，而非灰色小字 */
 .atags { gap:8px; }
@@ -465,11 +474,15 @@ html[data-bg="scifi"] .bg-fx,html[data-bg="anime"] .bg-fx,html[data-bg="dusk"] .
   letter-spacing:.1em; text-transform:uppercase; font-weight:400;
 }
 .rel-card b { color:var(--title); font-size:13.5px; }
+/* 相关文章里的标签：同样去掉 #号，改小胶囊，跟卡片列表一致 */
 .rtag {
-  border:0; background:none; padding:0; border-radius:0; color:var(--muted);
-  font:10px/1.6 "Cascadia Code",Consolas,monospace;
+  border:1px solid var(--line);
+  background:color-mix(in srgb, var(--plate) 62%, transparent);
+  padding:1px 8px 2px; border-radius:999px; color:var(--muted);
+  font:10.5px/1.7 "Cascadia Code",Consolas,monospace;
+  transition:color .16s, border-color .16s, background .16s;
 }
-.rtag::before { content:"#"; opacity:.6; }
+.rtag::before { content:none; }
 .dl,.cmts,.cmt-form,.cmt { border-radius:2px; }
 
 /* 独立页沿用文档语言，避免回到另一套营销页。 */
