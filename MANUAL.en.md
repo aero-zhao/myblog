@@ -1,4 +1,4 @@
-Applies to: **Go 2.19.1** (2026-12-11) | Site: https://aerozhao.com
+Applies to: **Go 2.19.3** (2026-12-14) | Site: https://aerozhao.com
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -78,6 +78,7 @@ The public toolbar and the admin header both provide a **中文 / EN** switch.
 - The owner controls page size in **Site settings**. The old two/one-column switch was removed when the knowledge index was introduced.
 - The home search box matches title, summary, body, category and tags. The query stays in the URL.
 - Opening a post shows a table of contents, reading progress, code-copy buttons and newer/older post navigation. On narrow screens the outline moves above the body and starts collapsed.
+- Search engine visibility: every page emits a description, canonical link, Open Graph / Twitter card and structured data automatically. The home page carries a site SearchAction; post pages carry BlogPosting and BreadcrumbList. `/sitemap.xml`, `/rss.xml` and `/robots.txt` are generated automatically; admin sign-in and other plain pages are marked noindex. The share image uses the first body image, falling back to the site logo.
 
 Common query parameters:
 

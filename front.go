@@ -211,7 +211,8 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		`<p class="idx-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
 		`</section>` +
 		about + catbar + `<div class="idx-head" aria-hidden="true"><span>` + esc(tr(lang, "编号", "No.")) + `</span><span>` + esc(tr(lang, "文档标题与摘要", "Title & summary")) + `</span><span>` + esc(tr(lang, "标签", "Tags")) + `</span></div><section class="post-grid">` + items.String() + empty + `</section>` + pager
-	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false)
+	homeMeta := &SeoMeta{JSONLD: websiteJSONLD(publicBase(a.Cfg), st["site_title"], langTag(lang))}
+	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false, homeMeta)
 }
 
 func regexpSplitBlank(s string) []string {
@@ -433,7 +434,20 @@ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.write
 wrap.appendChild(btn);
 });
 })();</script>`
-	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false, toc)
+	postDesc := truncateRunes(normalizeDesc(summaryOf(*p, 160)), 160)
+	postBase := publicBase(a.Cfg)
+	ogImage := ""
+	if src := firstImageSrc(contentHTML); src != "" {
+		if strings.HasPrefix(src, "/") {
+			ogImage = postBase + src
+		} else if strings.HasPrefix(src, "http") {
+			ogImage = src
+		}
+	}
+	postCrumbs := []crumb{{Name: tr(lang, "首页", "Home"), URL: "/"}, {Name: p.Category, URL: "/?cat=" + urlq(p.Category)}, {Name: p.Title, URL: "/post/" + strconv.FormatInt(p.ID, 10)}}
+	postLD := template.HTML(string(postingJSONLD(postBase, p, postDesc, ogImage)) + string(breadcrumbJSONLD(postBase, postCrumbs)))
+	postMeta := &SeoMeta{Desc: postDesc, OGImage: ogImage, JSONLD: postLD}
+	a.renderFront(w, r, p.Title, body, st, lang, "post", p.Category, "", false, postMeta, toc)
 }
 
 func firstNonEmpty(a, b string) string {
@@ -526,7 +540,7 @@ func (a *App) visitMapPage(w http.ResponseWriter, r *http.Request) {
 	st := getSettings(a.DB)
 	lang := langFromRequest(r)
 	body := visitMapPageHTML(a.visitMapSnapshot(), lang)
-	a.renderFront(w, r, tr(lang, "全国访问地图", "Visitor map"), body, st, lang, "visitmap", "", "", false)
+	a.renderFront(w, r, tr(lang, "全国访问地图", "Visitor map"), body, st, lang, "visitmap", "", "", false, nil)
 }
 
 func (a *App) feedbackPage(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +567,7 @@ func (a *App) feedbackPage(w http.ResponseWriter, r *http.Request) {
 		`<div class="interact-grid"><section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "写反馈", "Write feedback")) + `</h2><p class="meta">` + esc(tr(lang, "先选类型，再把问题说清楚；有截图可以附链接。", "Choose a type and describe the issue; add a link if you have a screenshot.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "500 字以内", "Up to 500 characters")) + `</span></div>` + msg +
 		`<form method="post" action="/feedback" class="fb-form page-fb-form">` + feedbackFields(lang, tr(lang, "提交反馈", "Submit feedback")) + `</form></section>` +
 		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "处理流程", "How it is handled")) + `</h3><ol class="step-list"><li><b>` + esc(tr(lang, "提交", "Submit")) + `</b><span>` + esc(tr(lang, "内容直接进入站长后台，不公开展示。", "Goes straight to the owner and is not shown publicly.")) + `</span></li><li><b>` + esc(tr(lang, "查看", "Review")) + `</b><span>` + esc(tr(lang, "站长会逐条阅读，判断是建议、故障还是内容纠错。", "The owner reads each item and classifies it as a suggestion, bug or correction.")) + `</span></li><li><b>` + esc(tr(lang, "回复", "Reply")) + `</b><span>` + esc(tr(lang, "留了联系方式的话，需要时会联系你。", "If you leave contact details, the owner can reach you when needed.")) + `</span></li></ol><div class="side-callout"><b>` + esc(tr(lang, "隐私说明", "Privacy")) + `</b><span>` + esc(tr(lang, "联系方式只用于回复，不会出现在前台页面。", "Contact details are used for replies only and never appear on the site.")) + `</span></div><p class="side-links">` + esc(tr(lang, "也可以去 ", "You can also visit the ")) + `<a href="/guestbook">` + esc(tr(lang, "留言板", "guestbook")) + `</a> ` + esc(tr(lang, "或 ", "or ")) + `<a href="/apply-link">` + esc(tr(lang, "友链申请", "link request")) + `</a>。</p></aside></div>`
-	a.renderFront(w, r, tr(lang, "反馈建议", "Feedback"), body, st, lang, "feedback", "", "", false)
+	a.renderFront(w, r, tr(lang, "反馈建议", "Feedback"), body, st, lang, "feedback", "", "", false, nil)
 }
 
 func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
@@ -609,7 +623,7 @@ func (a *App) guestbookPage(w http.ResponseWriter, r *http.Request) {
 		`<div class="form-foot"><span class="form-hint">` + esc(tr(lang, "请勿发布广告、攻击性内容；站长可隐藏不合规留言。", "No ads or abusive content; the owner may hide messages that break the rules.")) + `</span><button class="btn" type="submit">` + esc(tr(lang, "提交留言", "Submit message")) + `</button></div></form></section>` +
 		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "留言须知", "Before posting")) + `</h3><ul class="tip-list"><li>` + esc(tr(lang, "昵称和留言内容会公开展示。", "Your name and message are public.")) + `</li>` + locTip + `<li>` + esc(tr(lang, "联系方式只给站长看，不会出现在留言列表。", "Contact details are visible to the owner only and never appear in the list.")) + `</li><li>` + esc(tr(lang, "同一 IP 60 秒内只能提交一次。", "One submission per IP every 60 seconds.")) + `</li><li>` + esc(tr(lang, "提交成功后会自动返回首页。", "You will be returned home after submitting.")) + `</li></ul><div class="side-callout"><b>` + esc(tr(lang, "想私下联系？", "Need a private reply?")) + `</b><span>` + esc(tr(lang, "可以走 ", "Use the ")) + `<a href="/feedback">` + esc(tr(lang, "反馈建议", "feedback form")) + `</a>` + esc(tr(lang, "，留下联系方式。", " and leave your contact details.")) + `</span></div></aside></div>` +
 		`<section class="plain-card interact-card"><div class="card-head"><div><h2>` + esc(tr(lang, "最近留言", "Recent messages")) + `</h2><p class="meta">` + esc(tr(lang, "按时间倒序，最多显示 200 条。", "Newest first, up to 200 messages.")) + `</p></div><span class="card-badge">` + esc(tr(lang, "共 ", "Total ")) + strconv.Itoa(count) + ` ` + esc(tr(lang, "条", "messages")) + `</span></div><div class="gb-list">` + list.String() + `</div></section>`
-	a.renderFront(w, r, tr(lang, "留言板", "Guestbook"), body, st, lang, "guestbook", "", "", false)
+	a.renderFront(w, r, tr(lang, "留言板", "Guestbook"), body, st, lang, "guestbook", "", "", false, nil)
 }
 
 func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
@@ -650,7 +664,7 @@ func (a *App) applyLinkPage(w http.ResponseWriter, r *http.Request) {
 		`<label class="field"><span>` + esc(tr(lang, "网站简介", "Site description")) + ` <em>` + esc(tr(lang, "可选", "optional")) + `</em></span><textarea name="note" rows="4" maxlength="300" placeholder="` + esc(tr(lang, "一句话介绍你的站点，最多 300 字", "One sentence about your site (max 300 characters)")) + `"></textarea></label>` +
 		`<div class="form-foot"><span class="form-hint">` + esc(tr(lang, "提交前请先在自己站点加上本站链接。", "Please add this site's link before submitting.")) + `</span><button class="btn" type="submit">` + esc(tr(lang, "提交申请", "Submit request")) + `</button></div></form></section>` +
 		`<aside class="plain-card interact-side"><h3>` + esc(tr(lang, "申请条件", "Requirements")) + `</h3><ul class="tip-list"><li>` + esc(tr(lang, "站点能正常访问，内容以原创或技术分享为主。", "The site is reachable and focuses on original or technical content.")) + `</li><li>` + esc(tr(lang, "已在本站友链或页面显眼位置加上本站链接。", "This site's link is already in your friend links or another prominent place.")) + `</li><li>` + esc(tr(lang, "不接受纯采集、广告站和违法内容站点。", "Scraped, ad-only and illegal-content sites are not accepted.")) + `</li><li>` + esc(tr(lang, "审核通过后会自动显示在友链列表。", "Approved sites appear in the friend-link list automatically.")) + `</li></ul><div class="side-callout"><b>` + esc(tr(lang, "本站信息", "This site")) + `</b><span>` + esc(st["site_title"]) + `</span><code>` + esc(siteURL) + `</code></div><h3>` + esc(tr(lang, "已收录友站", "Listed sites")) + `</h3><div class="friend-mini-list">` + friendList.String() + `</div></aside></div>`
-	a.renderFront(w, r, tr(lang, "友链申请", "Link request"), body, st, lang, "apply", "", "", false)
+	a.renderFront(w, r, tr(lang, "友链申请", "Link request"), body, st, lang, "apply", "", "", false, nil)
 }
 
 func (a *App) submittedPage(w http.ResponseWriter, r *http.Request) {
@@ -680,7 +694,7 @@ func (a *App) submittedPage(w http.ResponseWriter, r *http.Request) {
 	if sec > 0 {
 		body += `<script>(function(){var n=` + strconv.Itoa(sec) + `;var el=document.getElementById("doneCd");var t=setInterval(function(){n--;if(n<=0){clearInterval(t);location.replace("/");return;}if(el)el.textContent=n;},1000);})();</script>`
 	}
-	a.renderFront(w, r, title, body, st, lang, "", "", "", true)
+	a.renderFront(w, r, title, body, st, lang, "", "", "", true, nil)
 }
 
 func formBackSeconds(st Settings) int {
@@ -720,7 +734,7 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">ADMIN</p><h1>` + esc(tr(lang, "后台登录", "Admin sign in")) + `</h1><p class="meta">` + esc(tr(lang, "IT 运维笔记 · 管理入口", "IT Operations Notes · admin access")) + `</p>` + msg +
 		`<form method="post" action="/admin/login" class="stack-form"><input name="username" value="admin" maxlength="40" required placeholder="` + esc(tr(lang, "用户名", "Username")) + `"><input name="password" type="password" required placeholder="` + esc(tr(lang, "密码", "Password")) + `"><button class="btn" type="submit">` + esc(tr(lang, "登录", "Sign in")) + `</button></form><p class="meta"><a href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a></p>` + adminLangSwitch(lang, "/admin") + `</div></div>`
-	a.renderFront(w, r, tr(lang, "后台登录", "Admin sign in"), body, st, lang, "", "", "", true)
+	a.renderFront(w, r, tr(lang, "后台登录", "Admin sign in"), body, st, lang, "", "", "", true, nil)
 	w.Header().Set("Cache-Control", "no-store")
 }
 
@@ -739,7 +753,7 @@ func (a *App) langSwitch(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) robots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "User-agent: *\nAllow: /\nSitemap: %s/sitemap.xml\n", publicBase(a.Cfg))
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: %s/sitemap.xml\n", publicBase(a.Cfg))
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {

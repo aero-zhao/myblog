@@ -57,6 +57,139 @@ type PageCtx struct {
 	SiteTitle    string
 	Admin        bool
 	Plain        bool
+	Desc         string
+	Canonical    string
+	OGImage      string
+	JSONLD       template.HTML
+	NoIndex      bool
+	Article      bool
+	TwitterCard  string
+}
+
+// SeoMeta carries page-level SEO overrides from the route into the layout head.
+type SeoMeta struct {
+	Desc    string
+	OGImage string
+	JSONLD  template.HTML
+	NoIndex bool
+}
+
+func langTag(lang string) string {
+	if lang == "en" {
+		return "en-US"
+	}
+	return "zh-CN"
+}
+
+func normalizeDesc(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\t", " ")
+	for strings.Contains(s, "  ") {
+		s = strings.ReplaceAll(s, "  ", " ")
+	}
+	return strings.TrimSpace(s)
+}
+
+func truncateRunes(s string, n int) string {
+	s = strings.TrimSpace(s)
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimRight(string(r[:n]), " ,.;:!?，。；：、！？") + "…"
+}
+
+func canonicalURL(base string, r *http.Request) string {
+	q := r.URL.Query()
+	var keep []string
+	for _, k := range []string{"cat", "tag", "page"} {
+		if v := strings.TrimSpace(q.Get(k)); v != "" {
+			keep = append(keep, k+"="+url.QueryEscape(v))
+		}
+	}
+	u := base + r.URL.Path
+	if len(keep) > 0 {
+		u += "?" + strings.Join(keep, "&")
+	}
+	return u
+}
+
+func jsonLD(v any) template.HTML {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return template.HTML(`<script type="application/ld+json">` + string(b) + `</script>`)
+}
+
+func websiteJSONLD(base, name, lang string) template.HTML {
+	return jsonLD(map[string]any{
+		"@context":  "https://schema.org",
+		"@type":     "WebSite",
+		"name":      name,
+		"url":       base + "/",
+		"inLanguage": lang,
+		"potentialAction": map[string]any{
+			"@type": "SearchAction",
+			"target": map[string]any{
+				"@type":       "EntryPoint",
+				"urlTemplate": base + "/?q={search_term_string}",
+			},
+			"query-input": "required name=search_term_string",
+		},
+	})
+}
+
+type crumb struct {
+	Name string
+	URL  string
+}
+
+func breadcrumbJSONLD(base string, items []crumb) template.HTML {
+	els := make([]any, 0, len(items))
+	for i, c := range items {
+		els = append(els, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"name":     c.Name,
+			"item":     base + c.URL,
+		})
+	}
+	return jsonLD(map[string]any{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": els})
+}
+
+func postingJSONLD(base string, p *Post, desc, image string) template.HTML {
+	postURL := base + "/post/" + strconv.FormatInt(p.ID, 10)
+	m := map[string]any{
+		"@context":        "https://schema.org",
+		"@type":           "BlogPosting",
+		"headline":        p.Title,
+		"description":     desc,
+		"datePublished":   p.CreatedAt,
+		"dateModified":    p.UpdatedAt,
+		"articleSection": p.Category,
+		"url":             postURL,
+		"mainEntityOfPage": map[string]any{"@type": "WebPage", "@id": postURL},
+		"author":          map[string]any{"@type": "Person", "name": p.Author},
+	}
+	if strings.TrimSpace(p.Tags) != "" {
+		m["keywords"] = strings.TrimSpace(p.Tags)
+	}
+	if image != "" {
+		m["image"] = image
+	}
+	return jsonLD(m)
+}
+
+var reFirstImg = regexp.MustCompile(`<img[^>]+src="([^"]+)"`)
+
+func firstImageSrc(html string) string {
+	m := reFirstImg.FindStringSubmatch(html)
+	if m == nil {
+		return ""
+	}
+	return m[1]
 }
 
 func parseTemplates() (*Templates, error) {

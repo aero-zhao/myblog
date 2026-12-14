@@ -669,13 +669,48 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	lang := langFromRequest(r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusNotFound)
-	a.renderFront(w, r, "404", `<h2>404</h2><p>`+esc(tr(lang, "页面不存在，", "Page not found. "))+`<a href="/">`+esc(tr(lang, "返回首页", "Back home"))+`</a></p>`, st, lang, "", "", "", true)
+	a.renderFront(w, r, "404", `<h2>404</h2><p>`+esc(tr(lang, "页面不存在，", "Page not found. "))+`<a href="/">`+esc(tr(lang, "返回首页", "Back home"))+`</a></p>`, st, lang, "", "", "", true, nil)
 }
 
-func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, railExtra ...string) {
+func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, meta *SeoMeta, railExtra ...string) {
 	fs := friendsAll(a.DB, true)
 	skin := a.skinPageCtx(st)
 	anim, animAuto := animStyle(st)
+	base := publicBase(a.Cfg)
+	desc := strings.TrimSpace(st["site_about"])
+	if desc == "" {
+		desc = strings.TrimSpace(st["site_sub"])
+	}
+	canonical := canonicalURL(base, r)
+	noindex := plain
+	article := active == "post"
+	var ogImage string
+	var ld template.HTML
+	twitterCard := "summary"
+	if meta != nil {
+		if strings.TrimSpace(meta.Desc) != "" {
+			desc = meta.Desc
+		}
+		if meta.OGImage != "" {
+			ogImage = meta.OGImage
+		}
+		ld = meta.JSONLD
+		if meta.NoIndex {
+			noindex = true
+		}
+	}
+	if ogImage == "" && !plain {
+		if logo := normLogo(st["site_logo"]); logo != "" {
+			if strings.HasPrefix(logo, "/") {
+				ogImage = base + logo
+			} else if strings.HasPrefix(logo, "http") {
+				ogImage = logo
+			}
+		}
+	}
+	if ogImage != "" {
+		twitterCard = "summary_large_image"
+	}
 	ctx := PageCtx{
 		Title:        title,
 		Body:         template.HTML(body),
@@ -698,6 +733,13 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		Feedback:     template.HTML(feedbackTab(st, lang)),
 		SiteTitle:    st["site_title"],
 		CSSVersion:   cssVersion(),
+		Desc:         truncateRunes(normalizeDesc(desc), 160),
+		Canonical:    canonical,
+		OGImage:      ogImage,
+		JSONLD:       ld,
+		NoIndex:      noindex,
+		Article:      article,
+		TwitterCard: twitterCard,
 	}
 	if lang == "en" {
 		ctx.Lang = "en"

@@ -389,7 +389,7 @@ func (a *App) verifyTwoFAPage(w http.ResponseWriter, r *http.Request) {
 	}
 	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">FREEOTP</p><h1>两步验证</h1><p class="meta">输入 FreeOTP 当前的 6 位动态码，或使用一次性恢复码。</p>` + msg +
 		`<form method="post" action="/admin/2fa" class="stack-form"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus placeholder="6 位动态码 / 恢复码"><button class="btn" type="submit">验证并登录</button></form><p class="meta"><a href="/admin/logout">取消登录</a></p></div></div>`
-	a.renderFront(w, r, "两步验证", body, st, "zh", "", "", "", true)
+	a.renderFront(w, r, "两步验证", body, st, "zh", "", "", "", true, nil)
 	w.Header().Set("Cache-Control", "no-store")
 }
 

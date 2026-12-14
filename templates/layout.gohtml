@@ -4,8 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1e2620">
-<title>{{.Title}}</title>
+<title>{{.Title}}{{if ne .Title .SiteTitle}} - {{.SiteTitle}}{{end}}</title>
 {{.Favicon}}
+{{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
+<meta name="robots" content="{{if .NoIndex}}noindex,follow{{else}}index,follow{{end}}">
+<link rel="canonical" href="{{.Canonical}}">
+<link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}}" href="/rss.xml">
+<meta property="og:site_name" content="{{.SiteTitle}}">
+<meta property="og:type" content="{{if .Article}}article{{else}}website{{end}}">
+<meta property="og:title" content="{{.Title}}">
+{{if .Desc}}<meta property="og:description" content="{{.Desc}}">{{end}}
+<meta property="og:url" content="{{.Canonical}}">
+<meta property="og:locale" content="{{if eq .Lang "en"}}en_US{{else}}zh_CN{{end}}">
+{{if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+<meta name="twitter:card" content="{{.TwitterCard}}">
+<meta name="twitter:title" content="{{.Title}}">
+{{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
+{{if .OGImage}}<meta name="twitter:image" content="{{.OGImage}}">{{end}}
+{{if .JSONLD}}{{.JSONLD}}{{end}}
 {{if eq .Background "orbit"}}<link rel="preload" as="image" href="/static/bg/orbit.jpg">{{else if eq .Background "station"}}<link rel="preload" as="image" href="/static/bg/station.jpg">{{else if eq .Background "atrium"}}<link rel="preload" as="image" href="/static/bg/atrium.jpg">{{else if eq .Background "stream"}}<link rel="preload" as="image" href="/static/bg/stream.jpg">{{else if eq .Background "sakura"}}<link rel="preload" as="image" href="/static/bg/sakura.jpg">{{end}}
 <link rel="stylesheet" href="/static/style.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">
