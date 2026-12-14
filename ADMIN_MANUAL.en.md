@@ -1,4 +1,4 @@
-Applies to: **Go 2.19.3** (2026-12-14) | Site: https://aerozhao.com
+Applies to: **Go 2.19.4** (2026-12-14) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -200,13 +200,14 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 ## 6. Site settings
 
-Since 2.18.0 the page is split into seven groups with a tab row pinned to the top-right corner of the card; all seven groups are still **one form**, so switching tabs never loses edits and one "Save" submits everything. Deep links such as `#set-look` or `#set-notice` land directly on a group.
+Since 2.18.0 the page is split into eight groups with a tab row pinned to the top-right corner of the card; all eight groups are still **one form**, so switching tabs never loses edits and one "Save" submits everything. Deep links such as `#set-look` or `#set-notice` land directly on a group.
 
 | Group | Main items |
 |---|---|
 | Basic | Site title, subtitle, launch date, **home hero title and English kicker**, owner's note, posts per page, list layout, **number of items in the rail's "Recently updated"**, GitHub URL |
 | Appearance | Default theme (dark / light / sepia only), page background, panel transparency, page motion; background music lives in Operations → Background music |
 | Contact | Email, phone, QQ, WeChat, other channels, both QR URLs, plus the right-side contact dock and feedback dock switches |
+| SEO | Default description, keywords, default share image (upload or external URL), site-wide indexing switch |
 | Interaction | Feedback, guestbook, region display, link requests, comments, approval-before-publish, per-IP interval, per-page descriptions |
 | Announcement | On/off, auto-close seconds, title, body (one paragraph per line) |
 | Footer & filing | ICP/police filing, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
@@ -215,6 +216,8 @@ Since 2.18.0 the page is split into seven groups with a tab row pinned to the to
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
 The hero block ("运维知识库 / OPERATIONS HANDBOOK") is edited in the **Basic** group: **hero title** and **hero kicker** only affect the home hero, independent of the site title used by the brand and the browser tab. Leave them empty to fall back to the defaults. The rail's "Recently updated" count accepts 1–20 (default 5).
+
+The **SEO** group controls what search engines and social cards pick up: the **default description** applies to the home page, category/tag pages and posts without a summary, falling back to the owner's note when blank; **keywords** are comma-separated and written to `meta keywords`; the **default share image** can be uploaded to your site or set as an https URL, and the share order is post body image → default share image → site logo. The **block indexing site-wide** switch is only for staging or transition: it marks public pages `noindex,follow` while they stay reachable. Keep it off in production.
 
 The visit announcement popup is off by default. Once enabled it shows only on a visitor's **first** visit: title, body and seconds are hashed into a fingerprint kept in the browser, so editing any of them counts as a new announcement and shows it again to everyone. One paragraph per line; empty lines are skipped. Seconds `0` means manual close only; with a value the card shows "Closes in N s" and a progress bar, then closes itself. It can be dismissed with ×, the button, the overlay, or Esc.
 

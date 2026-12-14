@@ -64,6 +64,7 @@ type PageCtx struct {
 	NoIndex      bool
 	Article      bool
 	TwitterCard  string
+	Keywords     string
 }
 
 // SeoMeta carries page-level SEO overrides from the route into the layout head.

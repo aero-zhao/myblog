@@ -677,16 +677,30 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 	skin := a.skinPageCtx(st)
 	anim, animAuto := animStyle(st)
 	base := publicBase(a.Cfg)
-	desc := strings.TrimSpace(st["site_about"])
+	desc := strings.TrimSpace(st["seo_description"])
+	if desc == "" {
+		desc = strings.TrimSpace(st["site_about"])
+	}
 	if desc == "" {
 		desc = strings.TrimSpace(st["site_sub"])
 	}
+	keywords := strings.TrimSpace(st["seo_keywords"])
 	canonical := canonicalURL(base, r)
-	noindex := plain
+	noindex := plain || st["seo_noindex"] == "1"
 	article := active == "post"
 	var ogImage string
 	var ld template.HTML
 	twitterCard := "summary"
+	absImage := func(path string) string {
+		path = normLogo(path)
+		if path == "" {
+			return ""
+		}
+		if strings.HasPrefix(path, "/") {
+			return base + path
+		}
+		return path
+	}
 	if meta != nil {
 		if strings.TrimSpace(meta.Desc) != "" {
 			desc = meta.Desc
@@ -700,13 +714,10 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		}
 	}
 	if ogImage == "" && !plain {
-		if logo := normLogo(st["site_logo"]); logo != "" {
-			if strings.HasPrefix(logo, "/") {
-				ogImage = base + logo
-			} else if strings.HasPrefix(logo, "http") {
-				ogImage = logo
-			}
-		}
+		ogImage = absImage(st["seo_og_image"])
+	}
+	if ogImage == "" && !plain {
+		ogImage = absImage(st["site_logo"])
 	}
 	if ogImage != "" {
 		twitterCard = "summary_large_image"
@@ -740,6 +751,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		NoIndex:      noindex,
 		Article:      article,
 		TwitterCard: twitterCard,
+		Keywords:     keywords,
 	}
 	if lang == "en" {
 		ctx.Lang = "en"

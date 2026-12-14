@@ -949,8 +949,12 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	if v := normLogo(st["site_logo"]); v != "" {
 		logoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前 Logo"></div>`
 	}
+	seoPreview := `<p class="meta">未设置默认分享图；分享时回退站点 Logo，都没有则用纯文字卡片。</p>`
+	if v := normLogo(st["seo_og_image"]); v != "" {
+		seoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前默认分享图"></div>`
+	}
 	qrPanel := qrUploadPanel(st)
-	// 设置项太多，按用途分成七组：右上角一行标签切换，一次只显示一组；
+	// 设置项太多，按用途分成八组：右上角一行标签切换，一次只显示一组；
 	// 所有分组仍在同一张 <form> 里，保存时一次提交全部字段。
 	recentVal := strings.TrimSpace(st["recent_count"])
 	if recentVal == "" {
@@ -991,6 +995,12 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="contact_dock" value="1"` + checked(st["contact_dock"] == "1") + `>右侧悬浮联系栏</label><label class="chk"><input type="checkbox" name="contact_feedback" value="1"` + checked(st["contact_feedback"] != "0") + `>右侧反馈入口</label></div>` +
 		`<p class="meta">` + esc(tr(lang, "右侧联系栏：宽屏在窗口右侧显示一列图标，悬停或键盘聚焦展开 —— 微信、QQ 有二维码就显示二维码，否则显示号码；电话点按可直接拨号，邮箱点按进入写信。留空的项目自动不显示，全部留空则整栏隐藏；手机与窄屏不显示。二维码图片见页面下方「联系方式二维码」卡片，选完图立即上传生效。", "Right-side contact dock: on wide screens a column of icons sits at the right edge; hover or focus reveals the content — WeChat/QQ show a QR code when set, otherwise the number; phone dials; email opens the composer. Blank items are skipped; mobile and narrow screens hide the dock. Upload QR images in the dedicated card below.")) + `</p>`
 
+	paneSEO := `<label>站点默认描述（首页、分类 / 标签页与无摘要文章回退使用；留空则用站长自述，建议 80–160 字）<textarea name="seo_description" rows="4">` + esc(st["seo_description"]) + `</textarea></label>` +
+		`<label>站点关键词（逗号分隔，可选；写入 meta keywords）<input name="seo_keywords" value="` + esc(st["seo_keywords"]) + `" placeholder="Linux, Nginx, 运维, 容器"></label>` +
+		`<div class="formrow"><label>默认分享图上传<input type="file" name="seo_og_file" accept="image/*"></label><label>默认分享图地址<input name="seo_og_image" value="` + esc(st["seo_og_image"]) + `" placeholder="https:// 或 /static/..."></label></div>` + seoPreview +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="seo_noindex" value="1"` + checked(st["seo_noindex"] == "1") + `>全站禁止搜索引擎收录（noindex）</label></div>` +
+		`<p class="meta">分享图优先级：文章正文首图 → 这里的默认分享图 → 站点 Logo。禁止收录只给调试 / 过渡期用，正常上线保持关闭；页面照常可访问，只是不允许搜索引擎建索引。</p>`
+
 	paneInteract := `<div class="formrow"><label class="chk"><input type="checkbox" name="feedback_on" value="1"` + checked(st["feedback_on"] == "1") + `>反馈入口</label><label class="chk"><input type="checkbox" name="guestbook_on" value="1"` + checked(st["guestbook_on"] == "1") + `>留言板</label><label class="chk"><input type="checkbox" name="guestbook_show_loc" value="1"` + checked(st["guestbook_show_loc"] == "1") + `>留言显示属地</label><label class="chk"><input type="checkbox" name="link_apply_on" value="1"` + checked(st["link_apply_on"] == "1") + `>友链申请</label></div>` +
 		`<div class="formrow"><label class="chk"><input type="checkbox" name="comments_on" value="1"` + checked(st["comments_on"] == "1") + `>文章评论</label><label class="chk"><input type="checkbox" name="comment_review" value="1"` + checked(st["comment_review"] == "1") + `>评论先审后发</label><label class="chk"><input type="checkbox" name="comment_show_loc" value="1"` + checked(st["comment_show_loc"] == "1") + `>评论显示属地</label><label>同 IP 评论间隔（秒，0 不限制）<input name="comment_wait_sec" type="number" min="0" max="3600" value="` + esc(st["comment_wait_sec"]) + `"></label></div>` +
 		`<p class="meta">评论对游客开放，昵称必填、邮箱可选且从不公开。勾选「先审后发」后新评论进入后台待审，通过才显示；不勾选则立即显示，仍可在后台驳回。</p>` +
@@ -1024,6 +1034,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		{"basic", tr(lang, "基本", "Basic"), paneBasic},
 		{"look", tr(lang, "外观", "Appearance"), paneLook},
 		{"contact", tr(lang, "联系方式", "Contact"), paneContact},
+		{"seo", tr(lang, "SEO 优化", "SEO"), paneSEO},
 		{"interact", tr(lang, "互动", "Interaction"), paneInteract},
 		{"notice", tr(lang, "公告弹窗", "Announcement"), paneNotice},
 		{"footer", tr(lang, "页脚与备案", "Footer"), paneFooter},
@@ -1041,7 +1052,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	body := `<form method="post" action="/admin/settings" class="panel form set-form" enctype="multipart/form-data" id="setForm">` +
 		`<div class="set-head"><h2>站点设置</h2><div class="set-tabs" role="tablist">` + setTabs.String() + `</div></div>` +
 		`<div class="set-panes">` + setPanes.String() + `</div>` +
-		`<div class="set-save"><button class="btn" type="submit">保存设置</button><span class="meta">七个分组是同一张表单，切换分组不会丢改动，保存一次全部提交。</span></div>` +
+		`<div class="set-save"><button class="btn" type="submit">保存设置</button><span class="meta">八个分组是同一张表单，切换分组不会丢改动，保存一次全部提交。</span></div>` +
 		`</form>` +
 		`<script>(function(){var tabs=document.querySelectorAll(".set-tab");if(!tabs.length)return;function show(id){for(var i=0;i<tabs.length;i++){var t=tabs[i],on=t.getAttribute("data-pane")===id;t.classList.toggle("on",on);t.setAttribute("aria-selected",on?"true":"false");}var panes=document.querySelectorAll(".set-pane");for(var j=0;j<panes.length;j++){panes[j].classList.toggle("on",panes[j].id===id);}try{history.replaceState(null,"","#"+id);}catch(e){}}for(var i=0;i<tabs.length;i++){tabs[i].onclick=function(){show(this.getAttribute("data-pane"));};}function fromHash(){var h=(location.hash||"").replace("#","");if(h&&document.getElementById(h)){show(h);}}fromHash();window.addEventListener("hashchange",fromHash);})();</script>`
 	body += qrPanel

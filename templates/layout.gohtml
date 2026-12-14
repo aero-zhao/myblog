@@ -7,6 +7,7 @@
 <title>{{.Title}}{{if ne .Title .SiteTitle}} - {{.SiteTitle}}{{end}}</title>
 {{.Favicon}}
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 <meta name="robots" content="{{if .NoIndex}}noindex,follow{{else}}index,follow{{end}}">
 <link rel="canonical" href="{{.Canonical}}">
 <link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}}" href="/rss.xml">

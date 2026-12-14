@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.19.3（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.19.4（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 🔗 在线站点：https://aerozhao.com（IT 运维笔记，本站即运行此代码）
 
@@ -11,6 +11,7 @@
 
 ## 版本
 
+- `2.19.4`：后台站点设置新增「SEO 优化」分组——默认描述、关键词、默认分享图（可上传/外链）、全站 noindex 开关
 - `2.19.3`：站内 SEO 补全——每页 description / canonical / Open Graph / Twitter Card / 结构化数据（WebSite + SearchAction、BlogPosting、BreadcrumbList），文章标题带站点名，纯页面 noindex，robots 禁抓 `/admin/`
 - `2.19.0`：写文章正文框上方新增媒体工具条——插入图片、上传视频（MP4/MOV/WebM，单个 300MB，带上传进度）、视频地址（B 站 / YouTube / Vimeo 自动换成官方播放器），支持拖拽文件与粘贴截图；Markdown 渲染放行 `video`/`audio`/`figure` 与三家播放器 iframe，其它来源仍被过滤
 - `2.18.0`–`2.18.2`：站点设置拆成七组、标签吸顶在卡片右上角，首页大标题与小标题可配、右栏「最近更新」条数可配，新增访问公告弹窗（默认关闭、按内容指纹只弹一次、可定时或手动关），列表文章卡的标签改为无 `#` 胶囊

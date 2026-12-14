@@ -423,7 +423,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro", "hero_title", "hero_kicker", "recent_count", "notice_title", "notice_text", "notice_sec"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "seo_description", "seo_keywords", "seo_og_image", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro", "hero_title", "hero_kicker", "recent_count", "notice_title", "notice_text", "notice_sec"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -444,6 +444,11 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 			}
 		}
 		if k == "union_img" {
+			if v = normLogo(v); v == "" {
+				continue
+			}
+		}
+		if k == "seo_og_image" {
 			if v = normLogo(v); v == "" {
 				continue
 			}
@@ -533,7 +538,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "notice_on"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "notice_on", "seo_noindex"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"
@@ -550,6 +555,12 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	// 联盟标识图上传到本站 uploads，覆盖上面填写的图片地址
 	if path, err := a.saveUpload(r, "union_file"); err == nil && path != "" {
 		_ = setSetting(a.DB, "union_img", path)
+	}
+	// 默认分享图上传到本站 uploads，覆盖上面填写的图片地址
+	if path, err := a.saveUpload(r, "seo_og_file"); err == nil && path != "" {
+		_ = setSetting(a.DB, "seo_og_image", path)
+	} else if v := strings.TrimSpace(r.FormValue("seo_og_image")); v != "" {
+		_ = setSetting(a.DB, "seo_og_image", normLogo(v))
 	}
 	http.Redirect(w, r, "/admin/settings?msg="+urlq("设置已保存"), http.StatusSeeOther)
 }
