@@ -840,6 +840,8 @@ x-manual{display:block}
   background:var(--quote-bg);border-radius:0 8px 8px 0;color:var(--text);font-size:14px}
 .content img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line2)}
 .content hr{border:0;border-top:1px dashed var(--line);margin:24px 0}
+.post-sign{margin:28px 0 0;padding:12px 14px;border:1px dashed var(--line2);border-radius:10px;background:var(--panel2);color:var(--muted);font-size:12.5px;line-height:1.8}
+.post-sign b{color:var(--title);font-weight:600}
 .mdtable{font-size:13px;border-radius:8px}
 .dls{margin-top:34px;padding-top:24px}
 .dls h3{font-size:16px}

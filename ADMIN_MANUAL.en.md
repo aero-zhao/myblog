@@ -1,4 +1,4 @@
-Applies to: **Go 2.19.4** (2026-12-14) | Site: https://aerozhao.com
+Applies to: **Go 2.19.5** (2026-12-16) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -200,7 +200,7 @@ Comment bodies are plain text: line breaks are kept, and any HTML or Markdown is
 
 ## 6. Site settings
 
-Since 2.18.0 the page is split into eight groups with a tab row pinned to the top-right corner of the card; all eight groups are still **one form**, so switching tabs never loses edits and one "Save" submits everything. Deep links such as `#set-look` or `#set-notice` land directly on a group.
+Since 2.18.0 the page is split into groups with a tab row pinned to the top-right corner of the card; all groups are still **one form**, so switching tabs never loses edits and one "Save" submits everything. Deep links such as `#set-look` or `#set-notice` land directly on a group. There are nine groups today.
 
 | Group | Main items |
 |---|---|
@@ -212,12 +212,24 @@ Since 2.18.0 the page is split into eight groups with a tab row pinned to the to
 | Announcement | On/off, auto-close seconds, title, body (one paragraph per line) |
 | Footer & filing | ICP/police filing, footer webring badge (image and link; image can be uploaded to your own site, a default one is built in) |
 | Security & access | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
+| Anti-leech & anti-scraping | Master switch, image/audio hotlink protection and allowlist, script UA blocking and custom keywords, honeypot, post-page crawl rate limit and ban length, no-archive header, first-published credit |
 
 Changes render immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.
 
 The hero block ("运维知识库 / OPERATIONS HANDBOOK") is edited in the **Basic** group: **hero title** and **hero kicker** only affect the home hero, independent of the site title used by the brand and the browser tab. Leave them empty to fall back to the defaults. The rail's "Recently updated" count accepts 1–20 (default 5).
 
 The **SEO** group controls what search engines and social cards pick up: the **default description** applies to the home page, category/tag pages and posts without a summary, falling back to the owner's note when blank; **keywords** are comma-separated and written to `meta keywords`; the **default share image** can be uploaded to your site or set as an https URL, and the share order is post body image → default share image → site logo. The **block indexing site-wide** switch is only for staging or transition: it marks public pages `noindex,follow` while they stay reachable. Keep it off in production.
+
+The **Anti-leech & anti-scraping** group is one master switch with six independent abilities. All are on by default except **post-page crawl rate limit**, which starts off so you can watch real traffic first. Changes apply on save, no restart:
+
+- **Image / audio hotlink protection**: `/static/uploads/`, `/static/bg/` and `/static/music/` only accept requests from your own domain and the **allowlisted hosts**; other sites get 403. Put one host per line (protocol and path are stripped automatically); your own domain and aliases are covered already. Keeping **allow blank referer** on is recommended, otherwise visitors opening an image directly, or following a link from WeChat or an email, will see 403.
+- **Script and scraper UA blocking**: blocks python-requests, scrapy, curl, wget, okhttp, go-http-client, headless browsers and common crawlers by default. Googlebot, Bingbot, Baiduspider, 360Spider, Sogou, Toutiao, the WeChat / QQ in-app browsers and social preview fetchers always pass, so indexing and link previews are unaffected. **Custom keywords** (one per line) block anything else you spot in the logs.
+- **Honeypot**: every front page carries a link real visitors cannot see and never click. A scraper walking all links trips it and its IP is banned for a day (adjustable) — the ban shows up in Security & access → IP rules and can be lifted there. The trap URL is randomised on each restart, so hardcoded crawler rules cannot skip it.
+- **Post-page crawl rate limit**: counts only the home page and `/post/`, independent of the site-wide rate limit. `0` disables it; any other value means "at most N requests per IP per 60 seconds", then the IP is banned for the number of minutes next to it.
+- **No web archive**: adds `X-Robots-Tag: noarchive` to post pages. Search engines still index and snippet them, but cannot archive the full page, so mirror sites cannot copy the body wholesale.
+- **First-published credit**: appends one line at the end of the post body — first published on your site, with the address, credit required for reprints. The stored content is untouched; turn it off and the line disappears.
+
+Blocked requests get a short plain-text notice rather than an image, so an offending page simply shows a grey placeholder. If you are blocked by mistake (for example testing with curl), use a browser, temporarily switch the UA blocking off, or add the referring host to the allowlist.
 
 The visit announcement popup is off by default. Once enabled it shows only on a visitor's **first** visit: title, body and seconds are hashed into a fingerprint kept in the browser, so editing any of them counts as a new announcement and shows it again to everyone. One paragraph per line; empty lines are skipped. Seconds `0` means manual close only; with a value the card shows "Closes in N s" and a progress bar, then closes itself. It can be dismissed with ×, the button, the overlay, or Esc.
 

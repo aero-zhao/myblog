@@ -153,11 +153,26 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/static/") || path == "/healthz" || path == "/favicon.ico" || path == "/robots.txt" {
+	st := getSettings(a.DB)
+	// 静态资源单独走防盗链：外站直接引用站内图片 / 音频时返回 403 文本，
+	// 这里不读数据库以外的配置，走的是同一个 15 秒缓存。
+	if strings.HasPrefix(path, "/static/") {
+		if !a.hotlinkOK(sw, r, st) {
+			a.logAccess(r, sw.status, st)
+			return
+		}
 		a.route(w, r)
 		return
 	}
-	st := getSettings(a.DB)
+	if path == "/healthz" || path == "/favicon.ico" || path == "/robots.txt" {
+		a.route(w, r)
+		return
+	}
+	// 反采集：蜜罐、脚本 UA、文章页抓取限流，跑在访问统计之前。
+	if !a.antiCrawlGate(sw, r, st) {
+		a.logAccess(r, sw.status, st)
+		return
+	}
 	if !a.accessGate(sw, r, st) {
 		return
 	}
@@ -673,6 +688,7 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body string, st Settings, lang, active, cat, tag string, plain bool, meta *SeoMeta, railExtra ...string) {
+	body = protectHoneypot(body, st, plain)
 	fs := friendsAll(a.DB, true)
 	skin := a.skinPageCtx(st)
 	anim, animAuto := animStyle(st)
@@ -750,7 +766,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		JSONLD:       ld,
 		NoIndex:      noindex,
 		Article:      article,
-		TwitterCard: twitterCard,
+		TwitterCard:  twitterCard,
 		Keywords:     keywords,
 	}
 	if lang == "en" {

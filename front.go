@@ -409,6 +409,14 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		cmtMeta = `<span class="pdot"></span><a class="ameta-cmt" href="#comments">` + esc(fmt.Sprintf(tr(lang, "%d 条评论", "%d comments"), cmtCount)) + `</a>`
 	}
 	contentHTML, toc := articleWithTOC(postBodyHTML(p), lang)
+	// 反采集：禁止搜索引擎保存快照（不影响正常收录），并在正文末尾标出处。
+	if st["ac_on"] == "1" && st["ac_noarchive"] == "1" {
+		w.Header().Set("X-Robots-Tag", "noarchive")
+	}
+	if st["ac_on"] == "1" && st["ac_sign"] == "1" {
+		site := firstNonEmpty(strings.TrimSpace(st["site_title"]), "本站")
+		contentHTML += `<p class="post-sign">` + esc(tr(lang, "本文首发于 ", "First published on ")) + `<b>` + esc(site) + `</b>（` + esc(publicBase(a.Cfg)) + `），` + esc(tr(lang, "转载请注明出处；未经授权禁止整篇采集、镜像或商业使用。", "credit the source when quoting; full-text scraping, mirroring or commercial reuse is not allowed.")) + `</p>`
+	}
 	neighbors := ""
 	if posts, err := a.listPublished(); err == nil {
 		neighbors = postNeighbors(posts, id, lang)

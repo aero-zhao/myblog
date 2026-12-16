@@ -423,7 +423,7 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "seo_description", "seo_keywords", "seo_og_image", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro", "hero_title", "hero_kicker", "recent_count", "notice_title", "notice_text", "notice_sec"}
+	keys := []string{"site_title", "site_sub", "site_about", "site_start", "site_github", "seo_description", "seo_keywords", "seo_og_image", "dl_providers", "trash_keep_days", "default_theme", "bg_style", "glass", "page_size", "list_cols", "anim_style", "contact_email", "contact_qq", "contact_wechat", "contact_phone", "contact_wechat_qr", "contact_qq_qr", "contact_other", "icp_no", "icp_url", "police_no", "police_url", "union_url", "union_img", "friend_links", "review_mode", "session_ttl", "session_idle", "sec_rate", "sec_ban_min", "access_keep_days", "form_back_sec", "guestbook_intro", "apply_intro", "feedback_intro", "weather_city", "weather_lat", "weather_lon", "comment_wait_sec", "comment_intro", "hero_title", "hero_kicker", "recent_count", "notice_title", "notice_text", "notice_sec", "ac_allow_hosts", "ac_bot_extra", "ac_crawl_rate", "ac_crawl_ban"}
 	for _, k := range keys {
 		if _, present := r.Form[k]; !present {
 			continue
@@ -536,9 +536,35 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 				v = "off"
 			}
 		}
+		if k == "ac_crawl_rate" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				n = 0
+			}
+			if n > 6000 {
+				n = 6000
+			}
+			v = strconv.Itoa(n)
+		}
+		if k == "ac_crawl_ban" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				n = 10
+			}
+			if n > 10080 {
+				n = 10080
+			}
+			v = strconv.Itoa(n)
+		}
+		if k == "ac_allow_hosts" {
+			v = normHostList(v)
+		}
+		if k == "ac_bot_extra" {
+			v = strings.Join(settingLines(v), "\n")
+		}
 		_ = setSetting(a.DB, k, v)
 	}
-	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "notice_on", "seo_noindex"} {
+	for _, k := range []string{"feedback_on", "guestbook_on", "guestbook_show_loc", "link_apply_on", "access_on", "sec_on", "sec_block_paths", "trust_proxy", "weather_on", "comments_on", "comment_review", "comment_show_loc", "union_badge", "contact_feedback", "contact_dock", "notice_on", "seo_noindex", "ac_on", "ac_hotlink", "ac_hotlink_blank", "ac_bot", "ac_honeypot", "ac_noarchive", "ac_sign"} {
 		v := "0"
 		if r.FormValue(k) == "1" {
 			v = "1"

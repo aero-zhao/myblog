@@ -1,4 +1,4 @@
-Applies to: **Go 2.19.4** (2026-12-14) | Site: https://aerozhao.com
+Applies to: **Go 2.19.5** (2026-12-16) | Site: https://aerozhao.com
 
 This is a personal technical blog: visitors read posts, download resources and use the public pages; signed-in editors and admins write posts, manage downloads, review guestbook entries and link requests, and inspect traffic analytics. This manual follows the visitor → editor → administrator → site owner workflow. Back-end management, permissions, review and backups are covered in the **Admin Manual**; server installation, Nginx, SSL and troubleshooting are covered in the **Deployment Manual**.
 
@@ -79,6 +79,7 @@ The public toolbar and the admin header both provide a **中文 / EN** switch.
 - The home search box matches title, summary, body, category and tags. The query stays in the URL.
 - Opening a post shows a table of contents, reading progress, code-copy buttons and newer/older post navigation. On narrow screens the outline moves above the body and starts collapsed.
 - Search engine visibility: every page emits a description, canonical link, Open Graph / Twitter card and structured data automatically. The home page carries a site SearchAction; post pages carry BlogPosting and BreadcrumbList. `/sitemap.xml`, `/rss.xml` and `/robots.txt` are generated automatically; admin sign-in and other plain pages are marked noindex. The share image uses the first body image, falling back to the site logo. The default description, keywords, default share image and site-wide indexing switch are configurable under **Site settings → SEO**.
+- Anti-leech and anti-scraping: images and audio can only be embedded by this site and allowlisted hosts, other sites get 403; Python scripts, curl and headless browsers are rejected while search engines and the WeChat / QQ in-app browsers pass. Each page hides a trap link that bans a crawler's IP for a while when walked. Post pages also block web archive snapshots and can append a first-published credit. All of it is switchable under **Site settings → Anti-leech & anti-scraping**.
 
 Common query parameters:
 
@@ -311,6 +312,7 @@ Approved link requests join Friend links automatically; withdrawing or deleting 
 | Appearance and lists | Default theme, page background, posts per page, friend-link note; the list is a unified knowledge index |
 | Content | Download providers, trash retention, review scope |
 | Sessions and security | Session lifetime, idle timeout, login lockout, analytics, security policy, suspicious-path blocking, rate limits, log retention, two-factor policy |
+| Anti-leech & anti-scraping | Image/audio hotlink protection and allowlist, script UA blocking, honeypot, post crawl rate limit, no-archive, first-published credit |
 | Interaction | Guestbook / link request / feedback / post comment switches, region display, page descriptions, success-page countdown |
 
 Changes render on the public site and admin area immediately; theme, logo and contact changes do not require a restart. Before changing security policy, make sure you will not lock yourself out.

@@ -433,15 +433,15 @@ const postEditorGuide = `<div class="editor-guide-body">` +
 	`<dt>代码块</dt><dd><code>&#96;&#96;&#96;bash<br>systemctl status nginx<br>&#96;&#96;&#96;</code></dd>` +
 	`<dt>链接</dt><dd><code>[说明](https://example.com)</code></dd>` +
 	`<dt>图片</dt><dd><code>![图片说明](/static/uploads/xxx.png)</code></dd>` +
-		`<dt>视频</dt><dd><code>&lt;video controls preload="metadata" src="/static/uploads/xxx.mp4"&gt;&lt;/video&gt;</code></dd>` +
-		`<dt>外站视频</dt><dd><code>&lt;iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD"&gt;&lt;/iframe&gt;</code></dd>` +
+	`<dt>视频</dt><dd><code>&lt;video controls preload="metadata" src="/static/uploads/xxx.mp4"&gt;&lt;/video&gt;</code></dd>` +
+	`<dt>外站视频</dt><dd><code>&lt;iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD"&gt;&lt;/iframe&gt;</code></dd>` +
 	`</dl></div>` +
 	`<div class="guide-card"><b>推荐正文结构</b><p class="guide-path">背景 → 操作步骤 → 配置示例 → 验证结果 → 注意事项</p><ul>` +
 	`<li>标题从 <code>##</code> 开始，页面标题已由上方「标题」字段生成。</li>` +
 	`<li>命令行、配置和报错放进代码块，并标明语言（bash、yaml、json 等）。</li>` +
 	`<li>图片和视频不用手写地址：用正文框上方的「插入图片」「上传视频」按钮，选完文件自动插到光标处。</li>` +
-		`<li>也可以把图片、视频直接拖进正文框，或复制截图后在框里粘贴。</li>` +
-		`<li>B 站视频点「视频地址」贴链接，会自动换成官方播放器；只接受 B 站、YouTube、Vimeo 的嵌入地址。</li>` +
+	`<li>也可以把图片、视频直接拖进正文框，或复制截图后在框里粘贴。</li>` +
+	`<li>B 站视频点「视频地址」贴链接，会自动换成官方播放器；只接受 B 站、YouTube、Vimeo 的嵌入地址。</li>` +
 	`<li>切换到 HTML 时只粘贴可信内容，不要包含 <code>&lt;script&gt;</code>。</li>` +
 	`</ul></div>` +
 	`</div>`
@@ -954,7 +954,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		seoPreview = `<div class="site-logo-preview"><img src="` + esc(v) + `" alt="当前默认分享图"></div>`
 	}
 	qrPanel := qrUploadPanel(st)
-	// 设置项太多，按用途分成八组：右上角一行标签切换，一次只显示一组；
+	// 设置项太多，按用途分成九组：右上角一行标签切换，一次只显示一组；
 	// 所有分组仍在同一张 <form> 里，保存时一次提交全部字段。
 	recentVal := strings.TrimSpace(st["recent_count"])
 	if recentVal == "" {
@@ -1021,6 +1021,17 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		`<p class="meta">联盟标识在页脚底部靠左，与备案号同一行；图片按原比例显示，建议宽度 140px 左右、深色背景也清晰。留空链接时只显示图片不可点击。默认图片内置在程序里，也可用下面的上传框替换（保存到本站 /static/uploads/，不再引用外站图片）。</p>` +
 		`<label>站点 Logo 上传<input type="file" name="logo_file" accept="image/*"></label><label>站点 Logo 地址<input name="site_logo" value="` + esc(st["site_logo"]) + `" placeholder="https:// 或 /static/..."></label>` + logoPreview
 
+	paneProtect := `<div class="formrow"><label class="chk"><input type="checkbox" name="ac_on" value="1"` + checked(st["ac_on"] == "1") + `>开启反盗链与防采集</label><label class="chk"><input type="checkbox" name="ac_hotlink" value="1"` + checked(st["ac_hotlink"] == "1") + `>图片 / 音频防盗链</label><label class="chk"><input type="checkbox" name="ac_hotlink_blank" value="1"` + checked(st["ac_hotlink_blank"] == "1") + `>允许空来源（直接打开文件）</label></div>` +
+		`<label>额外允许引用本站资源的域名（每行一个，可带 www；本站域名已自动放行）<textarea name="ac_allow_hosts" rows="3" placeholder="blog.example.com&#10;img.example.net">` + esc(st["ac_allow_hosts"]) + `</textarea></label>` +
+		`<p class="meta">防盗链只作用于 <code>/static/uploads/</code>、<code>/static/bg/</code>、<code>/static/music/</code> 下的文件：别的网站直接引用你的图或音频时返回 403 文本，本站页面、搜索引擎的图片结果和社交分享卡片不受影响。关掉「允许空来源」后，把图片地址粘到新标签页直接打开也会被拦，一般保持勾选。</p>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="ac_bot" value="1"` + checked(st["ac_bot"] == "1") + `>拦截脚本与采集器 UA</label><label class="chk"><input type="checkbox" name="ac_honeypot" value="1"` + checked(st["ac_honeypot"] == "1") + `>隐藏蜜罐陷阱（踩中封 1 天）</label></div>` +
+		`<label>额外拦截的 UA 关键词（每行一个，不区分大小写，2 个字符以上才生效）<textarea name="ac_bot_extra" rows="3" placeholder="采集&#10;spider-pro">` + esc(st["ac_bot_extra"]) + `</textarea></label>` +
+		`<p class="meta">UA 拦截默认覆盖 python-requests、scrapy、curl、wget、okhttp、go-http-client、无头浏览器（headless / phantomjs / puppeteer）与常见 SEO 采集器；Googlebot、Bingbot、Baiduspider、360Spider、搜狗、头条、微信 / 浏览器正常访客与社交分享预览都自动放行，不会影响收录。蜜罐是在页面里藏一个访客看不见的链接，只有无视样式、把页面链接全抓一遍的采集器会踩中，踩中直接临时封 IP 一天。</p>` +
+		`<div class="formrow"><label>文章页抓取限流（次/分钟/IP，0 表示不限）<input name="ac_crawl_rate" type="number" min="0" max="6000" value="` + esc(st["ac_crawl_rate"]) + `"></label><label>超限封禁（分钟）<input name="ac_crawl_ban" type="number" min="1" max="10080" value="` + esc(st["ac_crawl_ban"]) + `"></label></div>` +
+		`<p class="meta">只统计首页和 <code>/post/</code> 文章页，图片、样式等静态资源不计入；正常访客一分钟看不了几十篇，设 60–120 足够。和「安全与访问」里的全站限流互相独立，可只开这一个。</p>` +
+		`<div class="formrow"><label class="chk"><input type="checkbox" name="ac_noarchive" value="1"` + checked(st["ac_noarchive"] == "1") + `>禁止搜索引擎保存网页快照</label><label class="chk"><input type="checkbox" name="ac_sign" value="1"` + checked(st["ac_sign"] == "1") + `>文章末尾标注首发来源</label></div>` +
+		`<p class="meta">快照（noarchive）只是不让搜索引擎长期存档整页内容，正常收录与排名不受影响。首发来源是一行小字「本文首发于 站点名，转载请注明出处」，转载站照抄正文时会被一并带走，便于追查。两项都可单独关闭。</p>`
+
 	paneSecurity := `<div class="formrow"><label class="chk"><input type="checkbox" name="access_on" value="1"` + checked(st["access_on"] == "1") + `>访问统计</label><label class="chk"><input type="checkbox" name="sec_on" value="1"` + checked(st["sec_on"] == "1") + `>安全策略</label><label class="chk"><input type="checkbox" name="sec_block_paths" value="1"` + checked(st["sec_block_paths"] == "1") + `>可疑路径拦截</label><label class="chk"><input type="checkbox" name="trust_proxy" value="1"` + checked(st["trust_proxy"] == "1") + `>信任反代 X-Forwarded-For</label></div>` +
 		`<div class="formrow"><label>限流（次/分钟/IP）<input name="sec_rate" type="number" value="` + esc(st["sec_rate"]) + `"></label><label>超限封禁（分钟）<input name="sec_ban_min" type="number" value="` + esc(st["sec_ban_min"]) + `"></label><label>访问日志保留天数<input name="access_keep_days" type="number" value="` + esc(st["access_keep_days"]) + `"></label></div>` +
 		`<div class="formrow"><label>投稿审核<select name="review_mode"><option value="off"` + selected(st["review_mode"] == "off") + `>关闭</option><option value="all"` + selected(st["review_mode"] == "all") + `>全部编辑</option><option value="specific"` + selected(st["review_mode"] == "specific" || st["review_mode"] == "some") + `>仅指定人员</option></select></label><label>会话有效期（分钟）<input name="session_ttl" type="number" value="` + esc(st["session_ttl"]) + `"></label><label>无操作超时（分钟，0 关闭）<input name="session_idle" type="number" value="` + esc(st["session_idle"]) + `"></label></div>` +
@@ -1039,6 +1050,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 		{"notice", tr(lang, "公告弹窗", "Announcement"), paneNotice},
 		{"footer", tr(lang, "页脚与备案", "Footer"), paneFooter},
 		{"security", tr(lang, "安全与访问", "Security"), paneSecurity},
+		{"protect", tr(lang, "反盗链与防采集", "Anti-scraping"), paneProtect},
 	}
 	var setTabs, setPanes strings.Builder
 	for i, s := range setSecs {
@@ -1052,7 +1064,7 @@ func (a *App) adminSettings(w http.ResponseWriter, r *http.Request) {
 	body := `<form method="post" action="/admin/settings" class="panel form set-form" enctype="multipart/form-data" id="setForm">` +
 		`<div class="set-head"><h2>站点设置</h2><div class="set-tabs" role="tablist">` + setTabs.String() + `</div></div>` +
 		`<div class="set-panes">` + setPanes.String() + `</div>` +
-		`<div class="set-save"><button class="btn" type="submit">保存设置</button><span class="meta">八个分组是同一张表单，切换分组不会丢改动，保存一次全部提交。</span></div>` +
+		`<div class="set-save"><button class="btn" type="submit">保存设置</button><span class="meta">九个分组是同一张表单，切换分组不会丢改动，保存一次全部提交。</span></div>` +
 		`</form>` +
 		`<script>(function(){var tabs=document.querySelectorAll(".set-tab");if(!tabs.length)return;function show(id){for(var i=0;i<tabs.length;i++){var t=tabs[i],on=t.getAttribute("data-pane")===id;t.classList.toggle("on",on);t.setAttribute("aria-selected",on?"true":"false");}var panes=document.querySelectorAll(".set-pane");for(var j=0;j<panes.length;j++){panes[j].classList.toggle("on",panes[j].id===id);}try{history.replaceState(null,"","#"+id);}catch(e){}}for(var i=0;i<tabs.length;i++){tabs[i].onclick=function(){show(this.getAttribute("data-pane"));};}function fromHash(){var h=(location.hash||"").replace("#","");if(h&&document.getElementById(h)){show(h);}}fromHash();window.addEventListener("hashchange",fromHash);})();</script>`
 	body += qrPanel
