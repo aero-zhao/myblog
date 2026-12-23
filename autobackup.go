@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -110,85 +111,112 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	if _, err := a.DB.Exec("VACUUM INTO ?", snapshot); err != nil {
 		return fmt.Errorf("数据库快照失败：%w", err)
 	}
+	// 访问日志也在 SQLite 内。仅操作临时副本，清空后压缩以移除空闲页。
+	if err := omitBackupAccessLog(snapshot); err != nil {
+		return fmt.Errorf("处理备份访问日志失败：%w", err)
+	}
+
+	configFiles, err := a.backupConfigFiles()
+	if err != nil {
+		return err
+	}
+	manifest := backupManifest{
+		Format: backupFormat, App: "myblog", Version: appVersion,
+		CreatedAt:      time.Now().Format(autoBackupTimeLayout),
+		IncludesConfig: len(configFiles) > 0, HasUploads: a.Cfg.UploadDir != "",
+	}
+	for _, file := range configFiles {
+		manifest.ConfigFiles = append(manifest.ConfigFiles, file.name)
+	}
+	manifestJSON, err := json.MarshalIndent(manifest, "", " ")
+	if err != nil {
+		return err
+	}
 
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
-	add := func(path, name string) {
-		fi, err := os.Stat(path)
-		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
-			return
-		}
-		if fi.IsDir() {
-			_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
-				if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-					return nil
-				}
-				rel, relErr := filepath.Rel(path, p)
-				if relErr != nil {
-					return nil
-				}
-				addFile(tw, p, strings.TrimSuffix(name, "/")+"/"+filepath.ToSlash(rel))
+	if err := addBytes(tw, "backup.json", manifestJSON, 0o644); err != nil {
+		return err
+	}
+	if err := addFile(tw, snapshot, "data/blog.db"); err != nil {
+		return err
+	}
+	if manifest.HasUploads {
+		err := filepath.Walk(a.Cfg.UploadDir, func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if path == a.Cfg.UploadDir && !info.IsDir() {
+				return fmt.Errorf("上传路径不是目录：%s", path)
+			}
+			if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 				return nil
-			})
-			return
-		}
-		if fi.Mode().IsRegular() {
-			addFile(tw, path, name)
-		}
-	}
-
-	configFiles := a.backupConfigFiles()
-	_, uploadErr := os.Stat(a.Cfg.UploadDir)
-	manifest := backupManifest{
-		Format:         backupFormat,
-		App:            "myblog",
-		Version:        appVersion,
-		CreatedAt:      time.Now().Format(autoBackupTimeLayout),
-		IncludesConfig: len(configFiles) > 0,
-		ConfigFiles:    configFiles,
-		HasUploads:     uploadErr == nil,
-	}
-	manifestJSON, _ := json.MarshalIndent(manifest, "", " ")
-	addBytes(tw, "backup.json", manifestJSON, 0o644)
-
-	add(snapshot, "data/blog.db")
-	add(a.Cfg.UploadDir, "static/uploads")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "style.css"), "static/style.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "themes.css"), "static/themes.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "backgrounds.css"), "static/backgrounds.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "skins.css"), "static/skins.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "kb.css"), "static/kb.css")
-	for _, name := range configFiles {
-		switch name {
-		case "config/myblog.env":
-			add(a.Cfg.EnvFile, name)
-		case "config/port.conf":
-			add(a.Cfg.PortFile, name)
-		case "config/public_port.conf":
-			add(a.Cfg.PublicPortFile, name)
-		case "config/nginx.conf":
-			add(a.Cfg.NginxConf, name)
-		case "config/myblog.service":
-			add(filepath.Join("/etc/systemd/system", a.Cfg.ServiceName+".service"), name)
-		case "config/tls-cert.pem":
-			add(a.Cfg.TLSCert, name)
-		case "config/tls-key.pem":
-			add(a.Cfg.TLSKey, name)
+			}
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("上传内容不是普通文件：%s", path)
+			}
+			rel, err := filepath.Rel(a.Cfg.UploadDir, path)
+			if err != nil {
+				return err
+			}
+			return addFile(tw, path, "static/uploads/"+filepath.ToSlash(rel))
+		})
+		if err != nil {
+			return fmt.Errorf("备份上传目录失败：%w", err)
 		}
 	}
-	addBytes(tw, "config/README.txt", []byte("本目录保存备份时的运行配置（.env、端口、Nginx、systemd、TLS 证书和私钥），供迁移或灾难恢复时人工核对。\n恢复功能只恢复数据库、上传文件和主题样式，不会自动覆盖当前服务器的 .env、端口、Nginx、systemd 或 TLS 文件。\n"), 0o644)
+	for _, name := range []string{"style.css", "themes.css", "backgrounds.css", "skins.css", "kb.css"} {
+		path := filepath.Join(a.Cfg.BaseDir, "static", name)
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if err := addFile(tw, path, "static/"+name); err != nil {
+			return err
+		}
+	}
+	for _, file := range configFiles {
+		if err := addFile(tw, file.path, file.name); err != nil {
+			return err
+		}
+	}
+	const note = "本目录保存备份时的运行配置，可能包含 TLS 私钥等敏感信息。请妥善保管备份包。\n默认只恢复数据库、上传文件和主题样式。勾选“同时恢复服务器配置”后才会恢复运行配置。\n"
+	if err := addBytes(tw, "config/README.txt", []byte(note), 0o644); err != nil {
+		return err
+	}
 	if err := tw.Close(); err != nil {
-		_ = gz.Close()
 		return err
 	}
 	return gz.Close()
 }
 
-func (a *App) backupConfigFiles() []string {
-	candidates := []struct {
-		path string
-		name string
-	}{
+func omitBackupAccessLog(snapshot string) error {
+	db, err := sql.Open("sqlite", snapshot)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec("PRAGMA journal_mode=DELETE"); err != nil {
+		return err
+	}
+	res, err := db.Exec("DELETE FROM access_log")
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	_, err = db.Exec("VACUUM")
+	return err
+}
+
+type backupFile struct{ path, name string }
+
+func (a *App) backupConfigFiles() ([]backupFile, error) {
+	candidates := []backupFile{
 		{a.Cfg.EnvFile, "config/myblog.env"},
 		{a.Cfg.PortFile, "config/port.conf"},
 		{a.Cfg.PublicPortFile, "config/public_port.conf"},
@@ -197,24 +225,53 @@ func (a *App) backupConfigFiles() []string {
 		{a.Cfg.TLSCert, "config/tls-cert.pem"},
 		{a.Cfg.TLSKey, "config/tls-key.pem"},
 	}
-	var out []string
+	var out []backupFile
 	for _, c := range candidates {
 		if c.path == "" {
 			continue
 		}
-		if fi, err := os.Stat(c.path); err == nil && fi.Mode().IsRegular() {
-			out = append(out, c.name)
+		if _, err := os.Stat(c.path); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return nil, err
 		}
+		out = append(out, c)
 	}
-	return out
+	return out, nil
 }
 
-func addBytes(tw *tar.Writer, name string, data []byte, mode int64) {
+func addBytes(tw *tar.Writer, name string, data []byte, mode int64) error {
 	hdr := &tar.Header{Name: name, Mode: mode, Size: int64(len(data)), ModTime: time.Now(), Typeflag: tar.TypeReg}
 	if err := tw.WriteHeader(hdr); err != nil {
-		return
+		return err
 	}
-	_, _ = tw.Write(data)
+	_, err := tw.Write(data)
+	return err
+}
+
+func addFile(tw *tar.Writer, path, name string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("无法备份非普通文件：%s", path)
+	}
+	hdr, err := tar.FileInfoHeader(fi, "")
+	if err != nil {
+		return err
+	}
+	hdr.Name = name
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	_, err = io.Copy(tw, f)
+	return err
 }
 
 func (a *App) runAutoBackup(trigger string) error {

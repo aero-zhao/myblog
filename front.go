@@ -43,63 +43,17 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	size := pageSize(st)
-	all, err := a.listPublished()
-	if err != nil {
-		log.Printf("home list: %v", err)
-		a.notFound(w, r)
-		return
-	}
 	terms := strings.Fields(q)
 	if len(terms) > 6 {
 		terms = terms[:6]
 	}
-	var rows []Post
-	for _, p := range all {
-		if cat != "" && p.Category != cat {
-			continue
-		}
-		if tag != "" {
-			found := false
-			for _, t := range tagList(p.Tags) {
-				if tagNorm(t) == tagNorm(tag) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				continue
-			}
-		}
-		if len(terms) > 0 {
-			hay := strings.ToLower(p.Title + " " + p.Summary + " " + p.Content + " " + p.Tags + " " + p.Category)
-			for _, t := range terms {
-				if !strings.Contains(hay, strings.ToLower(t)) {
-					found := false
-					_ = found
-					goto nextPost
-				}
-			}
-		}
-		rows = append(rows, p)
-	nextPost:
+	list, err := a.publishedPage(cat, tag, terms, page, size)
+	if err != nil {
+		log.Printf("home list: %v", err)
+		http.Error(w, "500", http.StatusInternalServerError)
+		return
 	}
-	total := len(rows)
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
-	if page > pages {
-		page = pages
-	}
-	start := (page - 1) * size
-	end := start + size
-	if end > total {
-		end = total
-	}
-	var pageRows []Post
-	if start < total {
-		pageRows = rows[start:end]
-	}
+	page, pages, total, pageRows := list.Page, list.Pages, list.Total, list.Rows
 	sum := siteSummary(a.DB, st)
 	cmtN := map[int64]int{}
 	if st["comments_on"] == "1" {
@@ -215,20 +169,110 @@ func regexpSplitBlank(s string) []string {
 	return out
 }
 
-func (a *App) listPublished() ([]Post, error) {
-	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC`)
+const publicPostWhere = "published=1 AND pending_review=0 AND deleted_at=''"
+
+type postListing struct {
+	Rows               []Post
+	Total, Page, Pages int
+}
+
+func (l *postListing) paginate(total, page, size int) int {
+	l.Total = total
+	l.Pages = max(1, (total+size-1)/size)
+	l.Page = min(max(1, page), l.Pages)
+	return (l.Page - 1) * size
+}
+
+func (a *App) publishedPage(cat, tag string, terms []string, page, size int) (postListing, error) {
+	var result postListing
+	if tag == "" && len(terms) == 0 {
+		// 普通首页和分类页只读当前页，避免把所有文章的两份正文都装入内存。
+		count := "SELECT COUNT(*) FROM posts WHERE " + publicPostWhere
+		var args []any
+		if cat != "" {
+			count += " AND category=?"
+			args = append(args, cat)
+		}
+		var total int
+		if err := a.DB.QueryRow(count, args...).Scan(&total); err != nil {
+			return result, err
+		}
+		offset := result.paginate(total, page, size)
+		rows, err := a.postCards(cat, size, offset, false)
+		result.Rows = rows
+		return result, err
+	}
+
+	// 标签支持中文分隔符，搜索按 Unicode 忽略大小写，保留原来的匹配语义。
+	posts, err := a.postCards(cat, -1, 0, len(terms) > 0)
+	if err != nil {
+		return result, err
+	}
+	var matches []Post
+nextPost:
+	for _, p := range posts {
+		if tag != "" && !tagMatches(p.Tags, tag) {
+			continue
+		}
+		if len(terms) > 0 {
+			hay := strings.ToLower(p.Title + " " + p.Summary + " " + p.Content + " " + p.Tags + " " + p.Category)
+			for _, term := range terms {
+				if !strings.Contains(hay, strings.ToLower(term)) {
+					continue nextPost
+				}
+			}
+		}
+		matches = append(matches, p)
+	}
+	start := result.paginate(len(matches), page, size)
+	result.Rows = matches[start:min(start+size, len(matches))]
+	return result, nil
+}
+
+// 首页和 RSS 已有摘要时无需读取正文。全文搜索仍使用与原来一致的 content 列。
+func (a *App) postCards(cat string, limit, offset int, search bool) ([]Post, error) {
+	q := `SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),
+		CASE WHEN ? OR trim(COALESCE(summary,''))='' THEN COALESCE(content,'') ELSE '' END,
+		COALESCE(tags,''),COALESCE(created_at,''),COALESCE(author,'admin')
+		FROM posts WHERE ` + publicPostWhere
+	args := []any{search}
+	if cat != "" {
+		q += " AND category=?"
+		args = append(args, cat)
+	}
+	q += " ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
+	rows, err := a.DB.Query(q, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Post
 	for rows.Next() {
-		var p Post
-		if err := rows.Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.AuthorID, &p.Author); err == nil {
-			out = append(out, p)
+		p := Post{Published: 1}
+		if err := rows.Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.Tags, &p.CreatedAt, &p.Author); err != nil {
+			return nil, err
 		}
+		out = append(out, p)
 	}
-	return out, nil
+	return out, rows.Err()
+}
+
+// 站点地图仅需文章 ID 和更新时间。
+func (a *App) listPublished() ([]Post, error) {
+	rows, err := a.DB.Query("SELECT id,COALESCE(updated_at,'') FROM posts WHERE " + publicPostWhere + " ORDER BY created_at DESC,id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Post
+	for rows.Next() {
+		p := Post{Published: 1}
+		if err := rows.Scan(&p.ID, &p.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 func pagerHTML(cat string, page, pages, total int, tag, search, lang string) string {
@@ -305,25 +349,29 @@ func articleWithTOC(content, lang string) (string, string) {
 	return out, toc
 }
 
-func postNeighbors(posts []Post, id int64, lang string) string {
-	for i, p := range posts {
-		if p.ID != id {
+// 同一分钟内的多篇文章以 ID 排序，与首页顺序一致。
+func (a *App) postNeighbors(p *Post, lang string) string {
+	var b strings.Builder
+	for _, side := range []struct{ order, class, label string }{
+		{"(created_at,id) > (?,?) ORDER BY created_at,id", "newer", tr(lang, "上一篇 · 更新", "Newer post")},
+		{"(created_at,id) < (?,?) ORDER BY created_at DESC,id DESC", "older", tr(lang, "下一篇 · 更早", "Older post")},
+	} {
+		var id int64
+		var title string
+		err := a.DB.QueryRow("SELECT id,title FROM posts WHERE "+publicPostWhere+" AND "+side.order+" LIMIT 1", p.CreatedAt, p.ID).Scan(&id, &title)
+		if err == sql.ErrNoRows {
 			continue
 		}
-		var b strings.Builder
-		if i > 0 {
-			x := posts[i-1]
-			b.WriteString(`<a class="post-neighbor newer" href="/post/` + strconv.FormatInt(x.ID, 10) + `"><span>` + esc(tr(lang, "上一篇 · 更新", "Newer post")) + `</span><b>` + esc(x.Title) + `</b></a>`)
+		if err != nil {
+			log.Printf("相邻文章查询失败：%v", err)
+			continue
 		}
-		if i+1 < len(posts) {
-			x := posts[i+1]
-			b.WriteString(`<a class="post-neighbor older" href="/post/` + strconv.FormatInt(x.ID, 10) + `"><span>` + esc(tr(lang, "下一篇 · 更早", "Older post")) + `</span><b>` + esc(x.Title) + `</b></a>`)
-		}
-		if b.Len() > 0 {
-			return `<nav class="post-neighbors">` + b.String() + `</nav>`
-		}
+		b.WriteString(`<a class="post-neighbor ` + side.class + `" href="/post/` + strconv.FormatInt(id, 10) + `"><span>` + esc(side.label) + `</span><b>` + esc(title) + `</b></a>`)
 	}
-	return ""
+	if b.Len() == 0 {
+		return ""
+	}
+	return `<nav class="post-neighbors">` + b.String() + `</nav>`
 }
 
 func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +384,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := findPost(a.DB, id)
-	if err != nil || p.Published != 1 || p.PendingReview == 1 {
+	if err != nil || p.Published != 1 || p.PendingReview != 0 {
 		a.notFound(w, r)
 		return
 	}
@@ -400,10 +448,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		cmtMeta = `<span class="pdot"></span><a class="ameta-cmt" href="#comments">` + esc(fmt.Sprintf(tr(lang, "%d 条评论", "%d comments"), cmtCount)) + `</a>`
 	}
 	contentHTML, toc := articleWithTOC(postBodyHTML(p), lang)
-	neighbors := ""
-	if posts, err := a.listPublished(); err == nil {
-		neighbors = postNeighbors(posts, id, lang)
-	}
+	neighbors := a.postNeighbors(p, lang)
 	body := `<div class="read-progress" aria-hidden="true"><i></i></div><article class="article-card" data-copy="` + esc(tr(lang, "复制", "Copy")) + `" data-copied="` + esc(tr(lang, "已复制", "Copied")) + `" data-copy-error="` + esc(tr(lang, "复制失败", "Copy failed")) + `"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a><i>/</i><span>KB-` + fmt.Sprintf("%03d", p.ID) + `</span></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span>` + cmtMeta + `</div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="doc-toc-mobile">` + toc + `</div><div class="content">` + contentHTML + `</div>` + dl.String() + neighbors + related.String() + `</article>` + cmtSection + `<p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
 	body += `<script>(function(){
 var bar=document.querySelector('.read-progress i');
@@ -735,7 +780,11 @@ func (a *App) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
-	posts, _ := a.listPublished()
+	posts, err := a.listPublished()
+	if err != nil {
+		http.Error(w, "500", http.StatusInternalServerError)
+		return
+	}
 	base := publicBase(a.Cfg)
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
@@ -758,14 +807,15 @@ func rssDate(v string) string {
 }
 
 func (a *App) rss(w http.ResponseWriter, r *http.Request) {
-	posts, _ := a.listPublished()
+	posts, err := a.postCards("", 20, 0, false)
+	if err != nil {
+		http.Error(w, "500", http.StatusInternalServerError)
+		return
+	}
 	base := publicBase(a.Cfg)
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>` + esc(getSettings(a.DB)["site_title"]) + `</title><link>` + esc(base+"/") + `</link><description>` + esc(getSettings(a.DB)["site_sub"]) + `</description>`)
-	for i, p := range posts {
-		if i >= 20 {
-			break
-		}
+	for _, p := range posts {
 		link := base + "/post/" + strconv.FormatInt(p.ID, 10)
 		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>` + esc(link) + `</link><guid isPermaLink="true">` + esc(link) + `</guid><pubDate>` + esc(rssDate(p.CreatedAt)) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
 	}
@@ -792,6 +842,5 @@ func sortPostsDesc(rows []Post) {
 	})
 }
 
-var _ = sql.ErrNoRows
 var _ = template.HTML("")
 var _ = time.Now

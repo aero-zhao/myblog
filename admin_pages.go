@@ -59,11 +59,11 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		switch status {
 		case "published":
-			if p.Published != 1 {
+			if p.Published != 1 || p.PendingReview == 1 {
 				continue
 			}
 		case "draft":
-			if p.Published == 1 {
+			if p.Published == 1 || p.PendingReview == 1 {
 				continue
 			}
 		case "pending":
@@ -109,7 +109,11 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		if p.AuthorID != u.ID && sharedIDs[p.ID] {
 			authorCell += ` <a class="status-badge muted" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `#post-share" title="` + esc(tr(lang, "我以共享编辑身份参与维护", "I maintain this post as a shared editor")) + `">` + esc(tr(lang, "共享", "Shared")) + `</a>`
 		}
-		rows.WriteString(`<tr><td class="pick"><input type="checkbox" name="ids" value="` + strconv.FormatInt(p.ID, 10) + `"></td><td>` + strconv.FormatInt(p.ID, 10) + `</td><td><a href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></td><td>` + esc(p.Category) + `</td><td>` + authorCell + `</td><td>` + state + `</td><td>` + esc(cutDate(p.CreatedAt)) + `</td><td class="ops"><a class="mini" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">编辑</a><a class="mini" href="/admin/links?post_id=` + strconv.FormatInt(p.ID, 10) + `">资源</a></td></tr>`)
+		var review string
+		if u.Role == "admin" && p.PendingReview == 1 {
+			review = `<form method="post" action="/admin/post/review"><input type="hidden" name="id" value="` + strconv.FormatInt(p.ID, 10) + `"><button class="mini" name="act" value="approve">` + tr(lang, "通过", "Approve") + `</button><button class="mini" name="act" value="reject">` + tr(lang, "退回", "Return to draft") + `</button></form>`
+		}
+		rows.WriteString(`<tr><td class="pick"><input type="checkbox" form="postsBatch" name="ids" value="` + strconv.FormatInt(p.ID, 10) + `"></td><td>` + strconv.FormatInt(p.ID, 10) + `</td><td><a href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">` + esc(p.Title) + `</a></td><td>` + esc(p.Category) + `</td><td>` + authorCell + `</td><td>` + state + `</td><td>` + esc(cutDate(p.CreatedAt)) + `</td><td class="ops"><a class="mini" href="/admin/post?id=` + strconv.FormatInt(p.ID, 10) + `">编辑</a><a class="mini" href="/admin/links?post_id=` + strconv.FormatInt(p.ID, 10) + `">资源</a>` + review + `</td></tr>`)
 	}
 	if rows.Len() == 0 {
 		rows.WriteString(`<tr><td colspan="8" class="meta">暂无文章</td></tr>`)
@@ -121,13 +125,12 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		if u.Role != "admin" && p.AuthorID != u.ID && !sharedIDs[p.ID] {
 			continue
 		}
-		if p.Published == 1 {
+		if p.PendingReview == 1 {
+			pending++
+		} else if p.Published == 1 {
 			pub++
 		} else {
 			draft++
-		}
-		if p.PendingReview == 1 {
-			pending++
 		}
 	}
 	for _, x := range []sf{{"all", "全部", strconv.Itoa(visibleAll)}, {"published", "已发布", strconv.Itoa(pub)}, {"draft", "草稿", strconv.Itoa(draft)}, {"pending", "待审核", strconv.Itoa(pending)}} {
@@ -237,7 +240,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 			return `<select class="grant-pick" form="postsBatch" name="grant_user" aria-label="批量授权目标账号">` + grantOpts.String() + `</select><button class="btn ghost" type="submit" form="postsBatch" name="act" value="grant">批量授权</button>`
 		}
 		return ""
-	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><input type="hidden" name="cat" value="` + esc(cat) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></form>` +
+	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><input type="hidden" name="cat" value="` + esc(cat) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"></form><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div>` +
 		`<script>(function(){var a=document.getElementById('bulkAll');if(!a)return;var b=function(){return document.querySelectorAll('input[name=ids]')};var s=function(){var x=b(),n=0;x.forEach(function(e){if(e.checked)n++});a.checked=x.length>0&&n===x.length;a.indeterminate=n>0&&n<x.length};a.addEventListener('change',function(){b().forEach(function(e){e.checked=a.checked});s()});b().forEach(function(e){e.addEventListener('change',s)});s()})();</script>` +
 		adminPager("/admin", pg, pages, len(filtered), q, status, ps, cat) + `</section>`
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
@@ -472,14 +475,18 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		}
 		catOpts.WriteString(`<option value="` + esc(c.Name) + `"` + sel + `>` + esc(c.Name) + `</option>`)
 	}
-	links := postLinks(a.DB, p.ID, false)
+	links, err := readPostLinks(a.DB, p.ID, false)
+	if err != nil {
+		http.Error(w, tr(langFromRequest(r), "读取下载资源失败，请刷新后重试", "Could not load downloads. Please refresh and try again."), http.StatusInternalServerError)
+		return
+	}
 	st := getSettings(a.DB)
 	var dlRows strings.Builder
 	if len(links) == 0 {
 		links = []Link{{}}
 	}
 	for i, l := range links {
-		dlRows.WriteString(`<div class="dlrow"><div class="dlrow-top"><div class="dlrow-no">下载项 ` + strconv.Itoa(i+1) + `</div><button type="button" class="mini danger dlrow-del">删除本行</button></div><div class="formrow"><label>名称<input name="dl_name" value="` + esc(l.Name) + `"></label><label>网盘` + dlProviderSelect(st, l.Provider) + `</label><label>链接<input name="dl_url" value="` + esc(l.URL) + `"></label><label>提取码<input name="dl_code" value="` + esc(l.Code) + `"></label><label>备注<input name="dl_note" value="` + esc(l.Note) + `"></label><label>排序<input name="dl_sort" type="number" value="` + strconv.Itoa(l.Sort) + `"></label><label class="chk"><input type="checkbox" name="dl_enabled" value="1"` + checked(l.Enabled == 1) + `>启用</label></div></div>`)
+		dlRows.WriteString(`<div class="dlrow"><div class="dlrow-top"><div class="dlrow-no">下载项 ` + strconv.Itoa(i+1) + `</div><button type="button" class="mini danger dlrow-del">删除本行</button></div><div class="formrow"><label>名称<input name="dl_name" value="` + esc(l.Name) + `"></label><label>网盘` + dlProviderSelect(st, l.Provider) + `</label><label>链接<input name="dl_url" value="` + esc(l.URL) + `"></label><label>提取码<input name="dl_code" value="` + esc(l.Code) + `"></label><label>备注<input name="dl_note" value="` + esc(l.Note) + `"></label><label>排序<input name="dl_sort" type="number" value="` + strconv.Itoa(l.Sort) + `"></label><label class="chk"><input type="checkbox" name="dl_enabled" value="` + strconv.Itoa(i) + `"` + checked(l.Enabled == 1) + `>启用</label></div></div>`)
 	}
 	editID := ""
 	if p.ID > 0 {
@@ -508,7 +515,7 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		`<div class="chk"><label><input type="checkbox" name="published" value="1"` + checked(p.Published == 1) + `>发布</label></div>` +
 		`<h3>下载资源</h3><div id="dlRows">` + dlRows.String() + `</div><button type="button" class="mini" id="dlAdd">+ 添加下载项</button>` +
 		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a>` + shareLink + `</div></form>` +
-		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
+		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){r.querySelector("input[name=dl_enabled]").value=String(i);var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
 	_ = p
 	_ = id
 	if p.ID > 0 {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -35,6 +36,9 @@ func main() {
 		log.Fatal(err)
 	}
 	configRestored, err := applyPendingRestore(cfg)
+	if errors.Is(err, errRestoreRollback) {
+		log.Fatal(err)
+	}
 	if err != nil {
 		log.Printf("执行待恢复任务失败，继续使用当前数据: %v", err)
 	}

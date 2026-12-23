@@ -478,6 +478,10 @@ func migrateDB(db *sql.DB) error {
 			return err
 		}
 	}
+	// 旧库补齐审核与回收站字段后再建索引，首页计数和相邻文档查询可直接使用。
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_posts_visible_time ON posts(published,pending_review,deleted_at,created_at DESC,id DESC)"); err != nil {
+		return err
+	}
 	ucols := tableCols(db, "users")
 	for k, ddl := range map[string]string{
 		"need_review":          "ALTER TABLE users ADD COLUMN need_review INTEGER DEFAULT 0",
@@ -561,7 +565,11 @@ func tableCols(db *sql.DB, table string) map[string]bool {
 
 func seedDB(db *sql.DB) error {
 	var n int
-	if err := db.QueryRow("SELECT COUNT(*) FROM settings WHERE key='seed_v'").Scan(&n); err == nil && n == 0 {
+	if err := db.QueryRow("SELECT COUNT(*) FROM settings WHERE key='seed_v'").Scan(&n); err != nil {
+		return err
+	}
+	firstInstall := n == 0
+	if firstInstall {
 		for k, v := range defaultSettings {
 			if _, err := db.Exec("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", k, v); err != nil {
 				return err
@@ -587,10 +595,12 @@ func seedDB(db *sql.DB) error {
 			return err
 		}
 	}
-	// 示例文章
+	// 只在首次安装时添加示例，用户主动清空文章后必须保持为空。
 	var postN int
-	_ = db.QueryRow("SELECT COUNT(*) FROM posts").Scan(&postN)
-	if postN == 0 {
+	if err := db.QueryRow("SELECT COUNT(*) FROM posts").Scan(&postN); err != nil {
+		return err
+	}
+	if firstInstall && postN == 0 {
 		for _, p := range seedPosts {
 			if _, err := db.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?, 'md',?,1,?,?,?,?)",
 				p[0], p[1], p[2], p[4], p[4], p[3], nowStr(), nowStr(), 1, "admin"); err != nil {
@@ -756,6 +766,11 @@ func findPost(db *sql.DB, id int64) (*Post, error) {
 }
 
 func postLinks(db *sql.DB, postID int64, onlyEnabled bool) []Link {
+	links, _ := readPostLinks(db, postID, onlyEnabled)
+	return links
+}
+
+func readPostLinks(db *sql.DB, postID int64, onlyEnabled bool) ([]Link, error) {
 	q := `SELECT id,post_id,name,COALESCE(provider,''),COALESCE(url,''),COALESCE(code,''),COALESCE(note,''),COALESCE(sort,0),COALESCE(enabled,1) FROM links WHERE post_id=?`
 	if onlyEnabled {
 		q += " AND enabled=1"
@@ -763,17 +778,18 @@ func postLinks(db *sql.DB, postID int64, onlyEnabled bool) []Link {
 	q += " ORDER BY sort,id"
 	rows, err := db.Query(q, postID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer rows.Close()
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if rows.Scan(&l.ID, &l.PostID, &l.Name, &l.Provider, &l.URL, &l.Code, &l.Note, &l.Sort, &l.Enabled) == nil {
-			out = append(out, l)
+		if err := rows.Scan(&l.ID, &l.PostID, &l.Name, &l.Provider, &l.URL, &l.Code, &l.Note, &l.Sort, &l.Enabled); err != nil {
+			return nil, err
 		}
+		out = append(out, l)
 	}
-	return out
+	return out, rows.Err()
 }
 
 func friendsAll(db *sql.DB, onlyEnabled bool) []Friend {

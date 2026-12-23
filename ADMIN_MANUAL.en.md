@@ -115,7 +115,7 @@ A post can be shared with other accounts:
 
 ### 3.5 Review
 
-With review enabled, an editor's published post becomes **Pending review** and is hidden. An administrator clicks **Approve** to publish or **Return** to turn it into a draft. Administrator posts are exempt.
+Editors who require review submit posts for approval when publishing from the editor, the bulk toolbar or a URL import. Pending posts stay hidden and cannot receive comments. An administrator can click **Approve** or **Return to draft** in the post list. Administrator posts are exempt.
 
 ### 3.6 Trash
 
@@ -316,8 +316,8 @@ While the cloud security group blocks 443, HTTPS works locally on the server but
 ### 9.2 Restore
 
 1. Upload a full-site package; the system validates database integrity and package paths.
-2. Valid packages are staged; confirm and click **Restart and restore**.
-3. The database, uploads and theme CSS are replaced during restart; a pre-restore backup is created automatically.
+2. The system stages the validated package. Click **Restart and restore** and confirm to create a pre-restore backup and restart the service. An ordinary restart leaves unconfirmed packages untouched.
+3. During restart, the system replaces the database, uploads and theme CSS. It attempts to roll back failed replacements. If an interruption or incomplete rollback blocks startup, preserve `data/restore/`, the `.before-restore-*` copies and the pre-restore backup while you inspect the logs and files.
 4. Only data is restored by default. To restore server configuration, tick **Also restore server configuration**; the system validates `.env`, ports, Nginx, systemd and TLS and rolls back on failure.
 5. Accounts, passwords and settings come from the package database; confirm you know its administrator password.
 
@@ -327,7 +327,7 @@ Incompatible configuration can still make the site unreachable; use a maintenanc
 
 - **Initialise data** clears posts, trash, downloads, messages, link requests, feedback and access logs while keeping accounts, site settings, categories, friend links and IP rules. Uploads can be cleared optionally and are kept by default.
 - A pre-initialise backup is created and the administrator password is required.
-- **Export posts JSON** is for migration or archiving; **Import posts JSON** merges by title and creation time without duplicates.
+- **Import posts JSON** merges by title and creation time without duplicates. New exports preserve pending reviews. Legacy files without `pending_review` use the published flag alone, so check unapproved submissions before importing them.
 
 ## 10. Language and Manual Center
 

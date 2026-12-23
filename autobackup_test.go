@@ -41,12 +41,28 @@ func TestAutoBackupArchive(t *testing.T) {
 		}
 	}
 	app := &App{Cfg: cfg, DB: db}
+	if _, err := db.Exec("INSERT INTO access_log(path) VALUES('/sample-visit')"); err != nil {
+		t.Fatal(err)
+	}
 	if err := app.runAutoBackup("测试"); err != nil {
 		t.Fatal(err)
 	}
 	files := app.autoBackupFiles()
 	if len(files) != 1 {
 		t.Fatalf("backup files = %d, want 1", len(files))
+	}
+
+	stage := t.TempDir()
+	_, err = extractBackupArchive(filepath.Join(cfg.BackupDir, files[0].Name), stage)
+	requireNoError(t, err)
+	copyDB, err := openDB(filepath.Join(stage, "data", "blog.db"))
+	requireNoError(t, err)
+	defer copyDB.Close()
+	var original, copied int
+	requireNoError(t, db.QueryRow("SELECT COUNT(*) FROM access_log").Scan(&original))
+	requireNoError(t, copyDB.QueryRow("SELECT COUNT(*) FROM access_log").Scan(&copied))
+	if original != 1 || copied != 0 {
+		t.Fatalf("访问日志应仅保留在原库，原库 %d，备份 %d", original, copied)
 	}
 
 	f, err := os.Open(filepath.Join(cfg.BackupDir, files[0].Name))

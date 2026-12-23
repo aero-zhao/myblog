@@ -26,6 +26,7 @@ type exportPost struct {
 	ContentFormat string       `json:"content_format,omitempty"`
 	Tags          string       `json:"tags"`
 	Published     int          `json:"published"`
+	PendingReview int          `json:"pending_review,omitempty"`
 	CreatedAt     string       `json:"created_at"`
 	UpdatedAt     string       `json:"updated_at"`
 	Author        string       `json:"author"`
@@ -39,24 +40,53 @@ type exportDoc struct {
 }
 
 func exportPosts(db *sql.DB) ([]byte, error) {
-	rows, err := db.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author,'admin') FROM posts WHERE deleted_at='' ORDER BY id`)
+	// 两次查询共享同一份快照，不在遍历文章时为每篇再占用一个连接。
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author,'admin') FROM posts WHERE deleted_at='' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var posts []exportPost
+	byID := make(map[int64]int)
 	for rows.Next() {
 		var id int64
 		var p exportPost
-		if err := rows.Scan(&id, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.CreatedAt, &p.UpdatedAt, &p.Author); err != nil {
-			continue
+		if err := rows.Scan(&id, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.Author); err != nil {
+			return nil, err
 		}
-		for _, l := range postLinks(db, id, false) {
-			p.Links = append(p.Links, exportLink{l.Name, l.Provider, l.URL, l.Code, l.Note, l.Sort, l.Enabled})
-		}
+		byID[id] = len(posts)
 		posts = append(posts, p)
 	}
-	doc := exportDoc{Version: "2026.11.30-go", Exported: time.Now().Format("2006-01-02 15:04:05"), Posts: posts}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	links, err := tx.Query(`SELECT post_id,name,COALESCE(provider,''),COALESCE(url,''),COALESCE(code,''),COALESCE(note,''),COALESCE(sort,0),COALESCE(enabled,1) FROM links ORDER BY post_id,sort,id`)
+	if err != nil {
+		return nil, err
+	}
+	defer links.Close()
+	for links.Next() {
+		var id int64
+		var link exportLink
+		if err := links.Scan(&id, &link.Name, &link.Provider, &link.URL, &link.Code, &link.Note, &link.Sort, &link.Enabled); err != nil {
+			return nil, err
+		}
+		if i, ok := byID[id]; ok {
+			posts[i].Links = append(posts[i].Links, link)
+		}
+	}
+	if err := links.Err(); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	doc := exportDoc{Version: appVersion, Exported: time.Now().Format("2006-01-02 15:04:05"), Posts: posts}
 	return json.MarshalIndent(doc, "", " ")
 }
 
@@ -73,20 +103,27 @@ func importPostsData(db *sql.DB, data []byte, uid int64, author string) error {
 	if len(doc.Posts) == 0 {
 		return errors.New("没有可导入的文章")
 	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, p := range doc.Posts {
 		if p.Title == "" {
 			continue
 		}
+		if p.CreatedAt == "" {
+			p.CreatedAt = nowStr()
+		}
 		var exists int
-		_ = db.QueryRow("SELECT COUNT(*) FROM posts WHERE title=? AND created_at=? AND deleted_at=''", p.Title, p.CreatedAt).Scan(&exists)
+		if err := tx.QueryRow("SELECT COUNT(*) FROM posts WHERE title=? AND created_at=? AND deleted_at=''", p.Title, p.CreatedAt).Scan(&exists); err != nil {
+			return err
+		}
 		if exists > 0 {
 			continue
 		}
 		if p.Category == "" {
 			p.Category = "系统"
-		}
-		if p.CreatedAt == "" {
-			p.CreatedAt = nowStr()
 		}
 		contentHTML := p.Content
 		contentMD := p.ContentMD
@@ -100,16 +137,21 @@ func importPostsData(db *sql.DB, data []byte, uid int64, author string) error {
 			}
 			contentHTML = mdToHTML(contentMD)
 		}
-		res, err := db.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,pending_review,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,0,?,?,?,?)",
-			p.Title, p.Summary, p.Category, contentHTML, contentMD, format, p.Tags, p.Published, p.CreatedAt, firstNonEmpty(p.UpdatedAt, p.CreatedAt), uid, author)
+		res, err := tx.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,pending_review,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+			p.Title, p.Summary, p.Category, contentHTML, contentMD, format, p.Tags, p.Published, p.PendingReview, p.CreatedAt, firstNonEmpty(p.UpdatedAt, p.CreatedAt), uid, author)
 		if err != nil {
-			continue
+			return err
 		}
-		pid, _ := res.LastInsertId()
+		pid, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
 		for _, l := range p.Links {
-			_, _ = db.Exec("INSERT INTO links(post_id,name,provider,url,code,note,sort,enabled) VALUES(?,?,?,?,?,?,?,?)",
-				pid, l.Name, l.Provider, l.URL, l.Code, l.Note, l.Sort, l.Enabled)
+			if _, err := tx.Exec("INSERT INTO links(post_id,name,provider,url,code,note,sort,enabled) VALUES(?,?,?,?,?,?,?,?)",
+				pid, l.Name, l.Provider, l.URL, l.Code, l.Note, l.Sort, l.Enabled); err != nil {
+				return err
+			}
 		}
 	}
-	return nil
+	return tx.Commit()
 }

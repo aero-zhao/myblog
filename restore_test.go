@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -177,7 +178,7 @@ func TestRestoreArchiveApply(t *testing.T) {
 		t.Fatal("restore archive should include uploads")
 	}
 	if err := writeJSONAtomic(restorePendingPath(targetCfg), pendingRestore{
-		Source: "test-backup.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout),
+		Source: "test-backup.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), Confirmed: true,
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +292,7 @@ func TestRestoreConfigSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := writeJSONAtomic(restorePendingPath(targetCfg), pendingRestore{
-		Source: "config-test.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), RestoreConfig: true,
+		Source: "config-test.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), RestoreConfig: true, Confirmed: true,
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -406,5 +407,90 @@ func TestValidateRestoreDBRequiresCoreTables(t *testing.T) {
 	db.Close()
 	if err := validateRestoreDB(path); err == nil {
 		t.Fatal("db without core tables should be rejected")
+	}
+}
+
+func TestUnconfirmedAndInterruptedRestore(t *testing.T) {
+	cfg := Config{BaseDir: t.TempDir()}
+	stage := filepath.Join(restoreStateDir(cfg), "sample")
+	requireNoError(t, os.MkdirAll(stage, 0o700))
+	p := pendingRestore{Source: "sample", Dir: stage}
+	requireNoError(t, writeJSONAtomic(restorePendingPath(cfg), p, 0o600))
+	_, err := applyPendingRestore(cfg)
+	requireNoError(t, err)
+	if _, err := readPendingRestore(cfg); err != nil {
+		t.Fatalf("未确认的任务必须保留：%v", err)
+	}
+	p.Confirmed = true
+	p.InProgress = true
+	requireNoError(t, writeJSONAtomic(restorePendingPath(cfg), p, 0o600))
+	if _, err := applyPendingRestore(cfg); !errors.Is(err, errRestoreRollback) {
+		t.Fatalf("中断后不应重复覆盖，得到 %v", err)
+	}
+	if _, err := os.Stat(stage); err != nil {
+		t.Fatalf("中断的暂存区已被清理：%v", err)
+	}
+}
+
+func TestInitializedSiteStaysEmptyOnRestart(t *testing.T) {
+	a, _ := newCommentTestApp(t)
+	_, err := a.initializeContentData(false)
+	requireNoError(t, err)
+	posts, err := a.listPublished()
+	requireNoError(t, err)
+	if len(posts) != 0 {
+		t.Fatal("初始化后文章未清空")
+	}
+	requireNoError(t, initDB(a.DB))
+	posts, err = a.listPublished()
+	requireNoError(t, err)
+	if len(posts) != 0 {
+		t.Errorf("再次执行启动初始化后，公开文章由 0 变为 %d", len(posts))
+	}
+}
+
+func TestRestoreRollsBackFilesAndDatabase(t *testing.T) {
+	base := t.TempDir()
+	cfg := Config{BaseDir: base, DBPath: filepath.Join(base, "data", "blog.db"), UploadDir: filepath.Join(base, "static", "uploads")}
+	stage := filepath.Join(restoreStateDir(cfg), "sample")
+	for _, root := range []string{base, stage} {
+		marker := "original"
+		if root == stage {
+			marker = "restored"
+		}
+		db, err := openDB(filepath.Join(root, "data", "blog.db"))
+		requireNoError(t, err)
+		requireNoError(t, initDB(db))
+		_, err = db.Exec("UPDATE posts SET title=? WHERE id=1", marker)
+		requireNoError(t, err)
+		requireNoError(t, db.Close())
+		uploads := filepath.Join(root, "static", "uploads")
+		requireNoError(t, os.MkdirAll(uploads, 0o700))
+		requireNoError(t, os.WriteFile(filepath.Join(uploads, "example.txt"), []byte(marker), 0o600))
+	}
+	// 模拟 CSS 目标不可写。旧库及上传文件均应保持原状。
+	requireNoError(t, os.WriteFile(filepath.Join(base, "static", "style.css"), []byte("original"), 0o600))
+	requireNoError(t, os.WriteFile(filepath.Join(stage, "static", "style.css"), []byte("body{}"), 0o600))
+	requireNoError(t, os.WriteFile(filepath.Join(stage, "static", "themes.css"), []byte("body{}"), 0o600))
+	requireNoError(t, os.MkdirAll(filepath.Join(base, "static", "themes.css"), 0o700))
+	requireNoError(t, writeJSONAtomic(restorePendingPath(cfg), pendingRestore{Source: "test", Dir: stage, HasUploads: true, Confirmed: true}, 0o600))
+	_, applyErr := applyPendingRestore(cfg)
+	if applyErr == nil {
+		t.Fatal("模拟的样式替换失败未生效")
+	}
+	db, err := openDB(cfg.DBPath)
+	requireNoError(t, err)
+	defer db.Close()
+	var title string
+	requireNoError(t, db.QueryRow("SELECT title FROM posts WHERE id=1").Scan(&title))
+	upload, err := os.ReadFile(filepath.Join(cfg.UploadDir, "example.txt"))
+	requireNoError(t, err)
+	css, err := os.ReadFile(filepath.Join(base, "static", "style.css"))
+	requireNoError(t, err)
+	if string(css) != "original" {
+		t.Fatalf("style.css 未回滚: %s", css)
+	}
+	if title != "original" || string(upload) != "original" {
+		t.Errorf("恢复返回失败，当前数据库=%q，上传文件=%q，均应是 original。错误 %v", title, upload, applyErr)
 	}
 }

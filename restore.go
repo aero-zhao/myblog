@@ -34,6 +34,8 @@ type pendingRestore struct {
 	HasUploads    bool   `json:"has_uploads"`
 	HasConfig     bool   `json:"has_config"`
 	RestoreConfig bool   `json:"restore_config"`
+	Confirmed     bool   `json:"confirmed"`
+	InProgress    bool   `json:"in_progress,omitempty"`
 }
 
 type restoreResult struct {
@@ -84,16 +86,7 @@ func writeJSONAtomic(path string, v any, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
-	}
-	_ = os.Chmod(tmp, mode)
-	_ = os.Remove(path)
-	return os.Rename(tmp, path)
+	return writeBytesAtomic(path, data, mode)
 }
 
 func readRestoreResult(cfg Config) (restoreResult, bool) {
@@ -250,7 +243,7 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := readPendingRestore(a.Cfg); err == nil {
-		http.Redirect(w, r, "/admin/backup?msg="+urlq("已有待执行的恢复任务，请先重启或取消"), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("已有恢复包，请先确认或取消"), http.StatusSeeOther)
 		return
 	}
 	file, header, err := r.FormFile("file")
@@ -294,13 +287,6 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包校验失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
-	// 恢复前先留下当前状态的自动备份，必要时可以反悔。
-	if err := a.runAutoBackup("恢复前"); err != nil {
-		_ = os.RemoveAll(staging)
-		_ = os.Remove(archivePath)
-		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复前自动备份失败："+err.Error()), http.StatusSeeOther)
-		return
-	}
 	p := pendingRestore{
 		Source:     filepath.Base(header.Filename),
 		Archive:    archivePath,
@@ -315,8 +301,8 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("保存恢复任务失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
-	log.Printf("管理员 %s 上传恢复包 %s，等待重启执行", u.Username, p.Source)
-	http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包校验通过，重启服务后自动执行"), http.StatusSeeOther)
+	log.Printf("管理员 %s 上传恢复包 %s，等待确认", u.Username, p.Source)
+	http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包校验通过，请确认后执行恢复"), http.StatusSeeOther)
 }
 
 func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
@@ -333,6 +319,12 @@ func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复失败：备份包内没有可恢复的服务器配置"), http.StatusSeeOther)
 		return
 	}
+	// 仅在明确确认后生成恢复前快照并安排执行，上传后意外重启不能覆盖当前数据。
+	if err := a.runAutoBackup("恢复前"); err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复前自动备份失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	p.Confirmed = true
 	p.RestoreConfig = wantConfig
 	if err := writeJSONAtomic(restorePendingPath(a.Cfg), p, 0o600); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("保存恢复选项失败："+err.Error()), http.StatusSeeOther)
@@ -440,7 +432,16 @@ func applyRestoreConfig(cfg Config, p pendingRestore) (*restoreConfigSnapshot, e
 	snapshot := &restoreConfigSnapshot{}
 	for _, f := range pendingFiles {
 		old, err := os.ReadFile(f.item.Target)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, fmt.Errorf("读取原配置失败：%w", err)
+		}
 		fi, statErr := os.Lstat(f.item.Target)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return nil, statErr
+		}
+		if (err == nil) != (statErr == nil) {
+			return nil, fmt.Errorf("备份期间配置文件发生变化：%s", f.item.Target)
+		}
 		existed := err == nil && statErr == nil
 		mode := f.item.Mode
 		if existed {
@@ -451,10 +452,16 @@ func applyRestoreConfig(cfg Config, p pendingRestore) (*restoreConfigSnapshot, e
 		}
 		snapshot.Saved = append(snapshot.Saved, savedConfigFile{Path: f.item.Target, Data: old, Mode: mode, Existed: existed})
 	}
-	for _, f := range pendingFiles {
+	fail := func(cause error) (*restoreConfigSnapshot, error) {
+		if err := snapshot.Rollback(); err != nil {
+			return nil, fmt.Errorf("%w：%v：%v", errRestoreRollback, cause, err)
+		}
+		return nil, cause
+	}
+	for i, f := range pendingFiles {
 		if err := writeBytesAtomic(f.item.Target, f.data, f.item.Mode); err != nil {
-			snapshot.Rollback()
-			return nil, fmt.Errorf("写入 %s 失败：%w", f.item.Target, err)
+			snapshot.Saved = snapshot.Saved[:i]
+			return fail(fmt.Errorf("写入 %s 失败：%w", f.item.Target, err))
 		}
 		switch f.item.Kind {
 		case "nginx":
@@ -467,54 +474,51 @@ func applyRestoreConfig(cfg Config, p pendingRestore) (*restoreConfigSnapshot, e
 	if runtime.GOOS == "linux" {
 		if snapshot.ServiceChanged {
 			if err := systemCommandRunner("systemctl", "daemon-reload"); err != nil {
-				snapshot.Rollback()
-				return nil, fmt.Errorf("systemd 重新加载失败：%w", err)
+				return fail(fmt.Errorf("systemd 重新加载失败：%w", err))
 			}
 		}
 		if snapshot.NginxChanged {
 			if err := systemCommandRunner("nginx", "-t"); err != nil {
-				snapshot.Rollback()
-				return nil, fmt.Errorf("Nginx 配置检查失败：%w", err)
+				return fail(fmt.Errorf("Nginx 配置检查失败：%w", err))
 			}
 			if err := systemCommandRunner("nginx", "-s", "reload"); err != nil {
-				snapshot.Rollback()
-				return nil, fmt.Errorf("Nginx 重载失败：%w", err)
+				return fail(fmt.Errorf("Nginx 重载失败：%w", err))
 			}
 		}
 	}
 	return snapshot, nil
 }
 
-func (s *restoreConfigSnapshot) Rollback() {
+func (s *restoreConfigSnapshot) Rollback() error {
 	if s == nil {
-		return
+		return nil
 	}
+	var errs []error
 	for _, f := range s.Saved {
 		if f.Existed {
 			if err := writeBytesAtomic(f.Path, f.Data, f.Mode); err != nil {
-				log.Printf("回滚配置 %s 失败: %v", f.Path, err)
+				errs = append(errs, fmt.Errorf("回滚配置 %s 失败：%w", f.Path, err))
 			}
-		} else {
-			_ = os.Remove(f.Path)
+		} else if err := os.Remove(f.Path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
 		}
 	}
-	if runtime.GOOS != "linux" {
-		return
+	if runtime.GOOS != "linux" || len(errs) > 0 {
+		return errors.Join(errs...)
 	}
 	if s.ServiceChanged {
 		if err := systemCommandRunner("systemctl", "daemon-reload"); err != nil {
-			log.Printf("回滚 systemd 配置失败: %v", err)
+			errs = append(errs, fmt.Errorf("回滚 systemd 配置失败：%w", err))
 		}
 	}
 	if s.NginxChanged {
 		if err := systemCommandRunner("nginx", "-t"); err != nil {
-			log.Printf("回滚后 Nginx 检查失败: %v", err)
-			return
-		}
-		if err := systemCommandRunner("nginx", "-s", "reload"); err != nil {
-			log.Printf("回滚后 Nginx 重载失败: %v", err)
+			errs = append(errs, fmt.Errorf("回滚后 Nginx 检查失败：%w", err))
+		} else if err := systemCommandRunner("nginx", "-s", "reload"); err != nil {
+			errs = append(errs, fmt.Errorf("回滚后 Nginx 重载失败：%w", err))
 		}
 	}
+	return errors.Join(errs...)
 }
 
 func validateRestoredConfig(kind string, data []byte, cfg Config) error {
@@ -648,6 +652,71 @@ func systemdRestartEnabled(cfg Config) bool {
 	return false
 }
 
+var errRestoreRollback = errors.New("恢复回滚未完成，请检查备份文件")
+
+// 每一步先在同一目录保留原件，再安装新文件。previous 为空表示原来不存在。
+type restoreChange struct {
+	target, previous string
+	directory        bool
+}
+
+type restoreChanges struct {
+	stamp string
+	items []restoreChange
+}
+
+func (s *restoreChanges) saveOld(target string, directory bool) error {
+	item := restoreChange{target: target, directory: directory}
+	fi, err := os.Lstat(target)
+	if err == nil {
+		if (directory && !fi.IsDir()) || (!directory && !fi.Mode().IsRegular()) {
+			return fmt.Errorf("恢复目标类型不匹配：%s", target)
+		}
+		item.previous = target + ".before-restore-" + s.stamp
+		if err := os.Rename(target, item.previous); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	s.items = append(s.items, item)
+	return nil
+}
+
+func (s *restoreChanges) rollback(stagedUploads string) error {
+	var errs []error
+	for i := len(s.items) - 1; i >= 0; i-- {
+		item := s.items[i]
+		// 新上传目录先放回暂存区，所有回滚步骤成功后才一起清理。
+		var err error
+		if item.directory {
+			err = os.Rename(item.target, stagedUploads)
+		} else {
+			err = os.Remove(item.target)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+			continue
+		}
+		if item.previous != "" {
+			if err := os.Rename(item.previous, item.target); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *restoreChanges) commit() {
+	for _, item := range s.items {
+		if item.previous != "" {
+			if err := os.RemoveAll(item.previous); err != nil {
+				log.Printf("清理恢复前副本失败：%v", err)
+			}
+		}
+	}
+}
+
 func applyPendingRestore(cfg Config) (bool, error) {
 	p, err := readPendingRestore(cfg)
 	if err != nil {
@@ -655,6 +724,13 @@ func applyPendingRestore(cfg Config) (bool, error) {
 			return false, nil
 		}
 		return false, err
+	}
+	// 上一次进程中断或回滚失败时，保留所有原件，不自动重复覆盖。
+	if p.InProgress {
+		return false, errRestoreRollback
+	}
+	if !p.Confirmed {
+		return false, nil
 	}
 	stagedDB := filepath.Join(p.Dir, "data", "blog.db")
 	if fi, err := os.Stat(stagedDB); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
@@ -664,95 +740,72 @@ func applyPendingRestore(cfg Config) (bool, error) {
 		return false, finishRestoreFailure(cfg, p, err.Error())
 	}
 
+	p.InProgress = true
+	if err := writeJSONAtomic(restorePendingPath(cfg), p, 0o600); err != nil {
+		return false, fmt.Errorf("无法记录恢复进度：%w", err)
+	}
 	var configSnapshot *restoreConfigSnapshot
 	if p.RestoreConfig {
 		snapshot, err := applyRestoreConfig(cfg, p)
+		if errors.Is(err, errRestoreRollback) {
+			return false, err
+		}
 		if err != nil {
 			return false, finishRestoreFailure(cfg, p, "恢复服务器配置失败："+err.Error())
 		}
 		configSnapshot = snapshot
 	}
+	changes := restoreChanges{stamp: time.Now().Format("20060102-150405.000000000")}
+	stagedUploads := filepath.Join(p.Dir, "static", "uploads")
 	fail := func(msg string) error {
-		if configSnapshot != nil {
-			configSnapshot.Rollback()
+		rollbackErr := errors.Join(changes.rollback(stagedUploads), configSnapshot.Rollback())
+		if rollbackErr != nil {
+			// 保留现场供人工恢复，避免启动时继续使用混合状态的数据库。
+			return fmt.Errorf("%w：%s：%v", errRestoreRollback, msg, rollbackErr)
 		}
 		return finishRestoreFailure(cfg, p, msg)
 	}
 
-	stamp := time.Now().Format("20060102-150405.000000000")
-	newDB := cfg.DBPath + ".restore-" + stamp
-	if err := copyFile(stagedDB, newDB, 0o600); err != nil {
-		return false, fail("复制数据库失败：" + err.Error())
-	}
-	oldDB := cfg.DBPath + ".before-restore-" + stamp
-	oldUploads := cfg.UploadDir + ".before-restore-" + stamp
-	dbMoved := false
-	uploadsMoved := false
-	if _, err := os.Stat(cfg.DBPath); err == nil {
-		if err := os.Rename(cfg.DBPath, oldDB); err != nil {
-			_ = os.Remove(newDB)
-			return false, fail("替换数据库失败：" + err.Error())
-		}
-		dbMoved = true
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if _, err := os.Stat(cfg.DBPath + suffix); err == nil {
-				_ = os.Rename(cfg.DBPath+suffix, oldDB+suffix)
-			}
+	// 先把同一 SQLite 数据库的所有旧文件一起移开，直到最后一个样式文件成功才清理。
+	for _, suffix := range []string{"-wal", "-shm", "-journal", ""} {
+		if err := changes.saveOld(cfg.DBPath+suffix, false); err != nil {
+			return false, fail("备份原数据库失败：" + err.Error())
 		}
 	}
-	if err := os.Rename(newDB, cfg.DBPath); err != nil {
-		if dbMoved {
-			_ = os.Rename(oldDB, cfg.DBPath)
-		}
-		_ = os.Remove(newDB)
+	if err := copyFileAtomic(stagedDB, cfg.DBPath, 0o600); err != nil {
 		return false, fail("启用恢复数据库失败：" + err.Error())
 	}
 
-	stagedUploads := filepath.Join(p.Dir, "static", "uploads")
-	if _, err := os.Stat(stagedUploads); err == nil {
-		if _, err := os.Stat(cfg.UploadDir); err == nil {
-			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return false, fail("备份原上传目录失败：" + err.Error())
-			}
-			uploadsMoved = true
-		}
-		if err := os.Rename(stagedUploads, cfg.UploadDir); err != nil {
-			if uploadsMoved {
-				_ = os.Rename(oldUploads, cfg.UploadDir)
-			}
-			return false, fail("恢复上传目录失败：" + err.Error())
-		}
-	} else {
-		if _, err := os.Stat(cfg.UploadDir); err == nil {
-			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return false, fail("备份原上传目录失败：" + err.Error())
-			}
-			uploadsMoved = true
-		}
-		if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
-			return false, fail("创建上传目录失败：" + err.Error())
-		}
+	if err := os.MkdirAll(stagedUploads, 0o755); err != nil {
+		return false, fail("准备上传目录失败：" + err.Error())
+	}
+	if err := changes.saveOld(cfg.UploadDir, true); err != nil {
+		return false, fail("备份原上传目录失败：" + err.Error())
+	}
+	if err := os.Rename(stagedUploads, cfg.UploadDir); err != nil {
+		return false, fail("恢复上传目录失败：" + err.Error())
 	}
 
 	for _, name := range []string{"style.css", "themes.css", "backgrounds.css", "skins.css", "kb.css"} {
 		src := filepath.Join(p.Dir, "static", name)
-		if _, err := os.Stat(src); err == nil {
-			dst := filepath.Join(cfg.BaseDir, "static", name)
-			if err := copyFileAtomic(src, dst, 0o644); err != nil {
-				return false, fail("恢复 " + name + " 失败：" + err.Error())
-			}
+		if _, err := os.Stat(src); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return false, fail("读取 " + name + " 失败：" + err.Error())
+		}
+		dst := filepath.Join(cfg.BaseDir, "static", name)
+		if err := changes.saveOld(dst, false); err != nil {
+			return false, fail("备份原 " + name + " 失败：" + err.Error())
+		}
+		if err := copyFileAtomic(src, dst, 0o644); err != nil {
+			return false, fail("恢复 " + name + " 失败：" + err.Error())
 		}
 	}
 
-	if dbMoved {
-		_ = os.Remove(oldDB)
-		_ = os.Remove(oldDB + "-wal")
-		_ = os.Remove(oldDB + "-shm")
+	if err := os.Remove(restorePendingPath(cfg)); err != nil {
+		return false, fail("清理恢复任务失败：" + err.Error())
 	}
-	if uploadsMoved {
-		_ = os.RemoveAll(oldUploads)
-	}
-	_ = os.Remove(restorePendingPath(cfg))
+	changes.commit()
 	_ = os.RemoveAll(p.Dir)
 	_ = os.Remove(p.Archive)
 	msg := "恢复完成"

@@ -1,13 +1,12 @@
 package main
 
 import (
-	"archive/tar"
 	"bytes"
 	"database/sql"
 	"fmt"
 	"html"
 	"io"
-	"mime/multipart"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -131,7 +130,7 @@ func (a *App) postComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := findPost(a.DB, postID)
-	if err != nil || p.Published != 1 {
+	if err != nil || p.Published != 1 || p.PendingReview != 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -248,6 +247,11 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if path == "/admin/ipdb/upload" {
 		a.uploadIPDB(w, r, u)
+		return
+	}
+	if path == "/admin/backup/restore" {
+		// 由恢复处理器在读取 multipart 之前设置上传大小限制。
+		a.adminRestoreUpload(w, r)
 		return
 	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -368,8 +372,6 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminAutoBackupSave(w, r)
 	case "/admin/backup/auto/run":
 		a.adminAutoBackupRun(w, r)
-	case "/admin/backup/restore":
-		a.adminRestoreUpload(w, r)
 	case "/admin/backup/restore/apply":
 		a.adminRestoreApply(w, r)
 	case "/admin/backup/restore/cancel":
@@ -501,6 +503,18 @@ func (a *App) saveSettings(w http.ResponseWriter, r *http.Request, u *User) {
 	http.Redirect(w, r, "/admin/settings?msg="+urlq("设置已保存"), http.StatusSeeOther)
 }
 
+// 批量发布、URL 导入和单篇保存共用同一套投稿审核规则。
+func pendingReview(st Settings, u *User, published int) int {
+	if published != 1 || u.Role != "editor" {
+		return 0
+	}
+	mode := st["review_mode"]
+	if mode == "all" || ((mode == "specific" || mode == "some") && u.NeedReview == 1) {
+		return 1
+	}
+	return 0
+}
+
 func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
 	title := strings.TrimSpace(r.FormValue("title"))
@@ -537,11 +551,7 @@ func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 	if r.FormValue("published") == "1" {
 		published = 1
 	}
-	pending := 0
-	st := getSettings(a.DB)
-	if published == 1 && u.Role == "editor" && (st["review_mode"] == "all" || ((st["review_mode"] == "specific" || st["review_mode"] == "some") && u.NeedReview == 1)) {
-		pending = 1
-	}
+	pending := pendingReview(getSettings(a.DB), u, published)
 	if id > 0 {
 		p, err := findPost(a.DB, id)
 		if err != nil {
@@ -552,56 +562,82 @@ func (a *App) savePost(w http.ResponseWriter, r *http.Request, u *User) {
 			http.Redirect(w, r, "/admin?msg="+urlq("无权编辑这篇文章"), http.StatusSeeOther)
 			return
 		}
-		_, err = a.DB.Exec("UPDATE posts SET title=?,summary=?,category=?,content=?,content_md=?,content_format=?,tags=?,published=?,pending_review=?,created_at=?,updated_at=? WHERE id=?",
-			title, summary, category, contentHTML, contentMD, contentFormat, tags, published, pending, created, nowStr(), id)
-		if err != nil {
-			http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(id, 10)+"&msg="+urlq("保存失败"), http.StatusSeeOther)
-			return
+		if u.Role != "admin" && published == 1 && p.PendingReview == 1 {
+			pending = 1
 		}
-		a.replaceLinks(id, r)
-		invalidateSiteSummary(a.DB)
-		http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(id, 10)+"&msg="+urlq("已保存"), http.StatusSeeOther)
-		return
 	}
-	res, err := a.DB.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,pending_review,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-		title, summary, category, contentHTML, contentMD, contentFormat, tags, published, pending, created, nowStr(), u.ID, u.Username)
+	p := Post{ID: id, Title: title, Summary: summary, Category: category, Content: contentHTML,
+		ContentMD: contentMD, ContentFormat: contentFormat, Tags: tags, Published: published,
+		PendingReview: pending, CreatedAt: created, UpdatedAt: nowStr(), AuthorID: u.ID, Author: u.Username}
+	savedID, err := savePostWithLinks(a.DB, p, r.PostForm)
 	if err != nil {
-		http.Redirect(w, r, "/admin/post?msg="+urlq("保存失败"), http.StatusSeeOther)
+		log.Printf("保存文章及下载资源失败 (id=%d): %v", id, err)
+		target := "/admin/post?"
+		if id > 0 {
+			target += "id=" + strconv.FormatInt(id, 10) + "&"
+		}
+		http.Redirect(w, r, target+"msg="+urlq("保存失败"), http.StatusSeeOther)
 		return
 	}
-	nid, _ := res.LastInsertId()
-	a.replaceLinks(nid, r)
 	invalidateSiteSummary(a.DB)
-	http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(nid, 10)+"&msg="+urlq("已创建"), http.StatusSeeOther)
+	msg := "已保存"
+	if id <= 0 {
+		msg = "已创建"
+	}
+	if pending == 1 {
+		msg = "已提交审核"
+	}
+	http.Redirect(w, r, "/admin/post?id="+strconv.FormatInt(savedID, 10)+"&msg="+urlq(msg), http.StatusSeeOther)
 }
 
-func (a *App) replaceLinks(postID int64, r *http.Request) {
-	names := r.Form["dl_name"]
-	providers := r.Form["dl_provider"]
-	urls := r.Form["dl_url"]
-	codes := r.Form["dl_code"]
-	notes := r.Form["dl_note"]
-	sorts := r.Form["dl_sort"]
-	enableds := r.Form["dl_enabled"]
-	_, _ = a.DB.Exec("DELETE FROM links WHERE post_id=?", postID)
-	for i, name := range names {
+func savePostWithLinks(db *sql.DB, p Post, form url.Values) (int64, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if p.ID > 0 {
+		res, err := tx.Exec("UPDATE posts SET title=?,summary=?,category=?,content=?,content_md=?,content_format=?,tags=?,published=?,pending_review=?,created_at=?,updated_at=? WHERE id=? AND deleted_at=''",
+			p.Title, p.Summary, p.Category, p.Content, p.ContentMD, p.ContentFormat, p.Tags, p.Published, p.PendingReview, p.CreatedAt, p.UpdatedAt, p.ID)
+		if err != nil {
+			return 0, err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return 0, err
+		} else if n == 0 {
+			return 0, sql.ErrNoRows
+		}
+		if _, err := tx.Exec("DELETE FROM links WHERE post_id=?", p.ID); err != nil {
+			return 0, err
+		}
+	} else {
+		res, err := tx.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,pending_review,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+			p.Title, p.Summary, p.Category, p.Content, p.ContentMD, p.ContentFormat, p.Tags, p.Published, p.PendingReview, p.CreatedAt, p.UpdatedAt, p.AuthorID, p.Author)
+		if err != nil {
+			return 0, err
+		}
+		p.ID, err = res.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+	}
+	// 浏览器不提交未勾选的复选框，按行号匹配，避免启用状态错位。
+	enabled := make(map[string]int)
+	for _, row := range form["dl_enabled"] {
+		enabled[row] = 1
+	}
+	for i, name := range form["dl_name"] {
 		if strings.TrimSpace(name) == "" {
 			continue
 		}
-		provider := at(providers, i)
-		u := at(urls, i)
-		code := at(codes, i)
-		note := at(notes, i)
-		sortv := 0
-		if n, err := strconv.Atoi(at(sorts, i)); err == nil {
-			sortv = n
+		sortv, _ := strconv.Atoi(at(form["dl_sort"], i))
+		if _, err := tx.Exec("INSERT INTO links(post_id,name,provider,url,code,note,sort,enabled) VALUES(?,?,?,?,?,?,?,?)",
+			p.ID, strings.TrimSpace(name), at(form["dl_provider"], i), at(form["dl_url"], i),
+			at(form["dl_code"], i), at(form["dl_note"], i), sortv, enabled[strconv.Itoa(i)]); err != nil {
+			return 0, err
 		}
-		en := 1
-		if len(enableds) > 0 && i < len(enableds) && enableds[i] != "1" {
-			en = 0
-		}
-		_, _ = a.DB.Exec("INSERT INTO links(post_id,name,provider,url,code,note,sort,enabled) VALUES(?,?,?,?,?,?,?,?)", postID, strings.TrimSpace(name), provider, u, code, note, sortv, en)
 	}
+	return p.ID, tx.Commit()
 }
 
 func at(s []string, i int) string {
@@ -619,6 +655,8 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("批量授权需要管理员并选择目标账号"), http.StatusSeeOther)
 		return
 	}
+	pending := pendingReview(getSettings(a.DB), u, 1)
+	var failed, submitted bool
 	for _, raw := range ids {
 		id, _ := strconv.ParseInt(raw, 10, 64)
 		p, err := findPost(a.DB, id)
@@ -630,24 +668,39 @@ func (a *App) batchPosts(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		switch act {
 		case "publish":
-			_, _ = a.DB.Exec("UPDATE posts SET published=1,pending_review=0 WHERE id=?", id)
+			if u.Role != "admin" && p.Published == 1 {
+				// 已提交的文章保留审核状态，只有管理员能通过审核。
+				continue
+			}
+			_, err = a.DB.Exec("UPDATE posts SET published=1,pending_review=? WHERE id=? AND deleted_at=''", pending, id)
+			submitted = submitted || pending == 1
 		case "draft":
-			_, _ = a.DB.Exec("UPDATE posts SET published=0 WHERE id=?", id)
+			_, err = a.DB.Exec("UPDATE posts SET published=0,pending_review=0 WHERE id=? AND deleted_at=''", id)
 		case "delete":
 			if u.Role != "admin" && p.AuthorID != u.ID {
 				continue
 			}
 			a.softDeletePost(id)
 		case "grant":
-			_, _ = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
+			_, err = a.DB.Exec("INSERT OR IGNORE INTO post_perms(post_id,user_id,granted_by,created_at) VALUES(?,?,?,?)", id, grantUser, u.ID, nowStr())
+		}
+		if err != nil {
+			failed = true
+			log.Printf("批量操作 %s (id=%d): %v", act, id, err)
 		}
 	}
 	msg := "批量操作完成"
+	if submitted {
+		msg = "已提交审核"
+	}
 	if act == "grant" {
 		msg = "批量授权完成"
 	}
 	if act == "delete" {
 		msg = "已移入回收站"
+	}
+	if failed {
+		msg = "部分操作失败，请刷新后重试"
 	}
 	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq(msg), http.StatusSeeOther)
@@ -659,10 +712,24 @@ func (a *App) reviewPost(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以审核"), http.StatusSeeOther)
 		return
 	}
-	if r.FormValue("act") == "approve" {
-		_, _ = a.DB.Exec("UPDATE posts SET published=1,pending_review=0 WHERE id=?", id)
-	} else {
-		_, _ = a.DB.Exec("UPDATE posts SET pending_review=0 WHERE id=?", id)
+	published := 0
+	switch r.FormValue("act") {
+	case "approve":
+		published = 1
+	case "reject":
+		// 退回必须同步撤销发布标记。
+	default:
+		http.Error(w, "400", http.StatusBadRequest)
+		return
+	}
+	res, err := a.DB.Exec("UPDATE posts SET published=?,pending_review=0 WHERE id=? AND pending_review=1 AND deleted_at=''", published, id)
+	if err != nil {
+		http.Redirect(w, r, "/admin?msg="+urlq("操作失败，请重试"), http.StatusSeeOther)
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		http.Redirect(w, r, "/admin?msg="+urlq("文章已不在待审核列表"), http.StatusSeeOther)
+		return
 	}
 	invalidateSiteSummary(a.DB)
 	http.Redirect(w, r, "/admin?msg="+urlq("审核状态已更新"), http.StatusSeeOther)
@@ -1454,7 +1521,11 @@ func (a *App) importPostsJSON(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("文件过大"), http.StatusSeeOther)
 		return
 	}
-	data, _ := io.ReadAll(f)
+	data, err := io.ReadAll(f)
+	if err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("读取 JSON 文件失败"), http.StatusSeeOther)
+		return
+	}
 	if err := importPostsData(a.DB, data, u.ID, u.Username); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("导入失败："+err.Error()), http.StatusSeeOther)
 		return
@@ -1471,6 +1542,7 @@ func (a *App) importURLs(w http.ResponseWriter, r *http.Request, u *User) {
 	if r.FormValue("publish") == "1" {
 		publish = 1
 	}
+	pending := pendingReview(getSettings(a.DB), u, publish)
 	n := 0
 	for _, raw := range urls {
 		raw = strings.TrimSpace(raw)
@@ -1483,8 +1555,8 @@ func (a *App) importURLs(w http.ResponseWriter, r *http.Request, u *User) {
 		}
 		contentMD := content
 		contentHTML := mdToHTML(content)
-		_, err = a.DB.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-			title, truncate(plainText(content), 200), category, contentHTML, contentMD, "md", "", publish, nowStr(), nowStr(), u.ID, u.Username)
+		_, err = a.DB.Exec("INSERT INTO posts(title,summary,category,content,content_md,content_format,tags,published,pending_review,created_at,updated_at,author_id,author) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+			title, truncate(plainText(content), 200), category, contentHTML, contentMD, "md", "", publish, pending, nowStr(), nowStr(), u.ID, u.Username)
 		if err != nil {
 			continue
 		}
@@ -1555,22 +1627,3 @@ func (a *App) backupArchive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	_, _ = w.Write(buf.Bytes())
 }
-
-func addFile(tw *tar.Writer, path, name string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return
-	}
-	hdr, _ := tar.FileInfoHeader(fi, "")
-	hdr.Name = name
-	_ = tw.WriteHeader(hdr)
-	_, _ = io.Copy(tw, f)
-}
-
-var _ = sql.ErrNoRows
-var _ = multipart.ErrMessageTooLarge
