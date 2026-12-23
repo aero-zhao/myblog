@@ -142,6 +142,7 @@ func (a *App) uploadIPDB(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin/ipdb?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
+	transferDeadline(w)
 	r.Body = http.MaxBytesReader(w, r.Body, ipdbMaxBytes+4<<20)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		http.Redirect(w, r, "/admin/ipdb?msg="+urlq("上传内容过大或格式错误"), http.StatusSeeOther)

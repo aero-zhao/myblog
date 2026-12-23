@@ -1,4 +1,4 @@
-Applies to: **Go 2.19.5** (2026-12-16) | Site: https://aerozhao.com
+Applies to: **Go 2.20.0** (2026-12-23) | Site: https://aerozhao.com
 
 This manual is for administrators and editors. It explains every admin page, the order of operations and important cautions. Visitor features, post formatting and public pages are covered in the **User Manual**; server installation, Nginx, SSL, systemd and release rollback are covered in the **Deployment Manual**.
 
@@ -84,6 +84,10 @@ Bulk actions: select all, publish, unpublish, move to Trash and bulk grant. Admi
 
 ### 3.2 Writing
 
+The editor saves the main article fields to this browser about 650 ms after you stop typing. Each account has a draft per existing post and one shared slot for a new post. Restore or discard a draft when you reopen the editor. Local drafts do not sync across devices. Clear drafts on shared devices.
+
+In Markdown mode, **Live preview** uses the site's renderer for up to 2 MiB of text. Remote media stay disabled in the preview. Dropped files upload in order. You can cancel the current file or retry a failed upload.
+
 Editor fields: title, category, summary, tags, publication date, body format, body and publish switch.
 
 - Separate tags with commas, e.g. `K8s,troubleshooting,containerd`.
@@ -94,7 +98,7 @@ Editor fields: title, category, summary, tags, publication date, body format, bo
 
 Images and videos in the body: a toolbar sits above the body field, so you never type paths by hand.
 
-1. **Insert image** uploads the file to `static/uploads` and inserts `![name](/static/uploads/post-….png)`. PNG / JPG / GIF / WebP, up to 12MB each.
+1. **Insert image** uploads the file to `static/uploads`. Markdown mode inserts `![name](/static/uploads/post-….png)` and HTML mode inserts an `<img>` tag. PNG / JPG / GIF / WebP, up to 12MB each. Wait for the upload to finish before saving the post.
 2. **Upload video** inserts `<video controls preload="metadata" …>`; the front end scales it to the column width with native controls. MP4 / MOV / WebM, up to 300MB. For anything larger, compress it or use an external player.
 3. **Video URL** takes a link: Bilibili (BV id, av id or page URL), YouTube and Vimeo are converted to their official players, and direct `.mp4 / .webm` links become a video element. Unrecognised links are rejected with a hint.
 4. You can also drag files into the body field, or paste a screenshot with `Ctrl+V`. Insertion happens at the caret; if the field was never focused, it appends at the end.
@@ -282,6 +286,8 @@ Palette variables only apply to the built-in theme named by `base`: visitors who
 Field reference, variable list, stable selectors and the pre-release checklist are in **THEME.en.md** next to this file (identical to the copy in the repository root).
 ## 7. Analytics and IP policy
 
+Turning off analytics stops new access log entries. Existing records follow the retention policy. IP rules, scraping controls and rate limits continue to follow their own settings. The system page keeps aggregate request timings in memory.
+
 Analytics records page and API requests, not form contents, excludes `/static/` assets and counts blocked requests.
 
 ### 7.1 Summary and regions
@@ -319,6 +325,10 @@ Do not blacklist `*`; whitelisting `*` disables the security policy.
 
 ## 8. System status and logs
 
+The system page samples database size, Go heap, disk use and host CPU every five minutes and retains 24 hours of history. CPU use needs two samples. Request and main query timings reset on startup. The slow operation counters use thresholds of 500 ms for requests and 100 ms for queries.
+
+The backup success rate covers the latest 100 attempts. The overview and backup pages display failures until the next successful run of the same kind.
+
 **System & services** shows run mode, public URL, listen address, process, memory and uptime. The public URL prefers `MYBLOG_PUBLIC_URL`; otherwise it is composed from domain, scheme and port.
 
 **Logs** configures level, maximum file size, rotation count, retention and cleanup interval, and shows recent lines. The level is currently stored as configuration only; the standard library still writes every line and level filtering is not implemented.
@@ -348,7 +358,9 @@ While the cloud security group blocks 443, HTTPS works locally on the server but
 
 ### 9.1 Backup
 
-- **Download full-site package** contains a consistent SQLite snapshot, uploads, theme CSS and `.env`, port, Nginx, systemd and TLS configuration; logs and old backups are excluded.
+- **Download full-site package** includes the SQLite snapshot with any access records, uploads, theme CSS and available server configuration. Application log files, previous backups, cached thumbnails, media trash and monitoring history are excluded.
+- The app checks available space and streams manual downloads from a temporary archive. New archives include per-file SHA-256 checksums for detecting corruption. Use backups from trusted sources.
+- Review unreferenced media before moving files to media trash. The check covers common media in the uploads root and includes saved drafts and trashed posts. Browser drafts, custom styles and external sites may still reference a file. Restore files from media trash or permanently delete them to reclaim space.
 - **Automatic backup** supports daily / every 3 days / weekly and 3 / 7 / 14 / 30 copies; cleanup removes only backups generated by this app.
 - The panel shows the last run, result and next run; **Back up now** creates one immediately.
 - Do not place backups in a web-accessible directory. In production, back up daily and keep the last 7 days.
@@ -356,8 +368,8 @@ While the cloud security group blocks 443, HTTPS works locally on the server but
 ### 9.2 Restore
 
 1. Upload a full-site package; the system validates database integrity and package paths.
-2. Valid packages are staged; confirm and click **Restart and restore**.
-3. The database, uploads and theme CSS are replaced during restart; a pre-restore backup is created automatically.
+2. Uploading only stages the package. A normal restart skips unconfirmed tasks, including tasks from older versions.
+3. **Restart and restore** creates a fresh backup before restarting. The app verifies the new archive's checksums again before replacing the database, uploads and styles. If replacement fails, it attempts to restore the originals. Review the restore result and logs.
 4. Only data is restored by default. To restore server configuration, tick **Also restore server configuration**; the system validates `.env`, ports, Nginx, systemd and TLS and rolls back on failure.
 5. Accounts, passwords and settings come from the package database; confirm you know its administrator password.
 

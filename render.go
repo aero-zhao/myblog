@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	xhtml "golang.org/x/net/html"
 )
 
 //go:embed templates/*.gohtml
@@ -101,7 +103,19 @@ func truncateRunes(s string, n int) string {
 	return strings.TrimRight(string(r[:n]), " ,.;:!?，。；：、！？") + "…"
 }
 
+func pageDescription(st Settings, summary string) string {
+	for _, s := range []string{summary, st["seo_description"], st["site_about"], st["site_sub"]} {
+		if desc := normalizeDesc(s); desc != "" {
+			return truncateRunes(desc, 160)
+		}
+	}
+	return ""
+}
+
 func canonicalURL(base string, r *http.Request) string {
+	if r.URL.Path != "/" {
+		return base + r.URL.Path
+	}
 	q := r.URL.Query()
 	var keep []string
 	for _, k := range []string{"cat", "tag", "page"} {
@@ -126,10 +140,10 @@ func jsonLD(v any) template.HTML {
 
 func websiteJSONLD(base, name, lang string) template.HTML {
 	return jsonLD(map[string]any{
-		"@context":  "https://schema.org",
-		"@type":     "WebSite",
-		"name":      name,
-		"url":       base + "/",
+		"@context":   "https://schema.org",
+		"@type":      "WebSite",
+		"name":       name,
+		"url":        base + "/",
 		"inLanguage": lang,
 		"potentialAction": map[string]any{
 			"@type": "SearchAction",
@@ -163,16 +177,16 @@ func breadcrumbJSONLD(base string, items []crumb) template.HTML {
 func postingJSONLD(base string, p *Post, desc, image string) template.HTML {
 	postURL := base + "/post/" + strconv.FormatInt(p.ID, 10)
 	m := map[string]any{
-		"@context":        "https://schema.org",
-		"@type":           "BlogPosting",
-		"headline":        p.Title,
-		"description":     desc,
-		"datePublished":   p.CreatedAt,
-		"dateModified":    p.UpdatedAt,
-		"articleSection": p.Category,
-		"url":             postURL,
+		"@context":         "https://schema.org",
+		"@type":            "BlogPosting",
+		"headline":         p.Title,
+		"description":      desc,
+		"datePublished":    p.CreatedAt,
+		"dateModified":     p.UpdatedAt,
+		"articleSection":   p.Category,
+		"url":              postURL,
 		"mainEntityOfPage": map[string]any{"@type": "WebPage", "@id": postURL},
-		"author":          map[string]any{"@type": "Person", "name": p.Author},
+		"author":           map[string]any{"@type": "Person", "name": p.Author},
 	}
 	if strings.TrimSpace(p.Tags) != "" {
 		m["keywords"] = strings.TrimSpace(p.Tags)
@@ -183,14 +197,45 @@ func postingJSONLD(base string, p *Post, desc, image string) template.HTML {
 	return jsonLD(m)
 }
 
-var reFirstImg = regexp.MustCompile(`<img[^>]+src="([^"]+)"`)
-
-func firstImageSrc(html string) string {
-	m := reFirstImg.FindStringSubmatch(html)
-	if m == nil {
-		return ""
+// 只读取真实 img 的 src 属性，按 HTML 规则处理引号、大小写和字符实体。
+func firstImageSrc(content string) string {
+	z := xhtml.NewTokenizer(strings.NewReader(content))
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return ""
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			tag, more := z.TagName()
+			if string(tag) != "img" {
+				continue
+			}
+			for more {
+				key, value, next := z.TagAttr()
+				if string(key) == "src" && len(value) > 0 {
+					return strings.TrimSpace(string(value))
+				}
+				more = next
+			}
+		}
 	}
-	return m[1]
+}
+
+// 网页分享标签和文章结构化数据使用相同的绝对地址。
+func shareImageURL(base string, st Settings, first string) string {
+	for _, src := range []string{first, normLogo(st["seo_og_image"]), normLogo(st["site_logo"])} {
+		if strings.HasPrefix(src, "//") {
+			if site, err := url.Parse(base); err == nil {
+				src = site.Scheme + ":" + src
+			}
+		} else if strings.HasPrefix(src, "/") {
+			src = base + src
+		}
+		u, err := url.Parse(src)
+		if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
+			return u.String()
+		}
+	}
+	return ""
 }
 
 func parseTemplates() (*Templates, error) {

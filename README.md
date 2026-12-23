@@ -1,6 +1,6 @@
 # IT 运维笔记（个人博客）
 
-版本：**2.19.5（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
+版本：**2.20.0（Go）** ｜ 历史版本：**1.0.0（Python）**，保留在 `legacy/`
 
 🔗 在线站点：https://aerozhao.com（IT 运维笔记，本站即运行此代码）
 
@@ -11,6 +11,7 @@
 
 ## 版本
 
+- `2.20.0`：编辑器草稿自动保存与 Markdown 实时预览、阅读进度记忆与缩略图懒加载、列表按页查询、媒体回收站、备份逐文件校验、恢复暂存确认与回滚、大文件上传时限与 Nginx 模板、资源监控
 - `2.19.5`：新增反盗链与防采集——图片 / 音频防盗链、脚本 UA 拦截、蜜罐陷阱、文章页抓取限流、禁止网页快照、正文首发来源标注
 - `2.19.4`：后台站点设置新增「SEO 优化」分组——默认描述、关键词、默认分享图（可上传/外链）、全站 noindex 开关
 - `2.19.3`：站内 SEO 补全——每页 description / canonical / Open Graph / Twitter Card / 结构化数据（WebSite + SearchAction、BlogPosting、BreadcrumbList），文章标题带站点名，纯页面 noindex，robots 禁抓 `/admin/`

@@ -2,8 +2,10 @@ package main
 
 import (
 	"compress/gzip"
+	"context"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"mime"
 	"net"
@@ -78,31 +80,56 @@ func main() {
 		log.Printf("IP 地址库初始化失败，继续使用内置库: %v", err)
 	}
 	app.backfillGuestbookRegions()
+	app.stop = make(chan struct{})
+	app.loadMetrics()
 	app.startAccessLogger()
 	app.startIPDBUpdater()
 	app.startAutoBackup()
-	// 清理过期会话与临时封禁
-	go app.cleanupLoop()
-	// 优雅退出
-	go func() {
-		c := make(chan os.Signal, 1)
-		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-		<-c
-		log.Print("shutting down")
-		app.stopAccessLogger()
-		_ = db.Close()
-		os.Exit(0)
-	}()
-	if err := app.serve(); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
+	app.background(app.cleanupLoop)
+	app.background(app.metricsLoop)
+	srv := app.httpServer()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	app.requestShutdown = stop
+	done := make(chan error, 1)
+	go func() { done <- app.serve(srv) }()
+	select {
+	case err := <-done:
+		if err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	case <-ctx.Done():
+		log.Print("等待正在处理的请求完成")
 	}
+	close(app.stop)
+	shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil {
+		log.Printf("等待请求结束超时 %v", err)
+		_ = srv.Close()
+		return
+	}
+	app.workers.Wait()
+	app.stopAccessLogger()
+	app.persistMetrics()
+	_ = db.Close()
+}
+
+func (a *App) background(fn func()) {
+	a.workers.Add(1)
+	go func() { defer a.workers.Done(); fn() }()
 }
 
 func (a *App) cleanupLoop() {
 	a.purgeExpiredTrash()
 	t := time.NewTicker(30 * time.Minute)
 	defer t.Stop()
-	for range t.C {
+	for {
+		select {
+		case <-a.stop:
+			return
+		case <-t.C:
+		}
 		_, _ = a.DB.Exec("DELETE FROM sessions WHERE created_at < ?", time.Now().Add(-30*24*time.Hour).Unix())
 		st := getSettings(a.DB)
 		if keep, _ := strconv.Atoi(st["access_keep_days"]); keep > 0 {
@@ -130,6 +157,17 @@ type statusWriter struct {
 	bytes  int
 }
 
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (g gzipRW) Unwrap() http.ResponseWriter        { return g.ResponseWriter }
+
+// 仅给已授权的大文件传输延长读写期限，普通页面保持原来超时。
+func transferDeadline(w http.ResponseWriter) {
+	c := http.NewResponseController(w)
+	deadline := time.Now().Add(20 * time.Minute)
+	_ = c.SetReadDeadline(deadline)
+	_ = c.SetWriteDeadline(deadline.Add(2 * time.Minute))
+}
+
 func (w *statusWriter) WriteHeader(code int) {
 	w.status = code
 	w.ResponseWriter.WriteHeader(code)
@@ -144,8 +182,20 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// 让静态媒体和备份下载继续使用底层响应的文件传输优化。
+func (w *statusWriter) ReadFrom(r io.Reader) (int64, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	n, err := io.Copy(w.ResponseWriter, r)
+	w.bytes += int(n)
+	return n, err
+}
+
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sw := &statusWriter{ResponseWriter: w}
+	started := time.Now()
+	defer func() { a.metrics.request(time.Since(started), sw.status) }()
 	securityHeaders(sw)
 	if !hostAllowed(a.Cfg, r) {
 		// 应用层兜底：Nginx 已用 default_server 拒绝 IP/未知域名，这里再拒一次。
@@ -153,6 +203,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
+	if path == "/admin" || strings.HasPrefix(path, "/admin/") {
+		sw.Header().Set("Cache-Control", "no-store")
+	}
 	st := getSettings(a.DB)
 	// 静态资源单独走防盗链：外站直接引用站内图片 / 音频时返回 403 文本，
 	// 这里不读数据库以外的配置，走的是同一个 15 秒缓存。
@@ -161,11 +214,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.logAccess(r, sw.status, st)
 			return
 		}
-		a.route(w, r)
+		a.route(sw, r)
 		return
 	}
 	if path == "/healthz" || path == "/favicon.ico" || path == "/robots.txt" {
-		a.route(w, r)
+		a.route(sw, r)
 		return
 	}
 	// 反采集：蜜罐、脚本 UA、文章页抓取限流，跑在访问统计之前。
@@ -174,6 +227,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.accessGate(sw, r, st) {
+		a.logAccess(r, sw.status, st)
 		return
 	}
 	out := http.ResponseWriter(sw)
@@ -347,6 +401,8 @@ func (a *App) route(w http.ResponseWriter, r *http.Request) {
 		a.adminAccess(w, r)
 	case path == "/admin/music":
 		a.adminMusic(w, r)
+	case path == "/admin/media":
+		a.adminMediaFiles(w, r)
 	case path == "/admin/backup":
 		a.adminBackup(w, r)
 	case path == "/admin/backup/download":
@@ -380,6 +436,21 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, path string) {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
 	full := filepath.Join(a.Cfg.StaticDir, filepath.FromSlash(name))
+	if strings.HasPrefix(name, "uploads/") {
+		base := strings.TrimPrefix(name, "uploads/")
+		if !filepath.IsLocal(base) {
+			http.NotFound(w, r)
+			return
+		}
+		if a.Cfg.UploadDir != "" {
+			full = filepath.Join(a.Cfg.UploadDir, filepath.FromSlash(base))
+		}
+		if r.URL.Query().Get("thumb") == "640" && validThumbName(base) {
+			if small := a.thumbnail(full); small != "" {
+				full = small
+			}
+		}
+	}
 	if fi, err := os.Stat(full); err != nil || fi.IsDir() {
 		// 内置图片（联盟标识）在没有磁盘文件时由二进制直接输出
 		if name == unionBadgeName {
@@ -393,14 +464,11 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, path string) {
 }
 
 func (a *App) accessGate(w http.ResponseWriter, r *http.Request, st Settings) bool {
-	if st["access_on"] != "1" {
-		return true
-	}
 	ip := clientIP(a.Cfg, r, st)
 	if ip == "127.0.0.1" || ip == "::1" || ip == "localhost" {
 		return true
 	}
-	rules := a.ipRules()
+	rules := a.cachedRules()
 	white, black := false, false
 	for _, rule := range rules {
 		if rule.Enabled != 1 {
@@ -458,7 +526,22 @@ func (a *App) rateHit(ip string, limit int) bool {
 	return b.count > limit
 }
 
+func (a *App) invalidateRules() {
+	a.ruleMu.Lock()
+	a.ruleExpiry = time.Time{}
+	a.ruleMu.Unlock()
+}
+func (a *App) cachedRules() []IPRule {
+	a.ruleMu.Lock()
+	defer a.ruleMu.Unlock()
+	if time.Now().After(a.ruleExpiry) {
+		a.ruleCache = a.ipRules()
+		a.ruleExpiry = time.Now().Add(5 * time.Second)
+	}
+	return a.ruleCache
+}
 func (a *App) ipRules() []IPRule {
+	defer a.metrics.query("IP 规则", time.Now())
 	rows, err := a.DB.Query("SELECT id,ip,COALESCE(mode,'black'),COALESCE(note,''),COALESCE(enabled,1),COALESCE(expires_at,''),COALESCE(created_at,'') FROM ip_rules ORDER BY id DESC")
 	if err != nil {
 		return nil
@@ -562,7 +645,14 @@ func (a *App) addTempBan(ip string, minutes int, note string) {
 		minutes = 10
 	}
 	exp := time.Now().Add(time.Duration(minutes) * time.Minute).Format("2006-01-02 15:04")
-	_, _ = a.DB.Exec("INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at) VALUES(?,?,?,1,?,?)", ip, "black", note, exp, nowStr())
+	now := nowStr()
+	// 反采集检查早于黑名单检查，同一次封禁期间只写入一条规则。
+	defer a.invalidateRules()
+	_, _ = a.DB.Exec(`INSERT INTO ip_rules(ip,mode,note,enabled,expires_at,created_at)
+		SELECT ?, 'black', ?, 1, ?, ?
+		WHERE NOT EXISTS (
+			SELECT 1 FROM ip_rules WHERE ip=? AND mode='black' AND enabled=1 AND note=? AND expires_at>=?
+		)`, ip, note, exp, now, ip, note, now)
 }
 
 type accessLogRow struct {
@@ -652,6 +742,9 @@ func (a *App) insertAccessRow(row accessLogRow) {
 }
 
 func (a *App) logAccess(r *http.Request, status int, st Settings) {
+	if st["access_on"] != "1" {
+		return
+	}
 	row := accessLogRow{
 		ip:        clientIP(a.Cfg, r, st),
 		method:    r.Method,
@@ -693,13 +786,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 	skin := a.skinPageCtx(st)
 	anim, animAuto := animStyle(st)
 	base := publicBase(a.Cfg)
-	desc := strings.TrimSpace(st["seo_description"])
-	if desc == "" {
-		desc = strings.TrimSpace(st["site_about"])
-	}
-	if desc == "" {
-		desc = strings.TrimSpace(st["site_sub"])
-	}
+	desc := pageDescription(st, "")
 	keywords := strings.TrimSpace(st["seo_keywords"])
 	canonical := canonicalURL(base, r)
 	noindex := plain || st["seo_noindex"] == "1"
@@ -707,16 +794,6 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 	var ogImage string
 	var ld template.HTML
 	twitterCard := "summary"
-	absImage := func(path string) string {
-		path = normLogo(path)
-		if path == "" {
-			return ""
-		}
-		if strings.HasPrefix(path, "/") {
-			return base + path
-		}
-		return path
-	}
 	if meta != nil {
 		if strings.TrimSpace(meta.Desc) != "" {
 			desc = meta.Desc
@@ -730,10 +807,7 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		}
 	}
 	if ogImage == "" && !plain {
-		ogImage = absImage(st["seo_og_image"])
-	}
-	if ogImage == "" && !plain {
-		ogImage = absImage(st["site_logo"])
+		ogImage = shareImageURL(base, st, "")
 	}
 	if ogImage != "" {
 		twitterCard = "summary_large_image"
@@ -760,7 +834,8 @@ func (a *App) renderFront(w http.ResponseWriter, r *http.Request, title, body st
 		Feedback:     template.HTML(feedbackTab(st, lang)),
 		SiteTitle:    st["site_title"],
 		CSSVersion:   cssVersion(),
-		Desc:         truncateRunes(normalizeDesc(desc), 160),
+		Plain:        plain,
+		Desc:         desc,
 		Canonical:    canonical,
 		OGImage:      ogImage,
 		JSONLD:       ld,
@@ -837,6 +912,8 @@ func (a *App) renderAdmin(w http.ResponseWriter, r *http.Request, u *User, title
 		MainClass:    "plain-main",
 		Foot:         "",
 		Admin:        true,
+		NoIndex:      true,
+		SiteTitle:    st["site_title"],
 		CSSVersion:   cssVersion(),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

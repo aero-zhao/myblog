@@ -1396,4 +1396,18 @@ body { overflow-x:clip; }
 .ed-msg { min-height: 18px; margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 .ed-msg.ok { color: var(--accent); }
 .ed-msg.err { color: #d1584f; }
+.ed-wrap [hidden] { display: none !important; }
+.ed-wrap #edActions { margin: 0 0 10px; }
+.ed-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.ed-wrap #edOutput { min-width: 0; }
+.ed-wrap #edFrame { display: block; width: 100%; height: 480px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+@media (min-width: 1050px) {
+  .ed-wrap.ed-previewing { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 14px; }
+  .ed-previewing > .ed-tools, .ed-previewing > .ed-msg { grid-column: 1 / -1; }
+  .ed-previewing > label { min-width: 0; }
+  .ed-previewing #edContent { min-height: 510px; }
+}
 .ed-wrap textarea.code-editor { width: 100%; }
+.sys-facts.ops-trends { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.sys-facts.ops-trends svg { display: block; color: var(--accent); margin: 4px 0; }
+.article-card .resume-reading { margin: 0 0 12px; }

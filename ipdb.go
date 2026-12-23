@@ -609,13 +609,17 @@ func (a *App) maybeAutoUpdateIPDB() {
 }
 
 func (a *App) startIPDBUpdater() {
-	go func() {
+	a.background(func() {
 		timer := time.NewTimer(time.Minute)
 		defer timer.Stop()
 		for {
-			<-timer.C
+			select {
+			case <-a.stop:
+				return
+			case <-timer.C:
+			}
 			a.maybeAutoUpdateIPDB()
 			timer.Reset(30 * time.Minute)
 		}
-	}()
+	})
 }

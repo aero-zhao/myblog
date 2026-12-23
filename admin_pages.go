@@ -41,63 +41,16 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	all, _ := a.allPosts()
-	needle := strings.ToLower(q)
-	var preFiltered []Post
-	catCounts := map[string]int{}
-	visibleAll := 0
-	for _, p := range all {
-		if u.Role != "admin" && p.AuthorID != u.ID && !sharedIDs[p.ID] {
-			continue
-		}
-		visibleAll++
-		if q != "" {
-			hay := strings.ToLower(p.Title + " " + p.Summary + " " + p.Tags + " " + p.Category + " " + p.Author + " " + p.Content + " " + p.ContentMD)
-			if !strings.Contains(hay, needle) {
-				continue
-			}
-		}
-		switch status {
-		case "published":
-			if p.Published != 1 {
-				continue
-			}
-		case "draft":
-			if p.Published == 1 {
-				continue
-			}
-		case "pending":
-			if p.PendingReview != 1 {
-				continue
-			}
-		}
-		preFiltered = append(preFiltered, p)
-		catCounts[p.Category]++
+	result, err := a.adminPostList(r.Context(), u, q, cat, status, pg, ps)
+	if err != nil {
+		http.Error(w, "文章列表暂时不可用", http.StatusInternalServerError)
+		return
 	}
-	filtered := preFiltered
-	if cat != "" {
-		filtered = nil
-		for _, p := range preFiltered {
-			if p.Category == cat {
-				filtered = append(filtered, p)
-			}
-		}
-	}
-	size := ps
-	pages := (len(filtered) + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
-	if pg > pages {
-		pg = pages
-	}
-	start := (pg - 1) * size
-	end := start + size
-	if end > len(filtered) {
-		end = len(filtered)
-	}
+	pg = result.Page
+	pages, catCounts, visibleAll := result.Pages, result.ByCategory, result.Visible
+	pub, draft, pending := result.Published, visibleAll-result.Published, result.Pending
 	var rows strings.Builder
-	for _, p := range filtered[start:end] {
+	for _, p := range result.Posts {
 		state := `<span class="ustate on">已发布</span>`
 		if p.Published != 1 {
 			state = `<span class="ustate off">草稿</span>`
@@ -116,20 +69,6 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	var statusHTML strings.Builder
 	type sf struct{ k, label, count string }
-	var pub, draft, pending int
-	for _, p := range all {
-		if u.Role != "admin" && p.AuthorID != u.ID && !sharedIDs[p.ID] {
-			continue
-		}
-		if p.Published == 1 {
-			pub++
-		} else {
-			draft++
-		}
-		if p.PendingReview == 1 {
-			pending++
-		}
-	}
 	for _, x := range []sf{{"all", "全部", strconv.Itoa(visibleAll)}, {"published", "已发布", strconv.Itoa(pub)}, {"draft", "草稿", strconv.Itoa(draft)}, {"pending", "待审核", strconv.Itoa(pending)}} {
 		on := ""
 		if status == x.k {
@@ -159,7 +98,7 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	var catOpts, catChips strings.Builder
 	catOpts.WriteString(`<option value="">全部分类</option>`)
-	catChips.WriteString(`<a class="` + strings.TrimSpace(map[bool]string{true: "on", false: ""}[cat == ""]) + `" href="` + adminListURL("/admin", status, q, ps, 1) + `">全部分类 <b>` + strconv.Itoa(len(preFiltered)) + `</b></a>`)
+	catChips.WriteString(`<a class="` + strings.TrimSpace(map[bool]string{true: "on", false: ""}[cat == ""]) + `" href="` + adminListURL("/admin", status, q, ps, 1) + `">全部分类 <b>` + strconv.Itoa(result.Matches) + `</b></a>`)
 	for _, c := range catStats {
 		selectedAttr := selected(cat == c.name)
 		catOpts.WriteString(`<option value="` + esc(c.name) + `"` + selectedAttr + `>` + esc(c.name) + ` (` + strconv.Itoa(c.count) + `)</option>`)
@@ -239,7 +178,10 @@ func (a *App) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return ""
 	}() + `<form class="adm-pagesize" method="get" action="/admin"><input type="hidden" name="status" value="` + esc(status) + `"><input type="hidden" name="q" value="` + esc(q) + `"><input type="hidden" name="cat" value="` + esc(cat) + `"><label for="psSel">每页</label><select id="psSel" name="ps" onchange="this.form.submit()">` + pageSizeOpts.String() + `</select><span>篇</span></form></div></div>` + `<form id="postsBatch" method="post" action="/admin/posts/batch"><div class="adm-table"><table class="tbl"><thead><tr><th class="pick">选</th><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>日期</th><th>操作</th></tr></thead><tbody>` + rows.String() + `</tbody></table></div></form>` +
 		`<script>(function(){var a=document.getElementById('bulkAll');if(!a)return;var b=function(){return document.querySelectorAll('input[name=ids]')};var s=function(){var x=b(),n=0;x.forEach(function(e){if(e.checked)n++});a.checked=x.length>0&&n===x.length;a.indeterminate=n>0&&n<x.length};a.addEventListener('change',function(){b().forEach(function(e){e.checked=a.checked});s()});b().forEach(function(e){e.addEventListener('change',s)});s()})();</script>` +
-		adminPager("/admin", pg, pages, len(filtered), q, status, ps, cat) + `</section>`
+		adminPager("/admin", pg, pages, result.Total, q, status, ps, cat) + `</section>`
+	if u.Role == "admin" {
+		body = a.backupHealth(true) + body
+	}
 	a.renderAdmin(w, r, u, "概览", "文章、访问与站点状态", "overview", body, r.URL.Query().Get("msg"))
 }
 
@@ -299,22 +241,6 @@ func (a *App) adminTrash(w http.ResponseWriter, r *http.Request) {
 		`<div class="adm-table"><table class="tbl"><thead><tr><th>ID</th><th>标题</th><th>分类</th><th>作者</th><th>删除时间</th><th>剩余</th><th>操作</th></tr></thead><tbody>` + trs.String() + `</tbody></table></div>` +
 		`<form method="post" action="/admin/trash/empty" onsubmit="return confirm('确定永久清空回收站？此操作无法恢复。')" style="margin-top:12px"><button class="btn danger" type="submit">清空回收站</button></form></section>`
 	a.renderAdmin(w, r, u, "回收站", "已删除文章可恢复；到期自动清理", "trash", body, r.URL.Query().Get("msg"))
-}
-
-func (a *App) allPosts() ([]Post, error) {
-	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE deleted_at='' ORDER BY created_at DESC,id DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Post
-	for rows.Next() {
-		var p Post
-		if err := rows.Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.AuthorID, &p.Author); err == nil {
-			out = append(out, p)
-		}
-	}
-	return out, nil
 }
 
 func adminPager(base string, page, pages, total int, q, status string, ps int, cat ...string) string {
@@ -513,7 +439,7 @@ func (a *App) adminPostEdit(w http.ResponseWriter, r *http.Request) {
 		`<h3>下载资源</h3><div id="dlRows">` + dlRows.String() + `</div><button type="button" class="mini" id="dlAdd">+ 添加下载项</button>` +
 		`<div style="margin-top:16px"><button class="btn" type="submit">保存文章</button> <a class="mini" href="/admin">返回列表</a>` + shareLink + `</div></form>` +
 		`<script>(function(){var rows=document.getElementById("dlRows"),add=document.getElementById("dlAdd");if(!rows||!add)return;function clr(r){r.querySelectorAll("input").forEach(function(x){if(x.type==="checkbox")x.checked=false;else x.value="";});r.querySelectorAll("select").forEach(function(x){x.selectedIndex=0;});}function ren(){var rs=rows.querySelectorAll(".dlrow");rs.forEach(function(r,i){var no=r.querySelector(".dlrow-no");if(no)no.textContent="下载项 "+(i+1);var del=r.querySelector(".dlrow-del");if(del)del.textContent=rs.length>1?"删除本行":"清空本行";});}add.onclick=function(){var f=rows.querySelector(".dlrow");if(!f)return;var r=f.cloneNode(true);clr(r);rows.appendChild(r);ren();};rows.addEventListener("click",function(e){var b=e.target.closest?e.target.closest(".dlrow-del"):null;if(!b)return;var r=b.closest(".dlrow");if(!r)return;var rs=rows.querySelectorAll(".dlrow");if(rs.length>1){r.remove();}else{clr(r);}ren();});})();</script>`
-	body += postEditorMediaScript
+	body += editorExtras(u.ID, langFromRequest(r)) + postEditorMediaScript
 	_ = p
 	_ = id
 	if p.ID > 0 {
@@ -600,10 +526,10 @@ func (a *App) adminCats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cats := catRows(a.DB, false)
-	all, _ := a.allPosts()
-	catCounts := map[string]int{}
-	for _, p := range all {
-		catCounts[p.Category]++
+	catCounts, err := countCategories(r.Context(), a.DB, "deleted_at=''")
+	if err != nil {
+		http.Error(w, "分类统计暂时不可用", http.StatusInternalServerError)
+		return
 	}
 	ps := adminListSize(r)
 	var rows strings.Builder
@@ -1555,12 +1481,13 @@ func (a *App) adminBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := getSettings(a.DB)
-	body := `<section class="panel"><h2>整站备份</h2><p class="meta">下载包含 SQLite 一致性快照、上传文件、主题样式、.env/端口/Nginx/systemd/TLS 配置的迁移包；不含日志。</p><a class="btn" href="/admin/backup/download">下载整站迁移包</a> <a class="btn ghost" href="/admin/export/posts">导出文章 JSON</a></section>` +
+	body := `<section class="panel"><h2>整站备份</h2><p class="meta">迁移包包含 SQLite 快照、上传文件、主题样式和可用的服务器配置。快照含已保存的访问记录，配置可能包含私钥，请妥善保管。</p><a class="btn" href="/admin/backup/download">下载整站迁移包</a> <a class="btn ghost" href="/admin/export/posts">导出文章 JSON</a></section>` +
 		a.adminAutoBackupHTML(st) +
 		a.adminRestoreHTML() +
+		`<section class="panel"><h2>上传文件</h2><a class="btn ghost" href="/admin/media">检查未引用文件与媒体回收站</a></section>` +
 		a.adminDataInitHTML() +
 		`<section class="panel form"><h2>导入文章 JSON</h2><form method="post" action="/admin/import-posts" enctype="multipart/form-data"><input type="file" name="file" accept="application/json,.json" required><button class="btn" type="submit">导入</button></form><p class="meta">支持本程序导出的 JSON；按标题与创建时间合并，重复不新增。</p></section>`
-	a.renderAdmin(w, r, u, "备份与迁移", "整站包与文章 JSON", "backup", body, r.URL.Query().Get("msg"))
+	a.renderAdmin(w, r, u, "备份与迁移", "整站包与文章 JSON", "backup", a.backupHealth(false)+body, r.URL.Query().Get("msg"))
 }
 
 func (a *App) adminExportPosts(w http.ResponseWriter, r *http.Request) {

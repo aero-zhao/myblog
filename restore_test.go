@@ -177,7 +177,7 @@ func TestRestoreArchiveApply(t *testing.T) {
 		t.Fatal("restore archive should include uploads")
 	}
 	if err := writeJSONAtomic(restorePendingPath(targetCfg), pendingRestore{
-		Source: "test-backup.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout),
+		Source: "test-backup.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), Confirmed: true, ManifestDigest: info.ManifestDigest,
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestRestoreConfigSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := writeJSONAtomic(restorePendingPath(targetCfg), pendingRestore{
-		Source: "config-test.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), RestoreConfig: true,
+		Source: "config-test.tar.gz", Dir: staging, CreatedAt: time.Now().Format(autoBackupTimeLayout), RestoreConfig: true, Confirmed: true,
 	}, 0o600); err != nil {
 		t.Fatal(err)
 	}

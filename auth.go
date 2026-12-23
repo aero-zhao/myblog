@@ -198,18 +198,25 @@ func (a *AuthStore) dropUser(uid int64) {
 	_, _ = a.DB.Exec("DELETE FROM sessions WHERE uid=?", uid)
 }
 
-func requireLogin(a *App, w http.ResponseWriter, r *http.Request) (*User, bool) {
+// loginState 只检查会话和账号状态，由页面或 JSON 接口决定如何响应。
+func loginState(a *App, r *http.Request) (*User, string) {
 	u, ok := a.Auth.current(r)
 	if !ok {
-		http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
-		return nil, false
+		return nil, "/admin/login"
 	}
 	if u.MustChangePass == 1 && r.URL.Path != "/admin/password" && r.URL.Path != "/admin/logout" {
-		http.Redirect(w, r, "/admin/password?forced=1", http.StatusSeeOther)
-		return nil, false
+		return nil, "/admin/password?forced=1"
 	}
 	if u.TOTPEnabled != 1 && twofaRequired(getSettings(a.DB), u) && r.URL.Path != "/admin/security" && r.URL.Path != "/admin/security/totp/enable" && r.URL.Path != "/admin/password" && r.URL.Path != "/admin/logout" {
-		http.Redirect(w, r, "/admin/security?enroll=1", http.StatusSeeOther)
+		return nil, "/admin/security?enroll=1"
+	}
+	return u, ""
+}
+
+func requireLogin(a *App, w http.ResponseWriter, r *http.Request) (*User, bool) {
+	u, next := loginState(a, r)
+	if next != "" {
+		http.Redirect(w, r, next, http.StatusSeeOther)
 		return nil, false
 	}
 	return u, true

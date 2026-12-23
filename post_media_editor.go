@@ -5,42 +5,77 @@ package main
 const postEditorMediaScript = `<script>(function(){
 var ta=document.getElementById('edContent');if(!ta)return;
 var msg=document.getElementById('edMsg'),imgIn=document.getElementById('edPickImg'),vidIn=document.getElementById('edPickVideo');
-var api='/admin/post/upload';
-function say(t,kind){if(!msg)return;msg.textContent=t;msg.className='ed-msg'+(kind?' '+kind:'');if(kind!=='err'){clearTimeout(say.t);say.t=setTimeout(function(){msg.textContent='';msg.className='ed-msg';},4500);}}
-function insert(text,block){
-  var s=ta.selectionStart,e=ta.selectionEnd,v=ta.value,before=v.slice(0,s),after=v.slice(e);
-  if(s===0&&e===0&&v){s=e=v.length;before=v;after='';}
+var api='/admin/post/upload',format=ta.form.elements.content_format,queue=[],focused=false;
+var cancel=document.getElementById('edCancel'),retry=document.getElementById('edRetry'),active=null,failed=[];
+cancel.onclick=function(){if(active)active.abort();};
+retry.onclick=function(){
+  var files=failed.splice(0);retry.hidden=true;
+  files.forEach(uploadAny);
+};
+ta.addEventListener('focus',function(){focused=true;});
+ta.form.addEventListener('submit',function(e){
+  if(queue.length){e.preventDefault();say('媒体正在上传，完成后请再保存文章','err');}
+});
+function say(t,kind){
+  if(!msg)return;
+  clearTimeout(say.t);msg.textContent=t;msg.className='ed-msg'+(kind?' '+kind:'');
+  if(kind==='ok')say.t=setTimeout(function(){msg.textContent='';msg.className='ed-msg';},4500);
+}
+function selection(){
+  return {value:ta.value,start:focused?ta.selectionStart:ta.value.length,end:focused?ta.selectionEnd:ta.value.length};
+}
+function insert(text,block,pos){
+  pos=pos||selection();
+  // 上传期间正文有改动时，避免用过期的选区覆盖用户刚写的内容。
+  if(pos.value!==ta.value){pos=selection();pos.end=pos.start;}
+  var before=ta.value.slice(0,pos.start),after=ta.value.slice(pos.end);
   if(block){
     if(before&&!/\n\s*$/.test(before))before+='\n\n';else if(before&&!/\n\n$/.test(before))before+='\n';
     if(after&&!/^\s*\n/.test(after))after='\n\n'+after;
-    ta.value=before+text+after;
-  }else{ta.value=before+text+after;}
+  }
+  ta.value=before+text+after;
   ta.selectionStart=ta.selectionEnd=(before+text).length;
   ta.focus();ta.dispatchEvent(new Event('input'));
 }
-function send(file,onDone){
+function attr(s){return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function finish(file,r,pos){
+  var src=attr(r.url);
+  if(r.kind==='video'){
+    insert('<video controls preload="metadata" playsinline src="'+src+'"></video>',true,pos);
+    say('视频已插入正文','ok');return;
+  }
+  var alt=(file.name||'图片').replace(/\.[^.]+$/,'').replace(/\s+/g,' ');
+  var text=format.value==='html'?'<img src="'+src+'" alt="'+attr(alt)+'">':'!['+alt.replace(/[\\[\]<>]/g,'\\$&')+']('+r.url+')';
+  insert(text,false,pos);say('图片已插入正文','ok');
+}
+function send(file){
+  var pos=selection();
   var fd=new FormData();fd.append('file',file,file.name||'paste.png');
   var xhr=new XMLHttpRequest();xhr.open('POST',api,true);xhr.withCredentials=true;
+  active=xhr;cancel.hidden=false;
+  function fail(reason){
+    failed.push(file);retry.hidden=false;
+    retry.textContent=(document.documentElement.lang==='en'?'Retry':'重试')+' ('+failed.length+')';
+    say(reason,'err');
+  }
   xhr.upload.onprogress=function(ev){if(ev.lengthComputable)say('上传中 '+Math.round(ev.loaded/ev.total*100)+'%…');};
   xhr.onload=function(){
     var r={};try{r=JSON.parse(xhr.responseText||'{}');}catch(err){}
-    if(xhr.status===200&&r.ok){onDone(r);}else{say(r.error||('上传失败（HTTP '+xhr.status+'）'),'err');}
+    if(xhr.status===200&&r.ok){finish(file,r,pos);return;}
+    var reason=xhr.status===413?'文件超过上传上限，请检查大小及反向代理配置':'上传失败（HTTP '+xhr.status+'）';
+    fail(r.error||reason);
   };
-  xhr.onerror=function(){say('网络中断，上传失败','err');};
+  xhr.onerror=function(){fail('网络中断，上传失败');};
+  xhr.onabort=function(){fail('已取消本次上传');};
+  xhr.onloadend=function(){active=null;cancel.hidden=true;queue.shift();if(queue.length)send(queue[0]);};
   say('开始上传 '+(file.name||'文件')+'…');
   xhr.send(fd);
 }
-function altName(n){return (n||'图片').replace(/\.[^.]+$/,'');}
-function finishImage(f,r){insert('!['+altName(f.name)+']('+r.url+')',false);say('图片已插入正文','ok');}
-function finishVideo(f,r){insert('<video controls preload="metadata" playsinline src="'+r.url+'"></video>',true);say('视频已插入正文','ok');}
 function uploadAny(f){
-  var t=(f.type||'').toLowerCase();
-  if(t.indexOf('image/')===0)return send(f,function(r){finishImage(f,r);});
-  if(t.indexOf('video/')===0)return send(f,function(r){finishVideo(f,r);});
-  say('只支持图片或视频文件','err');
+  if(f.type&&!/^(image|video)\//i.test(f.type)){say('只支持图片或视频文件','err');return;}
+  if(queue.push(f)===1)send(f);
 }
-imgIn.onchange=function(){var f=this.files&&this.files[0];if(f)send(f,function(r){finishImage(f,r);});};
-vidIn.onchange=function(){var f=this.files&&this.files[0];if(f)send(f,function(r){finishVideo(f,r);});};
+imgIn.onchange=vidIn.onchange=function(){var f=this.files&&this.files[0];if(f)uploadAny(f);};
 function embed(url){
   var m=url.match(/BV[0-9A-Za-z]{10}/);
   if(m)return '<iframe src="https://player.bilibili.com/player.html?bvid='+m[0]+'&autoplay=0&high_quality=1" width="100%" height="420" frameborder="0" scrolling="no" allowfullscreen></iframe>';
@@ -50,10 +85,10 @@ function embed(url){
   if(yt)return '<iframe src="https://www.youtube.com/embed/'+yt[1]+'" width="100%" height="420" frameborder="0" allowfullscreen></iframe>';
   var vm=url.match(/vimeo\.com\/(\d+)/);
   if(vm)return '<iframe src="https://player.vimeo.com/video/'+vm[1]+'" width="100%" height="420" frameborder="0" allowfullscreen></iframe>';
-  if(/\.(mp4|webm|mov)(\?|#|$)/i.test(url))return '<video controls preload="metadata" playsinline src="'+url+'"></video>';
+  if(/^(https?:\/\/|\/(?!\/))/i.test(url)&&/\.(mp4|webm|mov)(\?|#|$)/i.test(url))return '<video controls preload="metadata" playsinline src="'+attr(url)+'"></video>';
   return '';
 }
-document.querySelectorAll('.ed-btn').forEach(function(b){
+document.querySelectorAll('.ed-btn[data-ed]').forEach(function(b){
   b.onclick=function(){
     var k=b.getAttribute('data-ed');
     if(k==='img'){imgIn.value='';imgIn.click();return;}

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "2.19.5"
+const appVersion = "2.20.0"
 
 var processStart = time.Now()
 
@@ -174,7 +174,7 @@ func processRSS() string {
 	return "未知"
 }
 
-func diskUsage(path string) (total, used, free int64, ok bool) {
+func diskUsageDF(path string) (total, used, free int64, ok bool) {
 	out, _, err := runCmd(5*time.Second, "df", "-kP", path)
 	if err != nil {
 		return 0, 0, 0, false
@@ -381,7 +381,7 @@ func (a *App) adminSystem(w http.ResponseWriter, r *http.Request) {
 		`<section class="panel"><h2>存储空间 <span class="adm-hint">根分区容量</span></h2><p class="meta">根分区：<b>` + esc(firstNonEmpty(info.Root, "未识别")) + `</b> ｜ 文件系统：<b>` + esc(firstNonEmpty(info.FSType, "未知")) + `</b></p>` + diskNote +
 		`<form method="post" action="/admin/system/expand" onsubmit="return confirm('扩容会修改根分区和文件系统，确定执行？')"><button class="btn" type="submit">检测并扩容文件系统</button></form></section>` +
 		`<section class="panel"><h2>日志</h2><p class="meta">日志级别 ` + esc(logCfg.Level) + ` ｜ 总占用 ` + humanSize(logsTotal) + ` ｜ 最近清理 ` + esc(firstNonEmpty(st["log_last_clean"], "尚未执行")) + `</p><p><a class="btn ghost" href="/admin/logs">打开运行日志</a></p></section>`
-	a.renderAdmin(w, r, u, "系统与服务", "运行状态、端口、重启、扩容与日志", "system", body, r.URL.Query().Get("msg"))
+	a.renderAdmin(w, r, u, "系统与服务", "运行状态、端口、重启、扩容与日志", "system", a.metricsHTML()+body, r.URL.Query().Get("msg"))
 }
 
 func (a *App) adminSystemPort(w http.ResponseWriter, r *http.Request, u *User) {

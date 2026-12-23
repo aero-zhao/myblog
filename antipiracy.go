@@ -72,18 +72,29 @@ func (a *App) antiCrawlGate(w http.ResponseWriter, r *http.Request, st Settings)
 		}
 	}
 
-	// 文章页抓取限流：只数首页与 /post/ 页面，静态资源不计入。
-	if n, _ := strconv.Atoi(strings.TrimSpace(st["ac_crawl_rate"])); n > 0 && !loopback {
-		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/post/") {
-			if a.rateHit("crawl:"+ip, n) {
-				ban, _ := strconv.Atoi(strings.TrimSpace(st["ac_crawl_ban"]))
-				a.addTempBan(ip, ban, "文章页抓取超限自动封禁")
-				a.forbidden(w, "抓取频率过高，已临时限制访问，请稍后再试。")
-				return false
-			}
+	// 只统计首页与文章浏览，提交评论等操作不占用浏览额度。
+	if !loopback && isCrawlPage(r) {
+		n, _ := strconv.Atoi(strings.TrimSpace(st["ac_crawl_rate"]))
+		if n > 0 && a.rateHit("crawl:"+ip, n) {
+			ban, _ := strconv.Atoi(strings.TrimSpace(st["ac_crawl_ban"]))
+			a.addTempBan(ip, ban, "文章页抓取超限自动封禁")
+			a.forbidden(w, "抓取频率过高，已临时限制访问，请稍后再试。")
+			return false
 		}
 	}
 	return true
+}
+
+func isCrawlPage(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	raw, ok := strings.CutPrefix(r.URL.Path, "/post/")
+	if !ok {
+		return r.URL.Path == "/"
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	return err == nil && id > 0
 }
 
 // hotlinkOK 图片 / 音频防盗链：只校验本站自己的静态资源，

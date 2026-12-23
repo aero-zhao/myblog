@@ -13,6 +13,7 @@ EnvironmentFile=-/opt/myblog/myblog.env
 ExecStart=/opt/myblog/myblog
 Restart=always
 RestartSec=3
+TimeoutStopSec=150s
 LimitNOFILE=65535
 PrivateTmp=true
 UMask=0027

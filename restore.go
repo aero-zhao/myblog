@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -27,13 +29,15 @@ const (
 )
 
 type pendingRestore struct {
-	Source        string `json:"source"`
-	Archive       string `json:"archive"`
-	Dir           string `json:"dir"`
-	CreatedAt     string `json:"created_at"`
-	HasUploads    bool   `json:"has_uploads"`
-	HasConfig     bool   `json:"has_config"`
-	RestoreConfig bool   `json:"restore_config"`
+	ManifestDigest string `json:"manifest_digest,omitempty"`
+	Confirmed      bool   `json:"confirmed"`
+	Source         string `json:"source"`
+	Archive        string `json:"archive"`
+	Dir            string `json:"dir"`
+	CreatedAt      string `json:"created_at"`
+	HasUploads     bool   `json:"has_uploads"`
+	HasConfig      bool   `json:"has_config"`
+	RestoreConfig  bool   `json:"restore_config"`
 }
 
 type restoreResult struct {
@@ -45,11 +49,12 @@ type restoreResult struct {
 }
 
 type stagedRestoreInfo struct {
-	Dir        string
-	HasUploads bool
-	HasConfig  bool
-	FileCount  int
-	TotalBytes int64
+	ManifestDigest string
+	Dir            string
+	HasUploads     bool
+	HasConfig      bool
+	FileCount      int
+	TotalBytes     int64
 }
 
 func restoreStateDir(cfg Config) string {
@@ -92,8 +97,11 @@ func writeJSONAtomic(path string, v any, mode os.FileMode) error {
 		return err
 	}
 	_ = os.Chmod(tmp, mode)
-	_ = os.Remove(path)
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func readRestoreResult(cfg Config) (restoreResult, bool) {
@@ -142,6 +150,7 @@ func extractBackupArchive(archivePath, dest string) (stagedRestoreInfo, error) {
 	defer gz.Close()
 	tr := tar.NewReader(gz)
 	seen := map[string]bool{}
+	checksums := map[string]string{}
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -182,7 +191,8 @@ func extractBackupArchive(archivePath, dest string) (stagedRestoreInfo, error) {
 		if err != nil {
 			return info, err
 		}
-		_, copyErr := io.Copy(out, tr)
+		hash := sha256.New()
+		_, copyErr := io.Copy(io.MultiWriter(out, hash), tr)
 		closeErr := out.Close()
 		if copyErr != nil {
 			return info, copyErr
@@ -190,9 +200,38 @@ func extractBackupArchive(archivePath, dest string) (stagedRestoreInfo, error) {
 		if closeErr != nil {
 			return info, closeErr
 		}
+		if name != "backup.json" {
+			checksums[name] = fmt.Sprintf("%x", hash.Sum(nil))
+		}
 		info.FileCount++
 	}
 
+	// tar 结束不代表 gzip 尾部已读到，继续读取以验证 CRC 和截断。
+	if n, err := io.Copy(io.Discard, io.LimitReader(gz, 1<<20)); err != nil || n >= 1<<20 {
+		return info, errors.New("备份包结尾损坏或不完整")
+	}
+	if seen["backup.json"] {
+		var manifest backupManifest
+		file := filepath.Join(dest, "backup.json")
+		if fi, err := os.Stat(file); err != nil || fi.Size() > 32<<20 {
+			return info, errors.New("备份清单异常")
+		}
+		data, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(data, &manifest) != nil {
+			return info, errors.New("备份清单解析失败")
+		}
+		switch manifest.Format {
+		case backupFormat:
+			if !maps.Equal(manifest.Checksums, checksums) {
+				return info, errors.New("文件校验失败，备份内容与清单不一致")
+			}
+			info.ManifestDigest = fmt.Sprintf("%x", sha256.Sum256(data))
+		case "myblog-backup-v1", "":
+			// 历史备份不含逐文件摘要，仍校验 gzip 与 SQLite。
+		default:
+			return info, errors.New("不支持的备份版本")
+		}
+	}
 	dbPath := filepath.Join(dest, "data", "blog.db")
 	if fi, err := os.Stat(dbPath); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
 		return info, errors.New("备份包缺少有效的 data/blog.db")
@@ -240,7 +279,13 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUpload)
+	if !a.restoreMu.TryLock() {
+		http.Error(w, "已有恢复操作正在执行", http.StatusConflict)
+		return
+	}
+	defer a.restoreMu.Unlock()
+	transferDeadline(w)
+	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUpload+uploadFormOverhead)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包上传失败：文件过大或格式不正确"), http.StatusSeeOther)
 		return
@@ -250,7 +295,7 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := readPendingRestore(a.Cfg); err == nil {
-		http.Redirect(w, r, "/admin/backup?msg="+urlq("已有待执行的恢复任务，请先重启或取消"), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("已有暂存恢复包，请先确认或取消"), http.StatusSeeOther)
 		return
 	}
 	file, header, err := r.FormFile("file")
@@ -294,20 +339,14 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包校验失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
-	// 恢复前先留下当前状态的自动备份，必要时可以反悔。
-	if err := a.runAutoBackup("恢复前"); err != nil {
-		_ = os.RemoveAll(staging)
-		_ = os.Remove(archivePath)
-		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复前自动备份失败："+err.Error()), http.StatusSeeOther)
-		return
-	}
 	p := pendingRestore{
-		Source:     filepath.Base(header.Filename),
-		Archive:    archivePath,
-		Dir:        staging,
-		CreatedAt:  time.Now().Format(autoBackupTimeLayout),
-		HasUploads: info.HasUploads,
-		HasConfig:  info.HasConfig,
+		ManifestDigest: info.ManifestDigest,
+		Source:         filepath.Base(header.Filename),
+		Archive:        archivePath,
+		Dir:            staging,
+		CreatedAt:      time.Now().Format(autoBackupTimeLayout),
+		HasUploads:     info.HasUploads,
+		HasConfig:      info.HasConfig,
 	}
 	if err := writeJSONAtomic(restorePendingPath(a.Cfg), p, 0o600); err != nil {
 		_ = os.RemoveAll(staging)
@@ -315,14 +354,16 @@ func (a *App) adminRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("保存恢复任务失败："+err.Error()), http.StatusSeeOther)
 		return
 	}
-	log.Printf("管理员 %s 上传恢复包 %s，等待重启执行", u.Username, p.Source)
-	http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包校验通过，重启服务后自动执行"), http.StatusSeeOther)
+	log.Printf("管理员 %s 上传恢复包 %s，等待确认", u.Username, p.Source)
+	http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复包已暂存，点击重启并恢复后才会生效"), http.StatusSeeOther)
 }
 
 func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
+	a.restoreMu.Lock()
+	defer a.restoreMu.Unlock()
 	p, err := readPendingRestore(a.Cfg)
 	if err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("没有待执行的恢复任务"), http.StatusSeeOther)
@@ -333,6 +374,21 @@ func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复失败：备份包内没有可恢复的服务器配置"), http.StatusSeeOther)
 		return
 	}
+	if p.Confirmed {
+		http.Error(w, "恢复任务已确认", http.StatusConflict)
+		return
+	}
+	if r.FormValue("task") != filepath.Base(p.Dir) {
+		http.Error(w, "恢复任务已变化，请刷新页面核对", http.StatusConflict)
+		return
+	}
+	// 暂存后还可能有新数据写入，确认时再备份。
+	transferDeadline(w)
+	if err := a.runAutoBackup("恢复前"); err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("恢复前自动备份失败："+err.Error()), http.StatusSeeOther)
+		return
+	}
+	p.Confirmed = true
 	p.RestoreConfig = wantConfig
 	if err := writeJSONAtomic(restorePendingPath(a.Cfg), p, 0o600); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("保存恢复选项失败："+err.Error()), http.StatusSeeOther)
@@ -344,18 +400,26 @@ func (a *App) adminRestoreApply(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprint(w, `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在恢复数据</title><style>body{margin:0;background:#0f141b;color:#dbe5f1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}.box{max-width:560px;padding:32px;border:1px solid #2c3a4d;border-radius:12px;background:#151d27;line-height:1.9}h1{font-size:22px;margin:0 0 16px}p{color:#9fb0c5;margin:8px 0}a{color:#8bc4ff}</style></head><body><div class="box"><h1>恢复已开始</h1><p>服务将在约 2 秒后重启，并在启动前恢复数据库、上传文件和主题样式。`+configNote+`</p><p>恢复完成后本页不会自动刷新，请稍后打开 <a href="/admin/backup">备份与迁移</a> 查看结果。</p><p>如果服务没有自动启动，请手动重启 myblog 服务。</p></div></body></html>`)
-	go func() {
-		time.Sleep(2 * time.Second)
-		p, _ := os.FindProcess(os.Getpid())
-		_ = p.Signal(os.Interrupt)
-	}()
+	if a.requestShutdown != nil {
+		time.AfterFunc(2*time.Second, a.requestShutdown)
+	}
 }
 
 func (a *App) adminRestoreCancel(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
+	a.restoreMu.Lock()
+	defer a.restoreMu.Unlock()
 	p, err := readPendingRestore(a.Cfg)
+	if err == nil && r.FormValue("task") != filepath.Base(p.Dir) {
+		http.Error(w, "恢复任务已变化，请刷新页面核对", http.StatusConflict)
+		return
+	}
+	if p.Confirmed {
+		http.Error(w, "恢复任务已确认", http.StatusConflict)
+		return
+	}
 	if err == nil {
 		_ = os.RemoveAll(p.Dir)
 		_ = os.Remove(p.Archive)
@@ -656,7 +720,18 @@ func applyPendingRestore(cfg Config) (bool, error) {
 		}
 		return false, err
 	}
+	// 老版本没有确认字段的任务也必须在后台重新确认。
+	if !p.Confirmed {
+		return false, nil
+	}
+	p.Confirmed = false
+	if err := writeJSONAtomic(restorePendingPath(cfg), p, 0600); err != nil {
+		return false, err
+	}
 	stagedDB := filepath.Join(p.Dir, "data", "blog.db")
+	if err := verifyPendingFiles(p); err != nil {
+		return false, finishRestoreFailure(cfg, p, "暂存文件校验失败："+err.Error())
+	}
 	if fi, err := os.Stat(stagedDB); err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
 		return false, finishRestoreFailure(cfg, p, "暂存数据库不存在")
 	}
@@ -680,77 +755,8 @@ func applyPendingRestore(cfg Config) (bool, error) {
 	}
 
 	stamp := time.Now().Format("20060102-150405.000000000")
-	newDB := cfg.DBPath + ".restore-" + stamp
-	if err := copyFile(stagedDB, newDB, 0o600); err != nil {
-		return false, fail("复制数据库失败：" + err.Error())
-	}
-	oldDB := cfg.DBPath + ".before-restore-" + stamp
-	oldUploads := cfg.UploadDir + ".before-restore-" + stamp
-	dbMoved := false
-	uploadsMoved := false
-	if _, err := os.Stat(cfg.DBPath); err == nil {
-		if err := os.Rename(cfg.DBPath, oldDB); err != nil {
-			_ = os.Remove(newDB)
-			return false, fail("替换数据库失败：" + err.Error())
-		}
-		dbMoved = true
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if _, err := os.Stat(cfg.DBPath + suffix); err == nil {
-				_ = os.Rename(cfg.DBPath+suffix, oldDB+suffix)
-			}
-		}
-	}
-	if err := os.Rename(newDB, cfg.DBPath); err != nil {
-		if dbMoved {
-			_ = os.Rename(oldDB, cfg.DBPath)
-		}
-		_ = os.Remove(newDB)
-		return false, fail("启用恢复数据库失败：" + err.Error())
-	}
-
-	stagedUploads := filepath.Join(p.Dir, "static", "uploads")
-	if _, err := os.Stat(stagedUploads); err == nil {
-		if _, err := os.Stat(cfg.UploadDir); err == nil {
-			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return false, fail("备份原上传目录失败：" + err.Error())
-			}
-			uploadsMoved = true
-		}
-		if err := os.Rename(stagedUploads, cfg.UploadDir); err != nil {
-			if uploadsMoved {
-				_ = os.Rename(oldUploads, cfg.UploadDir)
-			}
-			return false, fail("恢复上传目录失败：" + err.Error())
-		}
-	} else {
-		if _, err := os.Stat(cfg.UploadDir); err == nil {
-			if err := os.Rename(cfg.UploadDir, oldUploads); err != nil {
-				return false, fail("备份原上传目录失败：" + err.Error())
-			}
-			uploadsMoved = true
-		}
-		if err := os.MkdirAll(cfg.UploadDir, 0o755); err != nil {
-			return false, fail("创建上传目录失败：" + err.Error())
-		}
-	}
-
-	for _, name := range []string{"style.css", "themes.css", "backgrounds.css", "skins.css", "kb.css"} {
-		src := filepath.Join(p.Dir, "static", name)
-		if _, err := os.Stat(src); err == nil {
-			dst := filepath.Join(cfg.BaseDir, "static", name)
-			if err := copyFileAtomic(src, dst, 0o644); err != nil {
-				return false, fail("恢复 " + name + " 失败：" + err.Error())
-			}
-		}
-	}
-
-	if dbMoved {
-		_ = os.Remove(oldDB)
-		_ = os.Remove(oldDB + "-wal")
-		_ = os.Remove(oldDB + "-shm")
-	}
-	if uploadsMoved {
-		_ = os.RemoveAll(oldUploads)
+	if err := replaceRestoreFiles(cfg, p.Dir, stamp); err != nil {
+		return false, fail("替换站点文件失败：" + err.Error())
 	}
 	_ = os.Remove(restorePendingPath(cfg))
 	_ = os.RemoveAll(p.Dir)
@@ -806,21 +812,6 @@ func copyFile(src, dst string, mode os.FileMode) error {
 	return os.Chmod(dst, mode)
 }
 
-func copyFileAtomic(src, dst string, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp := dst + ".restore-" + time.Now().Format("20060102-150405.000000000")
-	if err := copyFile(src, tmp, mode); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
-}
-
 func (a *App) adminRestoreHTML() string {
 	p, hasPending := pendingRestore{}, false
 	if x, err := readPendingRestore(a.Cfg); err == nil {
@@ -830,12 +821,12 @@ func (a *App) adminRestoreHTML() string {
 	var body strings.Builder
 	body.WriteString(`<section class="panel"><h2>数据恢复 <span class="adm-hint">从整站备份包恢复</span></h2>`)
 	if hasPending {
-		body.WriteString(`<div class="sec-warn"><b>恢复包已就绪</b><ul><li>文件：` + esc(p.Source) + `</li><li>上传时间：` + esc(p.CreatedAt) + `</li><li>包内服务器配置：` + map[bool]string{true: "有", false: "无"}[p.HasConfig] + `</li><li>重启后先恢复数据库、上传文件和主题样式；未勾选下方选项时，不覆盖当前服务器的 .env、端口和 Nginx 配置。</li><li>恢复后账号密码和站点设置以备份包内数据库为准。</li></ul></div>`)
+		body.WriteString(`<div class="sec-warn"><b>恢复包已就绪</b><ul><li>文件：` + esc(p.Source) + `</li><li>上传时间：` + esc(p.CreatedAt) + `</li><li>包内服务器配置：` + map[bool]string{true: "有", false: "无"}[p.HasConfig] + `</li><li>点击“重启并恢复”确认后才会恢复数据库、上传文件和主题样式；未勾选下方选项时，不覆盖当前服务器的 .env、端口和 Nginx 配置。</li><li>恢复后账号密码和站点设置以备份包内数据库为准。</li></ul></div>`)
 		confirmText := `return confirm('将恢复数据库、上传文件、主题样式，服务会重启，确认继续？')`
 		if p.HasConfig {
 			confirmText = `return confirm(document.getElementById('restore-config').checked ? '将同时恢复服务器配置，服务会连续重启两次，配置不兼容可能导致站点不可访问，确认继续？' : '将恢复数据库、上传文件、主题样式，服务会重启，确认继续？')`
 		}
-		body.WriteString(`<form method="post" action="/admin/backup/restore/apply" class="form" onsubmit="` + confirmText + `">`)
+		body.WriteString(`<form method="post" action="/admin/backup/restore/apply" class="form" onsubmit="` + confirmText + `"><input type="hidden" name="task" value="` + esc(filepath.Base(p.Dir)) + `">`)
 		if p.HasConfig {
 			checked := ""
 			if p.RestoreConfig {
@@ -845,7 +836,7 @@ func (a *App) adminRestoreHTML() string {
 			body.WriteString(`<p class="meta">勾选后才会覆盖当前服务器配置；默认只恢复数据，配置文件仍保留在备份包内供人工核对。自动应用要求 systemd 单元为 <b>Restart=always</b>，Nginx 配置需通过 <b>nginx -t</b>。</p>`)
 		}
 		body.WriteString(`<div class="formrow"><button class="btn" type="submit">重启并恢复</button><a class="btn ghost" href="/admin/backup">返回</a></div></form>`)
-		body.WriteString(`<form method="post" action="/admin/backup/restore/cancel" onsubmit="return confirm('取消本次恢复？暂存的恢复包会被删除。')"><button class="btn ghost" type="submit">取消恢复</button></form>`)
+		body.WriteString(`<form method="post" action="/admin/backup/restore/cancel" onsubmit="return confirm('取消本次恢复？暂存的恢复包会被删除。')"><input type="hidden" name="task" value="` + esc(filepath.Base(p.Dir)) + `"><button class="btn ghost" type="submit">取消恢复</button></form>`)
 	} else {
 		body.WriteString(`<form method="post" action="/admin/backup/restore" enctype="multipart/form-data" class="form">` +
 			`<label>整站备份包<input type="file" name="file" accept=".tar.gz,application/gzip" required></label>` +
@@ -883,6 +874,7 @@ func (a *App) adminDataInit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("存在待执行的恢复任务，不能初始化数据"), http.StatusSeeOther)
 		return
 	}
+	transferDeadline(w)
 	if err := a.runAutoBackup("初始化前"); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("初始化前自动备份失败："+err.Error()), http.StatusSeeOther)
 		return

@@ -92,13 +92,48 @@ server {
     gzip_proxied any;
     gzip_types text/plain text/css text/xml application/json application/javascript application/xml+rss image/svg+xml;
 
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+
+    location = /admin/post/upload {
+        client_max_body_size 302m;
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+
+    location = /admin/backup/restore {
+        client_max_body_size 514m;
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+
+    location = /admin/music/upload {
+        client_max_body_size 22m;
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+
+    location = /admin/ipdb/upload {
+        client_max_body_size 68m;
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+
+    location = /admin/import-posts {
+        client_max_body_size 52m;
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+    location /admin/backup/ {
+        proxy_pass http://127.0.0.1:$APP_PORT;
+        proxy_read_timeout 22m;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:$APP_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
     }
 }
 EOF

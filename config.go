@@ -197,8 +197,8 @@ func securityHeaders(w http.ResponseWriter) {
 	w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
 }
 
-func (a *App) serve() error {
-	srv := &http.Server{
+func (a *App) httpServer() *http.Server {
+	return &http.Server{
 		Addr:              a.Cfg.Addr,
 		Handler:           a,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -206,6 +206,9 @@ func (a *App) serve() error {
 		WriteTimeout:      a.Cfg.WriteTimeout,
 		IdleTimeout:       a.Cfg.IdleTimeout,
 	}
+}
+
+func (a *App) serve(srv *http.Server) error {
 	if a.Cfg.TLSCert != "" && a.Cfg.TLSKey != "" {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 		log.Printf("myblog listening on https://%s (direct TLS)", a.Cfg.Addr)

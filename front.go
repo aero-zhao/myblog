@@ -43,63 +43,18 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	size := pageSize(st)
-	all, err := a.listPublished()
-	if err != nil {
-		log.Printf("home list: %v", err)
-		a.notFound(w, r)
-		return
-	}
 	terms := strings.Fields(q)
 	if len(terms) > 6 {
 		terms = terms[:6]
 	}
-	var rows []Post
-	for _, p := range all {
-		if cat != "" && p.Category != cat {
-			continue
-		}
-		if tag != "" {
-			found := false
-			for _, t := range tagList(p.Tags) {
-				if tagNorm(t) == tagNorm(tag) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				continue
-			}
-		}
-		if len(terms) > 0 {
-			hay := strings.ToLower(p.Title + " " + p.Summary + " " + p.Content + " " + p.Tags + " " + p.Category)
-			for _, t := range terms {
-				if !strings.Contains(hay, strings.ToLower(t)) {
-					found := false
-					_ = found
-					goto nextPost
-				}
-			}
-		}
-		rows = append(rows, p)
-	nextPost:
+	result, err := a.publishedPage(r.Context(), cat, tag, terms, page, size)
+	if err != nil {
+		log.Printf("home list: %v", err)
+		http.Error(w, "文章列表暂时不可用", http.StatusInternalServerError)
+		return
 	}
-	total := len(rows)
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
-	if page > pages {
-		page = pages
-	}
-	start := (page - 1) * size
-	end := start + size
-	if end > total {
-		end = total
-	}
-	var pageRows []Post
-	if start < total {
-		pageRows = rows[start:end]
-	}
+	page = result.Page
+	pages, total, pageRows := result.Pages, result.Total, result.Posts
 	sum := siteSummary(a.DB, st)
 	cmtN := map[int64]int{}
 	if st["comments_on"] == "1" {
@@ -211,7 +166,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 		`<p class="idx-meta">` + strconv.Itoa(sum.Total) + ` ` + esc(tr(lang, "篇文章", "posts")) + ` · ` + strconv.Itoa(sum.CatTotal) + ` ` + esc(tr(lang, "个分类", "categories")) + ` · ` + esc(tr(lang, "最近更新", "updated")) + ` ` + esc(sum.Max) + `</p>` +
 		`</section>` +
 		about + catbar + `<div class="idx-head" aria-hidden="true"><span>` + esc(tr(lang, "编号", "No.")) + `</span><span>` + esc(tr(lang, "文档标题与摘要", "Title & summary")) + `</span><span>` + esc(tr(lang, "标签", "Tags")) + `</span></div><section class="post-grid">` + items.String() + empty + `</section>` + pager
-	homeMeta := &SeoMeta{JSONLD: websiteJSONLD(publicBase(a.Cfg), st["site_title"], langTag(lang))}
+	homeMeta := &SeoMeta{NoIndex: q != "", JSONLD: websiteJSONLD(publicBase(a.Cfg), st["site_title"], langTag(lang))}
 	a.renderFront(w, r, st["site_title"], body, st, lang, "home", cat, tag, false, homeMeta)
 }
 
@@ -224,8 +179,10 @@ func regexpSplitBlank(s string) []string {
 	return out
 }
 
+// 站点地图只需要文章编号和更新时间。
 func (a *App) listPublished() ([]Post, error) {
-	rows, err := a.DB.Query(`SELECT id,title,COALESCE(summary,''),COALESCE(category,'系统'),COALESCE(content,''),COALESCE(content_md,''),COALESCE(content_format,'md'),COALESCE(tags,''),COALESCE(published,1),COALESCE(pending_review,0),COALESCE(created_at,''),COALESCE(updated_at,''),COALESCE(author_id,0),COALESCE(author,'admin') FROM posts WHERE published=1 AND pending_review=0 AND deleted_at='' ORDER BY created_at DESC,id DESC`)
+	defer a.metrics.query("站点地图", time.Now())
+	rows, err := a.DB.Query("SELECT id,COALESCE(updated_at,'') FROM posts WHERE " + visiblePost + postOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -233,11 +190,12 @@ func (a *App) listPublished() ([]Post, error) {
 	var out []Post
 	for rows.Next() {
 		var p Post
-		if err := rows.Scan(&p.ID, &p.Title, &p.Summary, &p.Category, &p.Content, &p.ContentMD, &p.ContentFormat, &p.Tags, &p.Published, &p.PendingReview, &p.CreatedAt, &p.UpdatedAt, &p.AuthorID, &p.Author); err == nil {
-			out = append(out, p)
+		if err := rows.Scan(&p.ID, &p.UpdatedAt); err != nil {
+			return nil, err
 		}
+		out = append(out, p)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func pagerHTML(cat string, page, pages, total int, tag, search, lang string) string {
@@ -409,6 +367,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		cmtMeta = `<span class="pdot"></span><a class="ameta-cmt" href="#comments">` + esc(fmt.Sprintf(tr(lang, "%d 条评论", "%d comments"), cmtCount)) + `</a>`
 	}
 	contentHTML, toc := articleWithTOC(postBodyHTML(p), lang)
+	contentHTML = a.articleImages(contentHTML)
 	// 反采集：禁止搜索引擎保存快照（不影响正常收录），并在正文末尾标出处。
 	if st["ac_on"] == "1" && st["ac_noarchive"] == "1" {
 		w.Header().Set("X-Robots-Tag", "noarchive")
@@ -417,10 +376,7 @@ func (a *App) postPage(w http.ResponseWriter, r *http.Request) {
 		site := firstNonEmpty(strings.TrimSpace(st["site_title"]), "本站")
 		contentHTML += `<p class="post-sign">` + esc(tr(lang, "本文首发于 ", "First published on ")) + `<b>` + esc(site) + `</b>（` + esc(publicBase(a.Cfg)) + `），` + esc(tr(lang, "转载请注明出处；未经授权禁止整篇采集、镜像或商业使用。", "credit the source when quoting; full-text scraping, mirroring or commercial reuse is not allowed.")) + `</p>`
 	}
-	neighbors := ""
-	if posts, err := a.listPublished(); err == nil {
-		neighbors = postNeighbors(posts, id, lang)
-	}
+	neighbors := a.neighborLinks(r.Context(), p, lang)
 	body := `<div class="read-progress" aria-hidden="true"><i></i></div><article class="article-card" data-copy="` + esc(tr(lang, "复制", "Copy")) + `" data-copied="` + esc(tr(lang, "已复制", "Copied")) + `" data-copy-error="` + esc(tr(lang, "复制失败", "Copy failed")) + `"><nav class="crumb"><a href="/">` + esc(tr(lang, "首页", "Home")) + `</a><i>/</i><a href="/?cat=` + urlq(p.Category) + `">` + esc(p.Category) + `</a></nav><header class="ahead"><span class="pcat">` + esc(p.Category) + `</span><h1>` + esc(p.Title) + `</h1><div class="ameta"><span>` + esc(p.Author) + `</span><span class="pdot"></span><span>` + esc(cutDate(p.CreatedAt)) + `</span><span class="pdot"></span><span>` + esc(fmt.Sprintf(tr(lang, "约 %d 分钟读完", "About %d min read"), readMinutes(p.Content))) + `</span>` + cmtMeta + `</div><div class="atags"><span class="atags-label">` + esc(tr(lang, "标签", "Tags")) + `</span>` + atags.String() + `</div></header><div class="doc-toc-mobile">` + toc + `</div><div class="content">` + contentHTML + `</div>` + dl.String() + neighbors + related.String() + `</article>` + cmtSection + `<p class="back"><a href="/?cat=` + urlq(p.Category) + `">&larr; ` + esc(fmt.Sprintf(tr(lang, "返回 %s 分类", "Back to %s"), p.Category)) + `</a>　<a href="/">` + esc(tr(lang, "回到首页", "Back home")) + `</a></p>`
 	body += `<script>(function(){
 var bar=document.querySelector('.read-progress i');
@@ -442,16 +398,13 @@ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.write
 wrap.appendChild(btn);
 });
 })();</script>`
-	postDesc := truncateRunes(normalizeDesc(summaryOf(*p, 160)), 160)
-	postBase := publicBase(a.Cfg)
-	ogImage := ""
-	if src := firstImageSrc(contentHTML); src != "" {
-		if strings.HasPrefix(src, "/") {
-			ogImage = postBase + src
-		} else if strings.HasPrefix(src, "http") {
-			ogImage = src
-		}
+	body += readingPosition(p, lang)
+	postDesc := pageDescription(st, p.Summary)
+	if postDesc == "" {
+		postDesc = truncateRunes(normalizeDesc(plainText(p.Content)), 160)
 	}
+	postBase := publicBase(a.Cfg)
+	ogImage := shareImageURL(postBase, st, firstImageSrc(contentHTML))
 	postCrumbs := []crumb{{Name: tr(lang, "首页", "Home"), URL: "/"}, {Name: p.Category, URL: "/?cat=" + urlq(p.Category)}, {Name: p.Title, URL: "/post/" + strconv.FormatInt(p.ID, 10)}}
 	postLD := template.HTML(string(postingJSONLD(postBase, p, postDesc, ogImage)) + string(breadcrumbJSONLD(postBase, postCrumbs)))
 	postMeta := &SeoMeta{Desc: postDesc, OGImage: ogImage, JSONLD: postLD}
@@ -743,7 +696,6 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 	body := `<div class="login-wrap"><div class="login-card"><p class="eyebrow">ADMIN</p><h1>` + esc(tr(lang, "后台登录", "Admin sign in")) + `</h1><p class="meta">` + esc(tr(lang, "IT 运维笔记 · 管理入口", "IT Operations Notes · admin access")) + `</p>` + msg +
 		`<form method="post" action="/admin/login" class="stack-form"><input name="username" value="admin" maxlength="40" required placeholder="` + esc(tr(lang, "用户名", "Username")) + `"><input name="password" type="password" required placeholder="` + esc(tr(lang, "密码", "Password")) + `"><button class="btn" type="submit">` + esc(tr(lang, "登录", "Sign in")) + `</button></form><p class="meta"><a href="/">` + esc(tr(lang, "返回首页", "Back home")) + `</a></p>` + adminLangSwitch(lang, "/admin") + `</div></div>`
 	a.renderFront(w, r, tr(lang, "后台登录", "Admin sign in"), body, st, lang, "", "", "", true, nil)
-	w.Header().Set("Cache-Control", "no-store")
 }
 
 func (a *App) langSwitch(w http.ResponseWriter, r *http.Request) {
@@ -765,7 +717,11 @@ func (a *App) robots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
-	posts, _ := a.listPublished()
+	posts, err := a.listPublished()
+	if err != nil {
+		http.Error(w, "站点地图暂时不可用", 500)
+		return
+	}
 	base := publicBase(a.Cfg)
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
@@ -788,14 +744,15 @@ func rssDate(v string) string {
 }
 
 func (a *App) rss(w http.ResponseWriter, r *http.Request) {
-	posts, _ := a.listPublished()
+	posts, err := a.recentFeed(r.Context())
+	if err != nil {
+		http.Error(w, "RSS 暂时不可用", 500)
+		return
+	}
 	base := publicBase(a.Cfg)
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>` + esc(getSettings(a.DB)["site_title"]) + `</title><link>` + esc(base+"/") + `</link><description>` + esc(getSettings(a.DB)["site_sub"]) + `</description>`)
-	for i, p := range posts {
-		if i >= 20 {
-			break
-		}
+	for _, p := range posts {
 		link := base + "/post/" + strconv.FormatInt(p.ID, 10)
 		b.WriteString(`<item><title>` + esc(p.Title) + `</title><link>` + esc(link) + `</link><guid isPermaLink="true">` + esc(link) + `</guid><pubDate>` + esc(rssDate(p.CreatedAt)) + `</pubDate><description>` + esc(summaryOf(p, 200)) + `</description></item>`)
 	}

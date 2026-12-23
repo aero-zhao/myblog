@@ -395,16 +395,19 @@ func trashKeepDays(st Settings) int {
 }
 
 type App struct {
-	Cfg  Config
-	DB   *sql.DB
-	Tpl  *Templates
-	Auth *AuthStore
-	mu   sync.Mutex
-	hits map[string]*hitBucket
+	requestShutdown func()
+	Cfg             Config
+	DB              *sql.DB
+	Tpl             *Templates
+	Auth            *AuthStore
+	mu              sync.Mutex
+	hits            map[string]*hitBucket
 
 	logCh   chan accessLogRow
 	logStop chan struct{}
 	logWG   sync.WaitGroup
+	stop    chan struct{}
+	workers sync.WaitGroup
 
 	visitMapMu    sync.Mutex
 	visitMapAt    time.Time
@@ -412,6 +415,12 @@ type App struct {
 
 	ipdbUpdateMu sync.Mutex
 	autoBackupMu sync.Mutex
+	restoreMu    sync.Mutex
+	filesMu      sync.RWMutex
+	ruleMu       sync.Mutex
+	ruleCache    []IPRule
+	ruleExpiry   time.Time
+	metrics      siteMetrics
 }
 
 type hitBucket struct {
@@ -564,11 +573,24 @@ func migrateDB(db *sql.DB) error {
 			return err
 		}
 	}
+	// 必须等老库补齐 pending_review 和 deleted_at 后再建索引。
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_visible_time ON posts(created_at DESC,id DESC) WHERE " + visiblePost); err != nil {
+		return err
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_visible_category ON posts(category,created_at DESC,id DESC) WHERE " + visiblePost); err != nil {
+		return err
+	}
 	// 旧库可能因早期批量授权产生重复关系；先保留最新一条，再加唯一索引。
 	if _, err := db.Exec("DELETE FROM post_perms WHERE id NOT IN (SELECT MAX(id) FROM post_perms GROUP BY post_id,user_id)"); err != nil {
 		return err
 	}
 	if _, err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_post_perms_unique ON post_perms(post_id,user_id)"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_post_perms_user ON post_perms(user_id,post_id)"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS idx_active_posts_time ON posts(created_at DESC,id DESC) WHERE deleted_at=''"); err != nil {
 		return err
 	}
 	// 2.8.3：联盟标识图改为本地提供，把老库里指向远端的默认值一次性迁到本地路径。

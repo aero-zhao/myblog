@@ -2,7 +2,9 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,17 +26,18 @@ const (
 	autoBackupTimeLayout  = "2006-01-02 15:04:05"
 	autoBackupFileLayout  = "20060102-150405.000000000"
 	autoBackupDefaultKeep = 7
-	backupFormat          = "myblog-backup-v1"
+	backupFormat          = "myblog-backup-v2"
 )
 
 type backupManifest struct {
-	Format         string   `json:"format"`
-	App            string   `json:"app"`
-	Version        string   `json:"version"`
-	CreatedAt      string   `json:"created_at"`
-	IncludesConfig bool     `json:"includes_config"`
-	ConfigFiles    []string `json:"config_files"`
-	HasUploads     bool     `json:"has_uploads"`
+	Checksums      map[string]string `json:"sha256,omitempty"`
+	Format         string            `json:"format"`
+	App            string            `json:"app"`
+	Version        string            `json:"version"`
+	CreatedAt      string            `json:"created_at"`
+	IncludesConfig bool              `json:"includes_config"`
+	ConfigFiles    []string          `json:"config_files"`
+	HasUploads     bool              `json:"has_uploads"`
 }
 
 var errAutoBackupBusy = errors.New("已有备份任务正在执行")
@@ -46,14 +49,19 @@ type autoBackupFile struct {
 }
 
 func (a *App) startAutoBackup() {
-	go func() {
+	a.background(func() {
 		a.maybeAutoBackup()
 		t := time.NewTicker(5 * time.Minute)
 		defer t.Stop()
-		for range t.C {
+		for {
+			select {
+			case <-a.stop:
+				return
+			case <-t.C:
+			}
 			a.maybeAutoBackup()
 		}
-	}()
+	})
 }
 
 func (a *App) maybeAutoBackup() {
@@ -98,10 +106,54 @@ func autoBackupDue(st Settings, now time.Time) bool {
 	return !now.Before(last.Add(time.Duration(autoBackupEveryHours(st)) * time.Hour))
 }
 
-// writeBackupArchive 生成整站迁移包。数据库先 VACUUM INTO 生成一致性快照，
-// 再和上传文件、主题样式、运行配置一起写入 tar.gz；不包含访问日志和运行日志。
+var backupStyles = []string{"style.css", "themes.css", "backgrounds.css", "skins.css", "kb.css"}
+
+// 先估算数据库快照和未压缩内容所需的空间，归档过程中仍检查每次读写。
+func (a *App) checkBackupSpace(output string) error {
+	var size, dbSize int64
+	for _, suffix := range []string{"", "-wal"} {
+		if fi, err := os.Stat(a.Cfg.DBPath + suffix); err == nil {
+			dbSize += fi.Size()
+		}
+	}
+	if a.Cfg.UploadDir != "" {
+		err := filepath.WalkDir(a.Cfg.UploadDir, func(p string, d os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			size += info.Size() + 1024
+			return nil
+		})
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	// 临时快照放在输出目录，空间检查覆盖同一分区的两份数据库。
+	need := size + 2*dbSize + (8 << 20)
+	if _, _, free, ok := diskUsage(output); ok && free < need {
+		return fmt.Errorf("备份空间不足，预计需要 %s，剩余 %s", humanSize(need), humanSize(free))
+	}
+	return nil
+}
+
 func (a *App) writeBackupArchive(w io.Writer) error {
-	dir, err := os.MkdirTemp("", "myblog-backup-*")
+	a.filesMu.Lock()
+	defer a.filesMu.Unlock()
+	base := os.TempDir()
+	if f, ok := w.(*os.File); ok {
+		base = filepath.Dir(f.Name())
+	}
+	if err := a.checkBackupSpace(base); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(base, "myblog-snapshot-*")
 	if err != nil {
 		return err
 	}
@@ -110,78 +162,102 @@ func (a *App) writeBackupArchive(w io.Writer) error {
 	if _, err := a.DB.Exec("VACUUM INTO ?", snapshot); err != nil {
 		return fmt.Errorf("数据库快照失败：%w", err)
 	}
-
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
-	add := func(path, name string) {
-		fi, err := os.Stat(path)
-		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
-			return
+	m := backupManifest{Format: backupFormat, App: "myblog", Version: appVersion, CreatedAt: time.Now().Format(autoBackupTimeLayout), Checksums: map[string]string{}}
+	add := func(name string, r io.Reader, size int64) error {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: size, ModTime: time.Now(), Typeflag: tar.TypeReg}); err != nil {
+			return err
 		}
-		if fi.IsDir() {
-			_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
-				if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		hash := sha256.New()
+		n, err := io.Copy(io.MultiWriter(tw, hash), r)
+		if err != nil {
+			return fmt.Errorf("写入 %s: %w", name, err)
+		}
+		if n != size {
+			return fmt.Errorf("%s 在备份过程中发生变化", name)
+		}
+		m.Checksums[name] = fmt.Sprintf("%x", hash.Sum(nil))
+		return nil
+	}
+	addFile := func(file, name string) error {
+		f, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("不能备份 %s", name)
+		}
+		return add(name, f, fi.Size())
+	}
+	if err := addFile(snapshot, "data/blog.db"); err != nil {
+		return err
+	}
+	if root := a.Cfg.UploadDir; root != "" {
+		if fi, err := os.Lstat(root); err == nil {
+			if !fi.IsDir() {
+				return errors.New("上传目录异常")
+			}
+			m.HasUploads = true
+			err = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if d.IsDir() || d.Type()&os.ModeSymlink != 0 {
 					return nil
 				}
-				rel, relErr := filepath.Rel(path, p)
-				if relErr != nil {
-					return nil
+				rel, err := filepath.Rel(root, p)
+				if err != nil {
+					return err
 				}
-				addFile(tw, p, strings.TrimSuffix(name, "/")+"/"+filepath.ToSlash(rel))
-				return nil
+				return addFile(p, "static/uploads/"+filepath.ToSlash(rel))
 			})
-			return
+			if err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
 		}
-		if fi.Mode().IsRegular() {
-			addFile(tw, path, name)
+	}
+	for _, name := range backupStyles {
+		if err := addFile(filepath.Join(a.Cfg.BaseDir, "static", name), "static/"+name); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 	}
-
-	configSources := a.backupConfigSources()
-	configFiles := make([]string, 0, len(configSources))
-	for _, src := range configSources {
-		configFiles = append(configFiles, src.Name)
+	for _, src := range a.backupConfigSources() {
+		if err := addFile(src.Path, src.Name); err != nil {
+			return err
+		}
+		m.ConfigFiles = append(m.ConfigFiles, src.Name)
 	}
-	_, uploadErr := os.Stat(a.Cfg.UploadDir)
-	manifest := backupManifest{
-		Format:         backupFormat,
-		App:            "myblog",
-		Version:        appVersion,
-		CreatedAt:      time.Now().Format(autoBackupTimeLayout),
-		IncludesConfig: len(configFiles) > 0,
-		ConfigFiles:    configFiles,
-		HasUploads:     uploadErr == nil,
+	m.IncludesConfig = len(m.ConfigFiles) > 0
+	readme := "本目录可能包含服务器设置和私钥，请妥善保管。只有确认恢复并勾选恢复服务器配置后才会应用。\n"
+	if err := add("config/README.txt", strings.NewReader(readme), int64(len(readme))); err != nil {
+		return err
 	}
-	manifestJSON, _ := json.MarshalIndent(manifest, "", " ")
-	addBytes(tw, "backup.json", manifestJSON, 0o644)
-
-	add(snapshot, "data/blog.db")
-	add(a.Cfg.UploadDir, "static/uploads")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "style.css"), "static/style.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "themes.css"), "static/themes.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "backgrounds.css"), "static/backgrounds.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "skins.css"), "static/skins.css")
-	add(filepath.Join(a.Cfg.BaseDir, "static", "kb.css"), "static/kb.css")
-	for _, src := range configSources {
-		add(src.Path, src.Name)
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
 	}
-	addBytes(tw, "config/README.txt", []byte("本目录保存备份时的运行配置（.env、端口、Nginx、systemd、TLS 证书和私钥），供迁移或灾难恢复时人工核对。\n恢复功能只恢复数据库、上传文件和主题样式，不会自动覆盖当前服务器的 .env、端口、Nginx、systemd 或 TLS 文件。\n"), 0o644)
+	if err := add("backup.json", bytes.NewReader(data), int64(len(data))); err != nil {
+		return err
+	}
 	if err := tw.Close(); err != nil {
-		_ = gz.Close()
 		return err
 	}
 	return gz.Close()
 }
 
-// backupConfigSource 是一条可打包的运行配置：备份内统一叫 Name，来源是机器上的 Path。
 type backupConfigSource struct {
 	Name string
 	Path string
 }
 
-// backupConfigSources 列出当前机器上真实存在的配置文件。
-// Nginx + acme.sh 部署时不会设置 MYBLOG_TLS_CERT（否则程序会自己起 TLS），
-// 证书只在 Nginx 目录里，所以这里额外探测常见路径，保证迁移包带上证书和私钥。
 func (a *App) backupConfigSources() []backupConfigSource {
 	cands := []backupConfigSource{
 		{"config/myblog.env", a.Cfg.EnvFile},
@@ -238,14 +314,6 @@ func (a *App) backupConfigFiles() []string {
 	return out
 }
 
-func addBytes(tw *tar.Writer, name string, data []byte, mode int64) {
-	hdr := &tar.Header{Name: name, Mode: mode, Size: int64(len(data)), ModTime: time.Now(), Typeflag: tar.TypeReg}
-	if err := tw.WriteHeader(hdr); err != nil {
-		return
-	}
-	_, _ = tw.Write(data)
-}
-
 func (a *App) runAutoBackup(trigger string) error {
 	if !a.autoBackupMu.TryLock() {
 		return errAutoBackupBusy
@@ -294,6 +362,7 @@ func (a *App) runAutoBackup(trigger string) error {
 }
 
 func (a *App) recordAutoBackup(trigger, name string, size int64, err error) {
+	a.recordBackupEvent(trigger, err)
 	_ = setSetting(a.DB, "auto_backup_last_at", time.Now().Format(autoBackupTimeLayout))
 	if err != nil {
 		_ = setSetting(a.DB, "auto_backup_last_result", truncate("失败（"+trigger+"）："+err.Error(), 220))
@@ -408,6 +477,7 @@ func (a *App) adminAutoBackupRun(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
+	transferDeadline(w)
 	if err := a.runAutoBackup("手动"); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("备份失败："+err.Error()), http.StatusSeeOther)
 		return
@@ -419,6 +489,7 @@ func (a *App) adminAutoBackupDownload(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
+	transferDeadline(w)
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if !validAutoBackupName(name) {
 		http.Error(w, "备份文件不存在", http.StatusNotFound)

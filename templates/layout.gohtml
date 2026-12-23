@@ -9,6 +9,7 @@
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
 {{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 <meta name="robots" content="{{if .NoIndex}}noindex,follow{{else}}index,follow{{end}}">
+{{if not (or .Admin .Plain)}}
 <link rel="canonical" href="{{.Canonical}}">
 <link rel="alternate" type="application/rss+xml" title="{{.SiteTitle}}" href="/rss.xml">
 <meta property="og:site_name" content="{{.SiteTitle}}">
@@ -23,6 +24,7 @@
 {{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
 {{if .OGImage}}<meta name="twitter:image" content="{{.OGImage}}">{{end}}
 {{if .JSONLD}}{{.JSONLD}}{{end}}
+{{end}}
 {{if eq .Background "orbit"}}<link rel="preload" as="image" href="/static/bg/orbit.jpg">{{else if eq .Background "station"}}<link rel="preload" as="image" href="/static/bg/station.jpg">{{else if eq .Background "atrium"}}<link rel="preload" as="image" href="/static/bg/atrium.jpg">{{else if eq .Background "stream"}}<link rel="preload" as="image" href="/static/bg/stream.jpg">{{else if eq .Background "sakura"}}<link rel="preload" as="image" href="/static/bg/sakura.jpg">{{end}}
 <link rel="stylesheet" href="/static/style.css?v={{.CSSVersion}}">
 <link rel="stylesheet" href="/static/themes.css?v={{.CSSVersion}}">

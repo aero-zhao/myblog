@@ -1,8 +1,8 @@
 package main
 
 import (
-	"archive/tar"
 	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"html"
@@ -239,20 +239,41 @@ func sameOriginPost(r *http.Request) bool {
 func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	if !sameOriginPost(r) {
+		if path == "/admin/post/upload" || path == "/admin/post/preview" {
+			uploadError(w, http.StatusForbidden, "跨站上传已拒绝")
+			return
+		}
 		http.Error(w, "403 跨站请求已拒绝", http.StatusForbidden)
+		return
+	}
+	if path == "/admin/post/upload" {
+		a.adminPostUpload(w, r)
+		return
+	}
+	if path == "/admin/post/preview" {
+		a.previewMarkdown(w, r)
 		return
 	}
 	u, ok := requireLogin(a, w, r)
 	if !ok {
 		return
 	}
-	if path == "/admin/ipdb/upload" {
+	// 文件上限必须在读取 multipart 数据之前设置。
+	switch path {
+	case "/admin/ipdb/upload":
 		a.uploadIPDB(w, r, u)
 		return
-	}
-	if path == "/admin/post/upload" {
-		// 正文媒体上传自己管 body 上限（视频可到 300MB），不要走下面 8MB 的表单解析。
-		a.adminPostUpload(w, r)
+	case "/admin/themes/upload":
+		a.saveSkinUpload(w, r, u)
+		return
+	case "/admin/backup/restore":
+		a.adminRestoreUpload(w, r)
+		return
+	case "/admin/music/upload":
+		a.adminMusicUpload(w, r, u)
+		return
+	case "/admin/import-posts":
+		a.importPostsJSON(w, r, u)
 		return
 	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -261,16 +282,12 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 	switch path {
 	case "/admin/music/save":
 		a.saveMusic(w, r, u)
-	case "/admin/music/upload":
-		a.adminMusicUpload(w, r, u)
 	case "/admin/settings":
 		a.saveSettings(w, r, u)
 	case "/admin/contact/qr":
 		a.adminContactQR(w, r, u)
 	case "/admin/contact/qr/remove":
 		a.adminContactQRRemove(w, r, u)
-	case "/admin/themes/upload":
-		a.saveSkinUpload(w, r, u)
 	case "/admin/themes/action":
 		a.skinAction(w, r, u)
 	case "/admin/post/save":
@@ -385,16 +402,14 @@ func (a *App) handleAdminPost(w http.ResponseWriter, r *http.Request) {
 		a.adminAutoBackupDelete(w, r)
 	case "/admin/backup/auto/delete-all":
 		a.adminAutoBackupDeleteAll(w, r)
-	case "/admin/backup/restore":
-		a.adminRestoreUpload(w, r)
 	case "/admin/backup/restore/apply":
 		a.adminRestoreApply(w, r)
 	case "/admin/backup/restore/cancel":
 		a.adminRestoreCancel(w, r)
+	case "/admin/media":
+		a.mediaAction(w, r, u)
 	case "/admin/backup/init":
 		a.adminDataInit(w, r)
-	case "/admin/import-posts":
-		a.importPostsJSON(w, r, u)
 	case "/admin/import":
 		a.importURLs(w, r, u)
 	case "/admin/password":
@@ -602,34 +617,19 @@ func qrSettingKey(kind string) (key, label string) {
 	return "", ""
 }
 
-// uploadStillUsed 判断某张已上传图片是否还被别的设置引用（Logo、联盟标识、另一个二维码）。
-func (a *App) uploadStillUsed(path, exceptKey string) bool {
-	st := getSettings(a.DB)
-	for _, k := range []string{"site_logo", "union_img", "contact_wechat_qr", "contact_qq_qr"} {
-		if k == exceptKey {
-			continue
-		}
-		if normLogo(st[k]) == path {
-			return true
-		}
-	}
-	return false
-}
-
-// removeUploadedFile 只删本站 uploads 下自己的文件，外链地址一律不动。
-func (a *App) removeUploadedFile(path, exceptKey string) {
-	if !strings.HasPrefix(path, "/static/uploads/") || strings.Contains(path, "..") {
+// 二维码设置已更新后才尝试清理旧图。无法核实引用时保留文件。
+func (a *App) removeUploadedFile(path string) {
+	name, ok := strings.CutPrefix(path, "/static/uploads/")
+	if !ok || !managedMedia(name) || a.Cfg.UploadDir == "" {
 		return
 	}
-	if a.uploadStillUsed(path, exceptKey) {
+	a.filesMu.Lock()
+	defer a.filesMu.Unlock()
+	refs, err := mediaReferences(context.Background(), a.DB)
+	if err != nil || refs[strings.ToLower(name)] {
 		return
 	}
-	name := filepath.Base(path)
-	full := filepath.Join(a.Cfg.UploadDir, name)
-	if filepath.Dir(full) != filepath.Clean(a.Cfg.UploadDir) {
-		return
-	}
-	_ = os.Remove(full)
+	_ = os.Remove(filepath.Join(a.Cfg.UploadDir, name))
 }
 
 // adminContactQR 后台直接上传微信 / QQ 二维码，选完图立即写库生效。
@@ -653,9 +653,12 @@ func (a *App) adminContactQR(w http.ResponseWriter, r *http.Request, u *User) {
 		return
 	}
 	old := normLogo(getSettings(a.DB)[key])
-	_ = setSetting(a.DB, key, path)
+	if err := setSetting(a.DB, key, path); err != nil {
+		http.Error(w, "二维码设置保存失败", 500)
+		return
+	}
 	if old != "" && old != path {
-		a.removeUploadedFile(old, key)
+		a.removeUploadedFile(old)
 	}
 	http.Redirect(w, r, "/admin/settings?msg="+urlq(label+"二维码已更新，前台右侧联系栏立即生效")+"#contact-qr", http.StatusSeeOther)
 }
@@ -672,9 +675,12 @@ func (a *App) adminContactQRRemove(w http.ResponseWriter, r *http.Request, u *Us
 		return
 	}
 	old := normLogo(getSettings(a.DB)[key])
-	_ = setSetting(a.DB, key, "")
+	if err := setSetting(a.DB, key, ""); err != nil {
+		http.Error(w, "二维码设置保存失败", 500)
+		return
+	}
 	if old != "" {
-		a.removeUploadedFile(old, key)
+		a.removeUploadedFile(old)
 	}
 	http.Redirect(w, r, "/admin/settings?msg="+urlq("已清除"+label+"二维码")+"#contact-qr", http.StatusSeeOther)
 }
@@ -1420,6 +1426,7 @@ func (a *App) deleteLinkApp(w http.ResponseWriter, r *http.Request, u *User) {
 }
 
 func (a *App) addAccessRule(w http.ResponseWriter, r *http.Request, u *User) {
+	defer a.invalidateRules()
 	if u.Role != "admin" {
 		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以配置 IP 规则"), http.StatusSeeOther)
 		return
@@ -1629,7 +1636,9 @@ func (a *App) adminMusicUpload(w http.ResponseWriter, r *http.Request, u *User) 
 		http.Redirect(w, r, "/admin?msg="+urlq("需要管理员权限"), http.StatusSeeOther)
 		return
 	}
-	if err := r.ParseMultipartForm(24 << 20); err != nil {
+	transferDeadline(w)
+	r.Body = http.MaxBytesReader(w, r.Body, maxMusicUpload+uploadFormOverhead)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败：文件太大或表单解析失败"), http.StatusSeeOther)
 		return
 	}
@@ -1639,7 +1648,7 @@ func (a *App) adminMusicUpload(w http.ResponseWriter, r *http.Request, u *User) 
 		return
 	}
 	defer f.Close()
-	if h.Size <= 0 || h.Size > 20<<20 {
+	if h.Size <= 0 || h.Size > maxMusicUpload {
 		http.Redirect(w, r, "/admin/music?msg="+urlq("音频需小于 20MB"), http.StatusSeeOther)
 		return
 	}
@@ -1650,26 +1659,9 @@ func (a *App) adminMusicUpload(w http.ResponseWriter, r *http.Request, u *User) 
 		http.Redirect(w, r, "/admin/music?msg="+urlq("只支持 MP3 / OGG / WAV / M4A / FLAC"), http.StatusSeeOther)
 		return
 	}
-	name := fmt.Sprintf("%d-%d.%s", time.Now().Unix(), time.Now().UnixNano()%100000, ext)
-	if err := os.MkdirAll(a.Cfg.UploadDir, 0o755); err != nil {
-		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败：目录不可写"), http.StatusSeeOther)
-		return
-	}
-	full := filepath.Join(a.Cfg.UploadDir, name)
-	out, err := os.Create(full)
-	if err == nil {
-		_, werr := out.Write(buf[:n])
-		if werr == nil {
-			_, werr = io.Copy(out, f)
-		}
-		out.Close()
-		if werr != nil {
-			_ = os.Remove(full)
-			err = werr
-		}
-	}
+	name, err := a.storeUpload(f, "music-", ext, h.Size)
 	if err != nil {
-		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败："+err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/music?msg="+urlq("上传失败，请检查存储空间"), http.StatusSeeOther)
 		return
 	}
 	title := strings.TrimSpace(strings.TrimSuffix(filepath.Base(h.Filename), filepath.Ext(h.Filename)))
@@ -1724,17 +1716,8 @@ func (a *App) saveUpload(r *http.Request, field string) (string, error) {
 	if ext == "" {
 		return "", fmt.Errorf("只支持 PNG/JPG/GIF/WebP")
 	}
-	name := fmt.Sprintf("%d-%d.%s", time.Now().Unix(), time.Now().UnixNano()%100000, ext)
-	full := filepath.Join(a.Cfg.UploadDir, name)
-	out, err := os.Create(full)
+	name, err := a.storeUpload(f, "image-", ext, h.Size)
 	if err != nil {
-		return "", err
-	}
-	defer out.Close()
-	if _, err := out.Write(buf[:n]); err != nil {
-		return "", err
-	}
-	if _, err := io.Copy(out, f); err != nil {
 		return "", err
 	}
 	return "/static/uploads/" + name, nil
@@ -1761,17 +1744,27 @@ func (a *App) importPostsJSON(w http.ResponseWriter, r *http.Request, u *User) {
 		http.Redirect(w, r, "/admin?msg="+urlq("只有管理员可以导入"), http.StatusSeeOther)
 		return
 	}
+	transferDeadline(w)
+	r.Body = http.MaxBytesReader(w, r.Body, maxPostsImport+uploadFormOverhead)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("文件过大或格式不正确"), http.StatusSeeOther)
+		return
+	}
 	f, h, err := r.FormFile("file")
 	if err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("请选择 JSON 文件"), http.StatusSeeOther)
 		return
 	}
 	defer f.Close()
-	if h.Size > 50<<20 {
+	if h.Size > maxPostsImport {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("文件过大"), http.StatusSeeOther)
 		return
 	}
-	data, _ := io.ReadAll(f)
+	data, err := io.ReadAll(f)
+	if err != nil {
+		http.Redirect(w, r, "/admin/backup?msg="+urlq("读取 JSON 文件失败"), http.StatusSeeOther)
+		return
+	}
 	if err := importPostsData(a.DB, data, u.ID, u.Username); err != nil {
 		http.Redirect(w, r, "/admin/backup?msg="+urlq("导入失败："+err.Error()), http.StatusSeeOther)
 		return
@@ -1862,31 +1855,25 @@ func (a *App) backupArchive(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requireAdmin(a, w, r); !ok {
 		return
 	}
-	var buf bytes.Buffer
-	if err := a.writeBackupArchive(&buf); err != nil {
-		http.Error(w, "生成备份失败："+err.Error(), http.StatusInternalServerError)
+	transferDeadline(w)
+	f, err := os.CreateTemp("", "myblog-download-*.tar.gz")
+	if err != nil {
+		a.recordBackupEvent("下载", err)
+		http.Error(w, "无法创建临时备份", 500)
 		return
 	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if err := a.writeBackupArchive(f); err != nil {
+		a.recordBackupEvent("下载", err)
+		http.Error(w, "生成备份失败："+err.Error(), 500)
+		return
+	}
+	a.recordBackupEvent("下载", nil)
 	name := "myblog-backup-" + time.Now().Format("20060102-1504") + ".tar.gz"
 	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	_, _ = w.Write(buf.Bytes())
-}
-
-func addFile(tw *tar.Writer, path, name string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return
-	}
-	hdr, _ := tar.FileInfoHeader(fi, "")
-	hdr.Name = name
-	_ = tw.WriteHeader(hdr)
-	_, _ = io.Copy(tw, f)
+	w.Header().Set("Content-Disposition", "attachment; filename="+name)
+	http.ServeContent(w, r, name, time.Now(), f)
 }
 
 var _ = sql.ErrNoRows

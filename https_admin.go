@@ -192,6 +192,39 @@ func portText(v, lang string) string {
 	return v
 }
 
+// 普通页面沿用 server 的 20m 上限，只有对应的上传接口允许更大的请求体。
+// 公共代理参数放在 server 层，确保上传与普通请求使用相同的转发头。
+func nginxProxyLocations(upstream string, unbuffered bool) string {
+	var b strings.Builder
+	b.WriteString(`    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+`)
+	if unbuffered {
+		b.WriteString("    proxy_buffering off;\n")
+	}
+	for _, upload := range []struct {
+		path  string
+		limit int64
+	}{
+		{"/admin/post/upload", maxPostVideo + uploadFormOverhead},
+		{"/admin/backup/restore", maxRestoreUpload + uploadFormOverhead},
+		{"/admin/music/upload", maxMusicUpload + uploadFormOverhead},
+		{"/admin/ipdb/upload", ipdbMaxBytes + 4<<20},
+		{"/admin/import-posts", maxPostsImport + uploadFormOverhead},
+	} {
+		fmt.Fprintf(&b, "\n    location = %s {\n        client_max_body_size %dm;\n        proxy_pass http://%s;\n        proxy_read_timeout 22m;\n    }\n", upload.path, upload.limit>>20, upstream)
+	}
+	fmt.Fprintf(&b, "\n    location /admin/backup/ {\n        proxy_pass http://%s;\n        proxy_read_timeout 22m;\n    }\n", upstream)
+	fmt.Fprintf(&b, "\n    location / {\n        proxy_pass http://%s;\n    }\n", upstream)
+	return b.String()
+}
+
 // renderHTTPSConf 生成 nginx 站点配置。httpsEnabled 时附带 443 段；force 时 80 段直接 301。
 func renderHTTPSConf(domain string, upstreamPort int, certBase string, force, httpsEnabled bool) string {
 	domain = strings.TrimSpace(strings.TrimPrefix(domain, "www."))
@@ -249,18 +282,7 @@ server {
     gzip_proxied any;
     gzip_types text/plain text/css text/xml application/json application/javascript application/xml+rss image/svg+xml;
 
-    location / {
-        proxy_pass http://` + upstream + `;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_read_timeout 60s;
-        proxy_send_timeout 60s;
-` + map[bool]string{true: "        proxy_buffering off;\n", false: ""}[httpsEnabled] + `    }
-}
+` + nginxProxyLocations(upstream, httpsEnabled) + `}
 `)
 	}
 
@@ -316,19 +338,7 @@ server {
         default_type text/plain;
     }
 
-    location / {
-        proxy_pass http://` + upstream + `;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_read_timeout 60s;
-        proxy_send_timeout 60s;
-        proxy_buffering off;
-    }
-}
+` + nginxProxyLocations(upstream, true) + `}
 `)
 	return b.String()
 }
